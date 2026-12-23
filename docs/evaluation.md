@@ -36,7 +36,7 @@ ctest --test-dir build/dev -L eval --output-on-failure     # every local provide
     --models build/dev/VASDK_3P_IMPL/models --report eval-report
 ```
 
-Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_MOONSHINE=ON -DVASDK_BUILD_SUPERTONIC=ON -DVASDK_BUILD_MOSS_TTS=ON`.
+Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_MOONSHINE=ON -DVASDK_BUILD_SUPERTONIC=ON -DVASDK_BUILD_MOSS_TTS=ON -DVASDK_BUILD_NEUTTS=ON`.
 
 | Option | Default | What |
 | --- | --- | --- |

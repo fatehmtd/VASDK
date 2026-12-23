@@ -50,6 +50,7 @@ option(VASDK_BUILD_SUPERTONIC_TTS "Build Supertonic TTS provider" OFF)
 option(VASDK_BUILD_POCKET_TTS "Build Pocket TTS provider (flow-matching ONNX TTS at 24 kHz)" ON)
 option(VASDK_BUILD_PHONON_TTS "Build Phonon TTS provider (flow-matching GGUF TTS at 24 kHz on ggml)" ON)
 option(VASDK_BUILD_MOSS_TTS "Build MOSS-TTS-Nano provider (multilingual autoregressive ONNX TTS at 48 kHz, ~710 MB models)" OFF)
+option(VASDK_BUILD_NEUTTS "Build NeuTTS Mini 1 provider (Neuphonic's GGUF TTS at 24 kHz on its own ggml runtime, nine languages)" OFF)
 
 # Audio processing
 option(VASDK_BUILD_RNNOISE "Build RNNoise noise-suppression DSP provider" ON)
@@ -88,7 +89,7 @@ endif()
 set(_vasdk_fetch_models ON)
 if(DEFINED VASDK_DOWNLOAD_MODELS AND NOT VASDK_DOWNLOAD_MODELS)
     set(_vasdk_fetch_models OFF)
-    foreach(_switch LLAMACPP_MODEL MOONSHINE_MODEL MOSS_TTS_MODELS PARAKEET_MODEL PHONON_TTS_MODEL
+    foreach(_switch LLAMACPP_MODEL MOONSHINE_MODEL MOSS_TTS_MODELS NEUTTS_MODELS PARAKEET_MODEL PHONON_TTS_MODEL
                     POCKET_TTS_MODELS SUPERTONIC_MODELS WHISPERCPP_MODEL WHISTLE_STT_MODEL SMARTTURN_V3_MODEL TURN1MINI_MODEL)
         set(VASDK_DOWNLOAD_${_switch} OFF)
     endforeach()
@@ -105,6 +106,18 @@ endif()
 if(ANDROID AND VASDK_BUILD_FFMPEG_AUDIO)
     message(WARNING "FFmpegAudio: not supported on Android: the build doesn't fetch FFmpeg for the NDK; turning VASDK_BUILD_FFMPEG_AUDIO off")
     set(VASDK_BUILD_FFMPEG_AUDIO OFF CACHE BOOL "Build FFmpeg audio file provider" FORCE)
+endif()
+if(ANDROID AND VASDK_BUILD_NEUTTS)
+    message(WARNING "NeuTTS: not supported on Android: libneutts and its text data aren't packed into the APK yet; turning VASDK_BUILD_NEUTTS off")
+    set(VASDK_BUILD_NEUTTS OFF CACHE BOOL "Build NeuTTS Mini 1 provider" FORCE)
+endif()
+if(MSVC AND VASDK_BUILD_NEUTTS AND NOT CMAKE_GENERATOR MATCHES "Visual Studio")
+    # libneutts builds only with clang-cl; a Visual Studio generator gets it as the ClangCL toolset
+    find_program(VASDK_CLANG_CL clang-cl)
+    if(NOT VASDK_CLANG_CL)
+        message(WARNING "NeuTTS: not supported on Windows without clang-cl: libneutts builds only with it (Visual Studio's C++ Clang tools); turning VASDK_BUILD_NEUTTS off")
+        set(VASDK_BUILD_NEUTTS OFF CACHE BOOL "Build NeuTTS Mini 1 provider" FORCE)
+    endif()
 endif()
 if(ANDROID AND VASDK_BUILD_RNNOISE)
     message(WARNING "RNNoise: not supported on Android: its fetch builds for desktop only; turning VASDK_BUILD_RNNOISE off")
@@ -151,6 +164,10 @@ endif()
 
 if(VASDK_BUILD_MOSS_TTS AND NOT ANDROID)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadMossTTSModels.cmake)
+endif()
+
+if(VASDK_BUILD_NEUTTS AND NOT ANDROID)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadNeuttsModels.cmake)
 endif()
 
 if(VASDK_BUILD_MOONSHINE_STT)
@@ -553,6 +570,10 @@ endif()
 
 if(VASDK_BUILD_MOSS_TTS)
     add_subdirectory(MossTTS)
+endif()
+
+if(VASDK_BUILD_NEUTTS)
+    add_subdirectory(NeuTTS)
 endif()
 
 if(VASDK_BUILD_RNNOISE)

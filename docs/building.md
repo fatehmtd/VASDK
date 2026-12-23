@@ -125,6 +125,6 @@ cmake -B build -S . -DVASDK_LLAMACPP_MODEL_URL=https://huggingface.co/.../model.
 cmake -B build -S . -DWHISPERCPP_MODEL=ggml-base.en.bin -DMOONSHINE_MODEL_ARCH=tiny -DPHONON_TTS_MODEL=phonon_tts_en
 ```
 
-Per-provider model options (Phonon's gated checkpoint, MOSS-TTS-Nano, Whistle, Moonshine, Voz, GLiNER) are in [Providers, per-provider notes](provider-catalog.md#per-provider-notes).
+Per-provider model options (Phonon's gated checkpoint, MOSS-TTS-Nano, NeuTTS, Whistle, Moonshine, Voz, GLiNER) are in [Providers, per-provider notes](provider-catalog.md#per-provider-notes).
 
 For air-gapped builds, turn the downloads off and place the files in `build/VASDK_3P_IMPL/models/` yourself, at the paths the manifest gives (or copy a directory `vasdk models pull` filled: it has the same layout).

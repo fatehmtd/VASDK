@@ -14,7 +14,7 @@
 
 namespace {
 
-constexpr const char* kLocalVoices[] = {"pocket", "moss", "phonon", "supertonic"};
+constexpr const char* kLocalVoices[] = {"pocket", "moss", "phonon", "supertonic", "neutts"};
 
 // The pre-buffer of `id` created with these settings; -1 when it isn't created or isn't a queued voice.
 int prebufferOf(const va::engine::ProviderRegistry& registry, const char* id, int ownMs, int engineMs) {

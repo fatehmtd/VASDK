@@ -18,11 +18,11 @@ namespace {
 // The catalog's local providers per stage; every other id of a stage is a cloud service.
 struct LocalIds {
     const char* stage;
-    const char* ids[4];
+    const char* ids[5];
 };
 constexpr LocalIds kLocal[] = {
     {"stt", {"whistle", "moonshine", "parakeet", nullptr}},
-    {"tts", {"pocket", "phonon", "supertonic", "moss"}},
+    {"tts", {"pocket", "phonon", "supertonic", "moss", "neutts"}},
     {"vad", {"silero", nullptr, nullptr, nullptr}},
     {"turn", {"turn-1-mini", "smartturn-v3", nullptr, nullptr}},
     {"speaker", {"pyannote", nullptr, nullptr, nullptr}},

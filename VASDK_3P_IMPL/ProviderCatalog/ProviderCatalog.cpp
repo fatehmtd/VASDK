@@ -93,6 +93,9 @@
 #ifdef VASDK_HAS_POCKET_TTS
 #include "PocketTTS/PocketVoiceSynthesisProvider.hpp"
 #endif
+#ifdef VASDK_HAS_NEUTTS
+#include "NeuTTS/NeuttsVoiceSynthesisProvider.hpp"
+#endif
 #ifdef VASDK_HAS_MINILM_NLU
 #include "MiniLmNlu/MiniLmSentenceEncoder.h"
 #endif
@@ -522,6 +525,25 @@ void registerTts([[maybe_unused]] engine::ProviderRegistry& registry) {
         [](const LocalTtsOptions& shared) {
             auto own = localTtsFrom<providers::PocketOptions>(shared);
             if (shared.steps()) own.set_steps(shared.steps());
+            return own;
+        });
+#endif
+#ifdef VASDK_HAS_NEUTTS
+    registry.add<Tts, providers::NeuttsOptions, LocalTtsOptions>("neutts",
+        [](const providers::NeuttsOptions& options, const ProviderContext& context) -> std::shared_ptr<Tts> {
+            tts::NeuttsVoiceSynthesisOptions neutts;
+            neutts.modelDir    = modelDir(options.model_dir(), context, "neutts_mini");
+            neutts.dataDir     = orEnvironment(options.data_dir(), "NEUTTS_DATA_DIR", neutts.dataDir.c_str());
+            neutts.voice       = orEnvironment(options.voice(), "NEUTTS_VOICE", neutts.voice.c_str());
+            neutts.language    = orEnvironment(options.language(), "NEUTTS_LANG", neutts.language.c_str());
+            neutts.prebufferMs = prebufferMs(options, context, neutts.prebufferMs);
+            if (options.has_threads()) neutts.threads = options.threads();
+            if (options.has_seed()) neutts.seed = options.seed();
+            return configured(std::make_shared<tts::NeuttsVoiceSynthesisProvider>(neutts), context);
+        },
+        [](const LocalTtsOptions& shared) {
+            auto own = localTtsFrom<providers::NeuttsOptions>(shared);
+            own.set_language(shared.language());
             return own;
         });
 #endif

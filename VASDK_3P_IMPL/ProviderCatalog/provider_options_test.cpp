@@ -177,6 +177,13 @@ int main() {
     pocket.set_temperature(0.5f);
     pocket.set_decoder_batch_frames(6);
     pocket.set_prebuffer_ms(150);
+    providers::NeuttsOptions neutts;
+    neutts.set_voice("oscar");
+    neutts.set_language("en-GB");
+    neutts.set_data_dir("neutts-data");
+    neutts.set_threads(2);
+    neutts.set_seed(7);
+    neutts.set_prebuffer_ms(180);
     providers::LocalTtsOptions localTtsShared;
     localTtsShared.set_voice("default");
 
@@ -190,6 +197,7 @@ int main() {
         {"moss", packed(moss), packed(localTtsShared), "vasdk.providers.MossOptions", prebufferIs(0)},
         {"phonon", packed(phonon), packed(localTtsShared), "vasdk.providers.PhononOptions", prebufferIs(300)},
         {"pocket", packed(pocket), packed(localTtsShared), "vasdk.providers.PocketOptions", prebufferIs(150)},
+        {"neutts", packed(neutts), packed(localTtsShared), "vasdk.providers.NeuttsOptions", prebufferIs(180)},
     });
 
     providers::MiniAudioOptions miniaudio;

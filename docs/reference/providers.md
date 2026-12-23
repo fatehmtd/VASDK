@@ -30,7 +30,7 @@ flowchart LR
     subgraph Impls["implementations (VASDK_3P_IMPL - pick per build)"]
         I1["Silero · Energy+ZCR"]
         I2["Parakeet · Moonshine · Whisper.cpp · Gladia · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
-        I3["Supertonic · PocketTTS · Phonon · MOSS-TTS-Nano · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
+        I3["Supertonic · PocketTTS · Phonon · MOSS-TTS-Nano · NeuTTS · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
         I4["RNNoise"]
         I5["turn-1-mini · SmartTurn v3"]
         I7["pyannote (WeSpeaker ResNet34)"]
@@ -139,7 +139,7 @@ virtual bool synthesizeStyledSpeech(const std::string& text, const SpeechStyle& 
 
 The **`cancelSynthesis()` contract** is what makes barge-in work: it must be non-blocking, stop audio emission promptly, and still fire `onSynthesisCompleted()` (or `onSynthesisError()`) once cancellation is confirmed - that completion is what lets `TTSFrameProcessor` emit `SynthesisStateFrame{INTERRUPTED}` upstream and unblock the agent state machine. A provider that can't cancel leaves the assistant talking over the user.
 
-Implementations: Supertonic, PocketTTS and MOSS-TTS-Nano (local ONNX), Phonon (local GGUF on ggml), Soniox, Deepgram, Cartesia, Fish Audio, and Gradium (cloud).
+Implementations: Supertonic, PocketTTS and MOSS-TTS-Nano (local ONNX), Phonon and NeuTTS (local GGUF on ggml), Soniox, Deepgram, Cartesia, Fish Audio, and Gradium (cloud).
 
 **A voice that runs on this machine** derives from [`QueuedVoiceSynthesisProvider`](../../VASDK/include/VASDK/QueuedVoiceSynthesisProvider.h), as the four local voices do. It covers the whole interface. It queues the texts and speaks them on a worker thread, and sends the started and completed events. A cancel drops only what was queued before it, so a reply sent right after a cancel is still said. It delivers the audio: resampled to the pipeline's rate, converted to its format, optionally pre-buffered. The voice only implements two functions:
 
