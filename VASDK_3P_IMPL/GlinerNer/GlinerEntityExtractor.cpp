@@ -64,6 +64,7 @@ bool GlinerEntityExtractor::initialize() {
     try {
         Ort::SessionOptions options;
         options.SetIntraOpNumThreads(_threads);
+        options.AddConfigEntry("session.x64quantprecision", "1");   // int8 products overflow on x86_64 CPUs without VNNI otherwise
         const std::string path = _modelDir + "/model.onnx";
 #ifdef _WIN32
         const std::wstring widePath(path.begin(), path.end());

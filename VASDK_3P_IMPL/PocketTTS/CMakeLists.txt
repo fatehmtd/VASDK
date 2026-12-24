@@ -44,6 +44,11 @@ target_link_libraries(vasdk_pocket_tts
     PRIVATE sentencepiece-static  # target name from google/sentencepiece CMake
 )
 
+#  Tests
+if(VASDK_BUILD_TESTS)
+    vasdk_add_gtest(vasdk_pocket_leading_silence LABEL unit SOURCES tests/leading_silence_test.cpp LIBRARIES vasdk_pocket_tts)
+endif()
+
 #  Install 
 
 install(TARGETS vasdk_pocket_tts COMPONENT vasdk_cpp_development EXCLUDE_FROM_ALL

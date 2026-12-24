@@ -174,6 +174,7 @@ namespace va {
             sessionOptions.SetExecutionMode(ExecutionMode::ORT_SEQUENTIAL);
             sessionOptions.SetInterOpNumThreads(1);
             sessionOptions.SetIntraOpNumThreads(1);
+            sessionOptions.AddConfigEntry("session.x64quantprecision", "1");   // int8 products overflow on x86_64 CPUs without VNNI otherwise
             sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 #ifdef VASDK_USE_NNAPI
             OrtSessionOptionsAppendExecutionProvider_Nnapi(sessionOptions, 0);

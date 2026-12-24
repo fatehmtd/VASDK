@@ -38,6 +38,10 @@ In an engine config, its own `PocketOptions` message ([options.proto](../../VASD
 
 `setVoice()` switches voices while running.
 
+The model starts each piece of text with a silence of random length, up to about a second. The provider drops it, except for the 200 ms before the first sound.
+
+On an x86_64 CPU without VNNI, the int8 models run in ONNX Runtime's slower, exact mode (`session.x64quantprecision`): the fast one overflows there.
+
 ## Models and licenses
 
 | Files | Source | License | Fetched by |

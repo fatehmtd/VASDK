@@ -1,4 +1,5 @@
 #include "PocketTTSImpl.hpp"
+#include "LeadingSilence.hpp"
 
 #include <spdlog/spdlog.h>
 
@@ -72,6 +73,7 @@ bool PocketTTSImpl::initialize() {
 
     sessionOpts_.SetGraphOptimizationLevel(ORT_ENABLE_EXTENDED);
     sessionOpts_.SetIntraOpNumThreads(4);
+    sessionOpts_.AddConfigEntry("session.x64quantprecision", "1");   // int8 products overflow on x86_64 CPUs without VNNI otherwise
 
     if (!loadTokenizer()) return false;
     if (!loadVoices())    return false;
@@ -996,6 +998,7 @@ void PocketTTSImpl::synthesize(const std::string& text,
         int  eosStep              = -1;
         bool isFirstDecodeOfChunk = true;
         bool chunkEnded           = false;
+        LeadingSilence leadingSilence;
 
         for (int step = 0; step < maxFrames; ++step) {
             if (cancelFlag.load()) return;
@@ -1031,14 +1034,14 @@ void PocketTTSImpl::synthesize(const std::string& text,
             latentBatch.insert(latentBatch.end(), x.begin(), x.end());
 
             // Mimi batching:
-            //   first decode of each chunk  → 3 frames  (low TTFB)
+            //   until the first word        → 3 frames  (low TTFB)
             //   subsequent                  → 12 frames (throughput)
             // Remaining frames are flushed after the loop.
             const int pending = static_cast<int>(latentBatch.size() / 32);
             int decodeSize = 0;
-            if      ( isFirstDecodeOfChunk && pending >= kFirstChunkFrames)
+            if      (!leadingSilence.spoken() && pending >= kFirstChunkFrames)
                                                          decodeSize = kFirstChunkFrames;
-            else if (!isFirstDecodeOfChunk && pending >= kNormalChunkFrames)
+            else if ( leadingSilence.spoken() && pending >= kNormalChunkFrames)
                                                          decodeSize = kNormalChunkFrames;
 
             if (decodeSize > 0) {
@@ -1059,7 +1062,8 @@ void PocketTTSImpl::synthesize(const std::string& text,
                             audio[i] *= static_cast<float>(i) / static_cast<float>(fade);
                         isFirstDecodeOfChunk = false;
                     }
-                    if (!cancelFlag.load()) onChunk(std::move(audio));
+                    audio = leadingSilence.trim(std::move(audio));
+                    if (!audio.empty() && !cancelFlag.load()) onChunk(std::move(audio));
                 }
             }
         }
@@ -1081,7 +1085,8 @@ void PocketTTSImpl::synthesize(const std::string& text,
                     for (int i = 0; i < fade; ++i)
                         audio[i] *= static_cast<float>(i) / static_cast<float>(fade);
                 }
-                onChunk(std::move(audio));
+                audio = leadingSilence.trim(std::move(audio));
+                if (!audio.empty()) onChunk(std::move(audio));
             }
         }
 
