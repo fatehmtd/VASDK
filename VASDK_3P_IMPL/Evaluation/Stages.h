@@ -46,8 +46,9 @@ StageResult evaluateDenoise(const StageContext& stage, const std::string& provid
 /// The local providers of a stage this build has, in the catalog's order: cloud ones are left out
 std::vector<std::string> localProviders(const va::engine::ProviderRegistry& registry, const std::string& stage);
 
-/// The judge: `wanted` when built, else the most accurate local STT built (parakeet, whistle, moonshine)
-std::string judgeFor(const va::engine::ProviderRegistry& registry, const std::string& wanted);
+/// The judge: `wanted` when built, else the most accurate local STT that starts (parakeet, whistle, moonshine):
+/// one built without its model is passed over
+std::string judgeFor(const StageContext& stage, const std::string& wanted);
 
 /// A provider of the catalog by id, as a session creates it
 template <class Interface>

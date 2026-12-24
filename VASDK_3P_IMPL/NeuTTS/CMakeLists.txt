@@ -34,6 +34,11 @@ set(_neutts_arguments
 if(APPLE AND CMAKE_OSX_ARCHITECTURES)
     list(APPEND _neutts_arguments "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
 endif()
+foreach(_setting CMAKE_C_COMPILER_LAUNCHER CMAKE_CXX_COMPILER_LAUNCHER GGML_NATIVE)   # as the providers in this build
+    if(DEFINED ${_setting})
+        list(APPEND _neutts_arguments "-D${_setting}=${${_setting}}")
+    endif()
+endforeach()
 # ICU's data as a desktop build makes it (icu/UseIcuData.cmake)
 file(ARCHIVE_EXTRACT INPUT ${CMAKE_CURRENT_SOURCE_DIR}/icu/icudt78l.tar.xz DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/icu)
 set(_neutts_patch "")

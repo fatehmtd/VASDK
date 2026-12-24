@@ -32,8 +32,6 @@ In an engine config, its own `GladiaOptions` message ([options.proto](../../VASD
 | `endpointing_seconds` | - | `endpointingSeconds` |
 | `max_duration_without_endpointing_seconds` | - | `maxDurationWithoutEndpointingSeconds` |
 
-Known build issue: on desktop, `gladiapp` fetches its own copy of dotenv-cpp, which clashes with VASDK's, so configuring with `-DVASDK_BUILD_GLADIAPP=ON` fails there today. The Android build, which doesn't fetch dotenv-cpp, isn't affected.
-
 ## Models and licenses
 
 Client: [fatehmtd/gladiapp](https://github.com/fatehmtd/gladiapp), MIT. Service: [gladia.io](https://www.gladia.io), under your Gladia account's terms.

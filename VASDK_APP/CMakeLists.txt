@@ -186,10 +186,7 @@ if(WIN32)
         "${onnxruntime_SOURCE_DIR}/lib/onnxruntime_providers_shared.dll"
         $<TARGET_FILE_DIR:VASDK_Pipeline>
     )
-    if(TARGET neutts_runtime)
-        add_custom_command(TARGET VASDK_Pipeline POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:neutts_runtime> $<TARGET_FILE_DIR:VASDK_Pipeline>)
-    endif()
+    vasdk_test_dlls(VASDK_Pipeline)   # every DLL its providers load
     # Copy SDL3 DLL (only when SDL is enabled)
     if(VASDK_BUILD_SDL AND TARGET SDL3::SDL3)
         add_custom_command(TARGET VASDK_Pipeline POST_BUILD

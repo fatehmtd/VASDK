@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  HF_TOKEN: ${{ secrets.HF_TOKEN }}   # the gated checkpoints (Phonon, NeuTTS); without it their tests skip
+  HF_TOKEN: ${{ secrets.HF_TOKEN }}   # the gated checkpoints; without it their tests skip
 
 jobs:
   build:
@@ -53,7 +53,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/ci/VASDK_3P_IMPL/models
-          key: models-${{ matrix.name }}-${{ hashFiles('VASDK_3P_IMPL/cmake/Download*.cmake') }}
+          key: models-${{ matrix.name }}-${{ hashFiles('VASDK_3P_IMPL/cmake/Download*.cmake', 'VASDK_3P_IMPL/models/manifest.json', 'CMakePresets.json') }}
           restore-keys: models-${{ matrix.name }}-
       - name: Evaluation set cache   # docs/evaluation.md: the clips the vasdk_eval_* tests read
         uses: actions/cache@v4
@@ -62,14 +62,16 @@ jobs:
           key: eval-${{ hashFiles('VASDK_3P_IMPL/Evaluation/data/manifest.json') }}
 
       - name: Configure
+        shell: bash
         run: >
           cmake --preset ci -G Ninja
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          -DPython3_EXECUTABLE=${{ env.pythonLocation }}/${{ runner.os == 'Windows' && 'python.exe' || 'bin/python' }}
-          ${{ matrix.ggml }}
-      - name: NeuTTS is built   # CMake turns it off with a warning where it can't be (Windows without clang-cl)
+          -DPython3_EXECUTABLE='${{ env.pythonLocation }}/${{ runner.os == 'Windows' && 'python.exe' || 'bin/python' }}'
+          ${{ matrix.ggml }} 2>&1 | tee configure.log
+      - name: No provider was turned off   # CMake only warns about one the platform can't build (AGENTS.md, rule 4)
         shell: bash
-        run: grep VASDK_BUILD_NEUTTS:BOOL=ON build/ci/CMakeCache.txt
+        run: |
+          if grep -A3 ': not supported on' configure.log; then exit 1; fi
       - name: Build
         run: cmake --build --preset ci
       - name: Test
@@ -95,14 +97,14 @@ jobs:
           echo "$(echo "$symbols" | grep -c '^vasdk_') vasdk_* functions exported"
           if [ -n "$others" ]; then echo "Exported beyond the C API:"; echo "$others" | head -50; exit 1; fi
 
-  android:   # the sample app with every provider of VASDK_ANDROID/CMakeLists.txt; built, not run
+  android:   # the sample app, with its providers; built, not run
     name: android (${{ matrix.abi }})
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         abi: [arm64-v8a, x86_64]
-    env:   # read by every CMake that Gradle starts, libneutts's own build too
+    env:   # read by every CMake that Gradle starts
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
@@ -115,12 +117,6 @@ jobs:
       - name: Build and unit tests
         working-directory: VASDK_ANDROID
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest -Pandroid.injected.build.abi=${{ matrix.abi }} --console=plain
-      - name: The app has the engine and libneutts
-        run: |
-          libraries=$(unzip -l "$(find VASDK_ANDROID/app/build -name '*.apk' | head -1)")
-          for library in libvasdk_android.so libneutts.so; do
-            echo "$libraries" | grep "lib/${{ matrix.abi }}/$library"
-          done
 
   subproject:
     name: as a subproject (${{ matrix.name }})

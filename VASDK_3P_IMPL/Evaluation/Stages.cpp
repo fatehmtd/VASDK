@@ -55,10 +55,17 @@ std::vector<std::string> localProviders(const va::engine::ProviderRegistry& regi
     return {};
 }
 
-std::string judgeFor(const va::engine::ProviderRegistry& registry, const std::string& wanted) {
-    if (!wanted.empty()) return isBuilt<va::audio::GenericTranscriptionProvider>(registry, wanted) ? wanted : std::string();
-    for (const char* id : kJudges)
-        if (isBuilt<va::audio::GenericTranscriptionProvider>(registry, id)) return id;
+std::string judgeFor(const StageContext& stage, const std::string& wanted) {
+    using Stt = va::audio::GenericTranscriptionProvider;
+    if (!wanted.empty()) return isBuilt<Stt>(*stage.registry, wanted) ? wanted : std::string();
+    for (const char* id : kJudges) {
+        if (!isBuilt<Stt>(*stage.registry, id)) continue;
+        std::string reason;
+        auto judge = createProvider<Stt>(stage, id, &reason);
+        if (!judge || !judge->initializeTranscriptionProvider()) continue;   // built, but its model isn't here
+        judge->releaseTranscriptionProvider();
+        return id;
+    }
     return {};
 }
 

@@ -141,7 +141,7 @@ int main(int argc, char** argv) {
         const std::string stageName = name;
         if (arguments.stage != "all" && arguments.stage != stageName) continue;
         if ((stageName == "tts" || stageName == "denoise") && stage.judge.empty()) {
-            stage.judge = judgeFor(registry, arguments.judge);
+            stage.judge = judgeFor(stage, arguments.judge);
         }
         const std::vector<std::string> providers =
             arguments.provider.empty() ? localProviders(registry, stageName) : std::vector<std::string>{arguments.provider};
