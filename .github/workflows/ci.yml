@@ -110,6 +110,8 @@ jobs:
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: android-${{ matrix.abi }}
+      - name: Android SDK licenses   # Gradle then installs the NDK that app/build.gradle names
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
       - name: Build and unit tests
         working-directory: VASDK_ANDROID
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest -Pandroid.injected.build.abi=${{ matrix.abi }} --console=plain
