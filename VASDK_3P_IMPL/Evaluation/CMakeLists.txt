@@ -57,6 +57,7 @@ set(_vasdk_eval_runs
     "tts|phonon|vasdk_phonon_tts|"
     "tts|supertonic|vasdk_supertonic_tts|"
     "tts|moss|vasdk_moss_tts|"
+    "tts|neutts|vasdk_neutts|"
     "vad|silero|vasdk_silero_vad|"
     "turn|smartturn-v3|vasdk_smartturn_v3|"
     "turn|turn-1-mini|vasdk_turn1mini|"

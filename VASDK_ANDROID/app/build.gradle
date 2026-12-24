@@ -36,6 +36,7 @@ def cartesiaVoiceId = envLocalProps.getProperty('CARTESIA_VOICE_ID', localProps.
 def fishaudioApiKey = envLocalProps.getProperty('FISHAUDIO_API_KEY', localProps.getProperty('fishaudio.apiKey', ''))
 def fishaudioVoiceId = envLocalProps.getProperty('FISHAUDIO_VOICE_ID', localProps.getProperty('fishaudio.voiceId', ''))
 def gradiumApiKey = envLocalProps.getProperty('GRADIUM_API_KEY', localProps.getProperty('gradium.apiKey', ''))
+def hfToken = envLocalProps.getProperty('HF_TOKEN', localProps.getProperty('hf.token', ''))   // gated models (NeuTTS)
 def gradiumVoiceId = envLocalProps.getProperty('GRADIUM_VOICE_ID', localProps.getProperty('gradium.voiceId', ''))
 
 android {
@@ -63,6 +64,7 @@ android {
         buildConfigField "String", "FISHAUDIO_VOICE_ID", "\"${fishaudioVoiceId}\""
         buildConfigField "String", "GRADIUM_API_KEY", "\"${gradiumApiKey}\""
         buildConfigField "String", "GRADIUM_VOICE_ID", "\"${gradiumVoiceId}\""
+        buildConfigField "String", "HF_TOKEN", "\"${hfToken}\""
 
         externalNativeBuild {
             cmake {

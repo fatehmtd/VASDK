@@ -113,6 +113,18 @@ expect_content("${WORK}/other/other/common.txt" "common to every CPU" "MANIFEST'
 vasdk_download_model(demo DIRECTORY "${WORK}/after" STRIP demo/ RESULT ok)
 expect_true("${ok}" "VASDK_MODEL_MANIFEST still serves the calls without MANIFEST")
 
+# 1f. VASDK_DOWNLOAD_MODELS_MAX_MB: a larger model is left out, a smaller one still downloads
+file(WRITE "${WORK}/large.json" "{\"schema\": 1, \"models\": [
+  {\"id\": \"large\", \"license\": \"MIT\", \"files\": [
+    {\"path\": \"large.txt\", \"url\": \"${source}/common.txt\", \"sha256\": \"${hash_common}\", \"size\": 300000000}]}]}")
+set(VASDK_DOWNLOAD_MODELS_MAX_MB 200)
+vasdk_download_model(large DIRECTORY "${WORK}/large" MANIFEST "${WORK}/large.json" RESULT ok)
+expect_false("${ok}" "a model over the limit is not reported as downloaded")
+expect_missing("${WORK}/large" "a model over the limit is not downloaded")
+vasdk_download_model(demo DIRECTORY "${WORK}/small" STRIP demo/ RESULT ok)
+expect_true("${ok}" "a model under the limit downloads")
+unset(VASDK_DOWNLOAD_MODELS_MAX_MB)
+
 # 2. Every id the build asks for is in the real manifest
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../models/manifest.json" manifest)
 string(JSON count LENGTH "${manifest}" models)

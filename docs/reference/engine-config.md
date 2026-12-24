@@ -39,7 +39,7 @@ Inside quoted strings, `${NAME}` is replaced with the environment variable `NAME
 
 Each `ProviderSpec` has:
 
-- `id`: which provider to create. When empty, the first one built into the binary is used, in this order. VAD: `silero`. STT: `gradium`, `soniox`, `deepgram`, `cartesia`, `fishaudio`, `whistle`, `moonshine`, `parakeet`. TTS: `gradium`, `soniox`, `supertonic`, `deepgram`, `cartesia`, `fishaudio`, `moss`, `phonon`, `pocket`. Turn: `turn-1-mini`, `smartturn-v3`; with no turn model built in, the VAD's silence ends the turn. This order matches what VASDK_Pipeline picked before config files existed, so running without `--config` behaves as before.
+- `id`: which provider to create. When empty, the first one built into the binary is used, in this order. VAD: `silero`. STT: `gradium`, `soniox`, `deepgram`, `cartesia`, `fishaudio`, `whistle`, `moonshine`, `parakeet`. TTS: `gradium`, `soniox`, `supertonic`, `deepgram`, `cartesia`, `fishaudio`, `moss`, `phonon`, `pocket`, `neutts`. Turn: `turn-1-mini`, `smartturn-v3`; with no turn model built in, the VAD's silence ends the turn. This order matches what VASDK_Pipeline picked before config files existed, so running without `--config` behaves as before.
 - `options`: the provider's own options message, written with the `Any` syntax `[type.googleapis.com/<message>] { ... }`. Every field is optional. Unset fields fall back to the provider's environment variable (`SONIOX_API_KEY`, `PHONON_TTS_VOICE`, …), then to its default.
 
   | Message | Providers | Fields |
@@ -62,6 +62,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.FishAudioTtsOptions` | `fishaudio` (TTS) | `api_key`, `reference_id`, `ca_bundle_path`, `model` |
   | `vasdk.providers.SupertonicOptions` | `supertonic` | `model_dir`, `voice`, `language`, `steps`, `prebuffer_ms`, `speed`, `silence_duration_seconds`, `trim_margin` |
   | `vasdk.providers.MossOptions` | `moss` | `model_dir`, `voice`, `prebuffer_ms`, `threads`, `silence_duration_seconds`, `max_new_frames`, `max_chunk_tokens`, `text_normalization`, `pause_short_seconds`, `pause_long_seconds` |
+  | `vasdk.providers.NeuttsOptions` | `neutts` | `model_dir`, `voice`, `language`, `data_dir`, `prebuffer_ms`, `threads`, `seed`, `clone_audio`, `clone_transcript` |
   | `vasdk.providers.PhononOptions` | `phonon` | `model_dir`, `voice`, `language`, `prebuffer_ms`, `normalization_rules`, `temperature`, `duration_delta`, `stream_chunk_frames`, `max_tokens_per_chunk`, `silence_duration_seconds` |
   | `vasdk.providers.PocketOptions` | `pocket` | `model_dir`, `voice`, `steps`, `prebuffer_ms`, `temperature`, `silence_duration_seconds`, `decoder_batch_frames` |
   | `vasdk.providers.Turn1MiniOptions` | `turn-1-mini` | `model_path`, `threshold`, `post_audio_frames`, `evaluate_on_pause`, `pause_threshold` |
@@ -75,7 +76,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.PyannoteOptions` | `pyannote` (`speaker_embedding`) | `model_path` |
   | `vasdk.providers.LlamaCppOptions` | `llamacpp` (`llm`) | `model_path`, `chat_format`, `context_tokens`, `max_tokens`, sampling (`temperature`, `top_p`, `top_k`, `min_p`, `repetition_penalty`), `threads`, `gpu_layers`, `batch_tokens`, `chunker`, `chunker_min_bytes`, `native_library_dir` (Android), `answer_agent` ([llama.cpp](../providers/llamacpp.md#options)) |
 
-  Each provider's page lists what every field does. The shared messages of configs written before each provider had its own, `CloudOptions` (cloud STT/TTS), `LocalSttOptions` (`whistle`, `moonshine`, `parakeet`) and `LocalTtsOptions` (`supertonic`, `moss`, `phonon`, `pocket`), are still accepted. A config built in code (C++, [C](c-api.md), Python, Kotlin) packs the same messages.
+  Each provider's page lists what every field does. The shared messages of configs written before each provider had its own, `CloudOptions` (cloud STT/TTS), `LocalSttOptions` (`whistle`, `moonshine`, `parakeet`) and `LocalTtsOptions` (`supertonic`, `moss`, `phonon`, `pocket`, `neutts`), are still accepted. A config built in code (C++, [C](c-api.md), Python, Kotlin) packs the same messages.
 
   A recognizer's or voice's `language` is the provider's own setting: set it to match the agent's `locale` ([Languages](languages.md)), which the providers don't read.
 
@@ -206,7 +207,7 @@ audio {
 }
 ```
 
-`tts_prebuffer_ms` is how much audio a local voice (pocket, moss, phonon, supertonic) makes before each text starts playing, so a slow piece isn't heard as a gap: more is smoother on a slow CPU, less starts speaking sooner. Unset, each voice uses its own default of 250 ms; 0 plays at once. A voice's own `prebuffer_ms` (in its options message) overrides it. Cloud voices ignore it: they play audio as it arrives.
+`tts_prebuffer_ms` is how much audio a local voice (pocket, moss, phonon, supertonic, neutts) makes before each text starts playing, so a slow piece isn't heard as a gap: more is smoother on a slow CPU, less starts speaking sooner. Unset, each voice uses its own default of 250 ms; 0 plays at once. A voice's own `prebuffer_ms` (in its options message) overrides it. Cloud voices ignore it: they play audio as it arrives.
 
 These replace `Runtime::Options` / `VAEngine::Options` `inputAudio`, `outputAudio` and `frameSize`, value by value. Encodings: `PCM_16` (default), `PCM_8`, `PCM_32`, `FLOAT_32`. Providers resample from their own model rates to these, and the transport is configured with them. Changing only the input rate keeps the frame's duration. Out-of-range values (a rate outside 8000–192000 Hz, 0 channels, `frame_ms` outside 10–1000, `tts_prebuffer_ms` outside 0–5000) fail `create()` with the field's name.
 

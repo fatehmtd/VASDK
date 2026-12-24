@@ -56,6 +56,7 @@ set(_vasdk_catalog_providers
     vasdk_moss_tts        MOSS_TTS
     vasdk_phonon_tts      PHONON_TTS
     vasdk_pocket_tts      POCKET_TTS
+    vasdk_neutts          NEUTTS
     vasdk_smartturn_v3    SMART_TURN_V3
     vasdk_turn1mini       TURN1MINI
     vasdk_minilm_nlu      MINILM_NLU

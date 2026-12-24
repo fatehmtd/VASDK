@@ -44,7 +44,7 @@ cmake --preset release && cmake --build --preset release                 # the C
 | --- | --- |
 | `dev` | Tests and apps, RelWithDebInfo |
 | `apps` | The sample apps, Release |
-| `ci` | Tests, apps and the Python binding: what CI runs |
+| `ci` | Every portable provider (the `full` flavor), tests, apps and the Python binding, with the models up to 200 MB: what CI runs |
 | `release`, `release-core`, `release-full` | The C library in a flavor ([Flavors](integrating.md#flavors)), no models, without AVX2 so it runs on any x86_64 CPU |
 | `system-deps` | `release` with every dependency from `find_package` (`VASDK_DEPENDENCY_SOURCE=SYSTEM`) |
 | `unit`, `offline` (test presets) | On the `dev` build: the `unit` label only; everything but the `model` and `eval` labels ([Testing VASDK](testing.md)) |
@@ -104,7 +104,7 @@ With multi-config generators (Visual Studio, Xcode) the binaries land one level 
 
 ## Model files
 
-Model files are downloaded automatically during CMake configure, into `build/VASDK_3P_IMPL/models/`, when VASDK is the top-level project. `-DVASDK_DOWNLOAD_MODELS=OFF` turns every download off. That is the default for a project that embeds VASDK and for the release presets, which get their models at run time instead, from the model store and `vasdk models pull` ([Models](models.md)). Both read one list, the model manifest ([`VASDK_3P_IMPL/models/manifest.json`](../VASDK_3P_IMPL/models/manifest.json)): each enabled provider pulls its model's files from their upstream host (HuggingFace for most) at a pinned revision, checks each one's SHA-256, and keeps what is already on disk and matches, so re-configuring is cheap. `-DVASDK_MODEL_MANIFEST=<file>` downloads from another manifest instead: a mirror, or models of your own. At runtime, both showcase apps locate that directory by searching for `VASDK_3P_IMPL/models` upward from the executable's location, so the default build layout just works.
+Model files are downloaded automatically during CMake configure, into `build/VASDK_3P_IMPL/models/`, when VASDK is the top-level project. `-DVASDK_DOWNLOAD_MODELS=OFF` turns every download off, and `-DVASDK_DOWNLOAD_MODELS_MAX_MB=200` skips the models over 200 MB. That is the default for a project that embeds VASDK and for the release presets, which get their models at run time instead, from the model store and `vasdk models pull` ([Models](models.md)). Both read one list, the model manifest ([`VASDK_3P_IMPL/models/manifest.json`](../VASDK_3P_IMPL/models/manifest.json)): each enabled provider pulls its model's files from their upstream host (HuggingFace for most) at a pinned revision, checks each one's SHA-256, and keeps what is already on disk and matches, so re-configuring is cheap. `-DVASDK_MODEL_MANIFEST=<file>` downloads from another manifest instead: a mirror, or models of your own. At runtime, both showcase apps locate that directory by searching for `VASDK_3P_IMPL/models` upward from the executable's location, so the default build layout just works.
 
 An enabled provider downloads its models by default. Several also have a `VASDK_DOWNLOAD_*` switch to skip that download. The exception is llama.cpp, whose model download is off by default even when the provider is built:
 
@@ -125,6 +125,6 @@ cmake -B build -S . -DVASDK_LLAMACPP_MODEL_URL=https://huggingface.co/.../model.
 cmake -B build -S . -DWHISPERCPP_MODEL=ggml-base.en.bin -DMOONSHINE_MODEL_ARCH=tiny -DPHONON_TTS_MODEL=phonon_tts_en
 ```
 
-Per-provider model options (Phonon's gated checkpoint, MOSS-TTS-Nano, Whistle, Moonshine, Voz, GLiNER) are in [Providers, per-provider notes](provider-catalog.md#per-provider-notes).
+Per-provider model options (Phonon's gated checkpoint, MOSS-TTS-Nano, NeuTTS, Whistle, Moonshine, Voz, GLiNER) are in [Providers, per-provider notes](provider-catalog.md#per-provider-notes).
 
 For air-gapped builds, turn the downloads off and place the files in `build/VASDK_3P_IMPL/models/` yourself, at the paths the manifest gives (or copy a directory `vasdk models pull` filled: it has the same layout).

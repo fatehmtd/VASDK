@@ -25,6 +25,7 @@ import vasdk.providers.gradiumSttOptions
 import vasdk.providers.gradiumTtsOptions
 import vasdk.providers.llamaCppOptions
 import vasdk.providers.mossOptions
+import vasdk.providers.neuttsOptions
 import vasdk.providers.parakeetOptions
 import vasdk.providers.phononOptions
 import vasdk.providers.pocketOptions
@@ -93,7 +94,8 @@ enum class TtsProvider(val id: String, val label: String) {
     FISHAUDIO("fishaudio", "Fish Audio (cloud)"),
     GRADIUM("gradium", "Gradium (cloud)"),
     PHONON("phonon", "Phonon (on-device)"),
-    MOSS("moss", "MOSS-TTS-Nano (on-device, ~710 MB)")
+    MOSS("moss", "MOSS-TTS-Nano (on-device, ~710 MB)"),
+    NEUTTS("neutts", "NeuTTS Mini 1 (on-device)")
 }
 
 /** The end-of-turn model. Both are bundled in res/raw; only the one selected is extracted and loaded. */
@@ -389,6 +391,36 @@ class VasdkEngine private constructor(
                 )
             )
         }
+        if (ttsProvider == TtsProvider.NEUTTS) {
+            // NeuTTS Mini 1, gated: HF_TOKEN's account must have accepted its license (commercial use
+            // only under 1M USD of yearly revenue). Its voice and the text front-end's word lists are
+            // in the runtime's repository, at the commit VASDK builds.
+            val neuttsDir = File(contextWrapper.cacheDir, "neutts_mini")
+            val repository = "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868"
+            modelRequests.add(
+                ModelDownloadRequest(
+                    targetDir = neuttsDir,
+                    baseUrl = "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0",
+                    files = listOf("neutts-backbone-q8_0.gguf", "neutts-decoder-q8_0.gguf", "LICENSE"),
+                    bearerToken = BuildConfig.HF_TOKEN
+                )
+            )
+            modelRequests.add(
+                ModelDownloadRequest(
+                    targetDir = File(neuttsDir, "voices"),
+                    baseUrl = "$repository/neutts/voices",
+                    files = listOf("voices.json", "$NEUTTS_VOICE.mtv")
+                )
+            )
+            modelRequests.add(
+                ModelDownloadRequest(
+                    targetDir = neuttsDir,
+                    baseUrl = "$repository/runtime/src/runtime/text/resources",
+                    files = listOf("base", "english", "french", "german", "korean", "portuguese", "spanish")
+                        .map { "$it/acronyms.txt" }
+                )
+            )
+        }
         // pyannote 3.1 speaker embedding (WeSpeaker ResNet34-LM), always on like the desktop app.
         modelRequests.add(
             ModelDownloadRequest(
@@ -492,6 +524,7 @@ class VasdkEngine private constructor(
                 when (ttsProvider) {
                     TtsProvider.PHONON -> "phonon_tts"
                     TtsProvider.MOSS -> "moss_tts"
+                    TtsProvider.NEUTTS -> "neutts_mini"
                     else -> "pocket_tts"
                 })
             val speakerModelFile = File(contextWrapper.cacheDir, "pyannote/$SPEAKER_MODEL_FILE")
@@ -556,6 +589,7 @@ class VasdkEngine private constructor(
             TtsProvider.POCKET -> pocket(ttsModelDir)
             TtsProvider.PHONON -> phononOptions { modelDir = ttsModelDir; voice = "default" }.toAny()
             TtsProvider.MOSS -> mossOptions { modelDir = ttsModelDir; prebufferMs = 400 }.toAny()
+            TtsProvider.NEUTTS -> neuttsOptions { modelDir = ttsModelDir; voice = NEUTTS_VOICE }.toAny()
             TtsProvider.SONIOX -> sonioxTtsOptions { apiKey = BuildConfig.SONIOX_API_KEY; this.caBundlePath = caBundlePath }.toAny()
             TtsProvider.DEEPGRAM -> deepgramTtsOptions { apiKey = BuildConfig.DEEPGRAM_API_KEY; this.caBundlePath = caBundlePath }.toAny()
             TtsProvider.CARTESIA -> cartesiaTtsOptions {
@@ -894,7 +928,8 @@ class VasdkEngine private constructor(
     data class ModelDownloadRequest(
         val targetDir: File,
         val baseUrl: String,
-        val files: List<String>
+        val files: List<String>,   // relative to both; may be in subfolders
+        val bearerToken: String = ""   // for a gated repository
     )
 
     fun downloadModels(
@@ -913,6 +948,7 @@ class VasdkEngine private constructor(
                     request.targetDir.mkdirs()
                     request.files.forEach { fileName ->
                         val destination = File(request.targetDir, fileName)
+                        destination.parentFile?.mkdirs()
                         outputPaths.add(destination.absolutePath)
 
                         if (destination.exists()) {
@@ -931,6 +967,7 @@ class VasdkEngine private constructor(
                             urlString = "${request.baseUrl}/$fileName",
                             destination = destination,
                             maxRetries = 10,
+                            bearerToken = request.bearerToken,
                             onProgress = { fileProgress ->
                                 val overallProgress = (downloadedFiles + fileProgress) / totalFiles
                                 mainHandler.post {
@@ -956,6 +993,7 @@ class VasdkEngine private constructor(
         urlString: String,
         destination: File,
         maxRetries: Int,
+        bearerToken: String,
         onProgress: (Float) -> Unit
     ) {
         val partFile = File(destination.parent, "${destination.name}.part")
@@ -968,6 +1006,8 @@ class VasdkEngine private constructor(
                 val conn = java.net.URL(urlString).openConnection() as java.net.HttpURLConnection
                 conn.connectTimeout = 30_000
                 conn.readTimeout    = 60_000
+                // Android drops this header when the redirect leaves the host, so the CDN never gets it.
+                if (bearerToken.isNotEmpty()) conn.setRequestProperty("Authorization", "Bearer $bearerToken")
                 if (resumeFrom > 0) {
                     conn.setRequestProperty("Range", "bytes=$resumeFrom-")
                 }
@@ -1125,6 +1165,7 @@ class VasdkEngine private constructor(
 
     companion object {
         val TAG = VasdkEngine::class.java.name
+        private const val NEUTTS_VOICE = "amelia"
         private const val SPEAKER_MODEL_FILE = "wespeaker_en_voxceleb_resnet34_LM.onnx"
         private const val KEEP_TRIGGERS_MS = 60_000L
         private var instance: VasdkEngine? = null

@@ -3,8 +3,9 @@
 // The user's lines are spoken by a second voice (Phonon) and pushed in as audio, a 100 ms frame
 // every 100 ms (a microphone's pace), through a C API session (vasdk_session), so the whole path
 // runs: VAD, STT, the agent's turn, its spoken reply. The assistant's speech isn't fed back
-// (headphones). One case per way of ending the user's turn and per recognizer; each is skipped
-// when its provider isn't built or its models aren't in the models folder.
+// (headphones). One case per way of ending the user's turn, per recognizer and per assistant voice
+// (Pocket, or NeuTTS); each is skipped when its provider isn't built or its models aren't in the
+// models folder.
 
 #include "ProviderCatalog.h"
 
@@ -192,11 +193,12 @@ std::string agentText() {
 }
 
 // A way through the conversation: the recognizer ("" for Whistle when built, else Parakeet) and
-// what ends the user's turn ("" for VAD silence, else a turn provider id).
+// what ends the user's turn ("" for VAD silence, else a turn provider id), and the assistant's voice.
 struct Variant {
     std::string name;
     std::string stt;
     std::string turn;
+    std::string tts = "pocket";
 };
 
 class OfflineConversationTest : public testing::TestWithParam<Variant> {
@@ -237,9 +239,11 @@ TEST_P(OfflineConversationTest, BooksAServiceBySpeaking) {
     if (!built<va::audio::GenericTranscriptionProvider>(stt)) GTEST_SKIP() << "no " << stt << " recognizer in this binary";
     if (!variant.turn.empty() && !built<va::audio::TurnDetectionProvider>(variant.turn))
         GTEST_SKIP() << "no " << variant.turn << " turn provider in this binary";
+    if (!built<va::audio::GenericVoiceSynthesisProvider>(variant.tts)) GTEST_SKIP() << "no " << variant.tts << " voice in this binary";
     const std::string turnModel = variant.turn == "turn-1-mini" ? "turn_1_mini.onnx" : variant.turn == "smartturn-v3" ? "smart_turn_v3.onnx" : "";
     const std::string sttModel = stt == "whistle" ? "whistle/whistle.cact" : stt + "/vocab.txt";
-    for (const std::string& needed : {std::string("silero_vad.onnx"), sttModel, std::string("pocket_tts/voices.bin"),
+    const std::string ttsModel = variant.tts == "neutts" ? "neutts_mini/neutts-backbone-q8_0.gguf" : "pocket_tts/voices.bin";
+    for (const std::string& needed : {std::string("silero_vad.onnx"), sttModel, ttsModel,
                                       std::string("phonon_tts/model.q8.gguf"), turnModel})
         if (!needed.empty()) VA_REQUIRE_FILE(models / needed);
 
@@ -248,8 +252,10 @@ TEST_P(OfflineConversationTest, BooksAServiceBySpeaking) {
     std::ofstream(configPath) << "models_dir: \"" << models.generic_string() << "\"\n"
                               << "providers { vad { id: \"silero\" }\n"
                               << "  stt { id: \"" << stt << "\" options { [type.googleapis.com/vasdk.providers.LocalSttOptions] { idle_timeout_ms: 550 } } }\n"
-                              << "  tts { id: \"pocket\" options { [type.googleapis.com/vasdk.providers.PocketOptions]"
-                              << " { prebuffer_ms: 250 silence_duration_seconds: 0.3 } } }\n"
+                              << (variant.tts == "neutts"
+                                      ? "  tts { id: \"neutts\" options { [type.googleapis.com/vasdk.providers.NeuttsOptions] { prebuffer_ms: 250 } } }\n"
+                                      : "  tts { id: \"pocket\" options { [type.googleapis.com/vasdk.providers.PocketOptions]"
+                                        " { prebuffer_ms: 250 silence_duration_seconds: 0.3 } } }\n")
                               << (variant.turn.empty() ? std::string() : "  turn { id: \"" + variant.turn + "\" }\n") << "}\n";
     std::printf("STT: %s, the end of turn: %s\n", stt.c_str(), variant.turn.empty() ? "VAD silence" : variant.turn.c_str());
     char* error = nullptr;
@@ -303,7 +309,7 @@ std::string variantName(const testing::TestParamInfo<Variant>& info) { return in
 
 INSTANTIATE_TEST_SUITE_P(Variants, OfflineConversationTest,
                          testing::Values(Variant{"VadSilence", "", ""}, Variant{"Turn1Mini", "", "turn-1-mini"},
-                                         Variant{"Parakeet", "parakeet", ""}),
+                                         Variant{"Parakeet", "parakeet", ""}, Variant{"NeuTTS", "", "", "neutts"}),
                          variantName);
 
 } // namespace

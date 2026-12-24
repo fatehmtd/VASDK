@@ -35,6 +35,8 @@ adb shell "mkdir -p $DEVICE/lib"
 adb push -q "$BUILD/_deps/onnxruntime-src/jni/$ABI/libonnxruntime.so" "$DEVICE/lib/" >/dev/null
 omp=$(host "$(find "${ANDROID_NDK:?set ANDROID_NDK}" -path "*linux/$OMP_ARCH/libomp.so" | head -1)")
 adb push -q "$omp" "$DEVICE/lib/" >/dev/null
+neutts="$BUILD/vasdk_3p_impl/NeuTTS/neutts-runtime/lib/libneutts.so"
+[ -f "$neutts" ] && adb push -q "$neutts" "$DEVICE/lib/" >/dev/null
 for folder in VASDK/entities VASDK/tests VASDK_3P_IMPL/PhononTTS/tests/golden VASDK_3P_IMPL/MossTTS/tests/golden \
               VASDK_3P_IMPL/SmartTurnV3/tests/golden VASDK_3P_IMPL/Turn1Mini/tests/golden               VASDK_3P_IMPL/PyannoteSpeaker/tests/golden; do
     target=$(dirname "$(on_device "$SOURCE_SEEN/$folder")")
@@ -52,10 +54,15 @@ while IFS= read -r line; do
     if [ "$name" = vasdk_offline_conversation_test ] && [ -n "$MODELS" ]; then
         target=$(on_device "$(echo "$arguments" | tr -d '"' | sed 's/^--vasdk-models-dir=//')")
         adb shell "mkdir -p '$target'" < /dev/null
-        for model in silero_vad.onnx smart_turn_v3.onnx turn_1_mini.onnx whistle parakeet pocket_tts phonon_tts; do
+        for model in silero_vad.onnx smart_turn_v3.onnx turn_1_mini.onnx whistle parakeet pocket_tts phonon_tts neutts_mini; do
             [ -e "$MODELS/$model" ] || continue
             adb shell "[ -e '$target/$model' ]" < /dev/null || adb push -q "$MODELS/$model" "$target/" < /dev/null >/dev/null
         done
+    fi
+    if [ "$name" = vasdk_neutts_synth_test ] && [ -e "$MODELS/neutts_mini" ]; then
+        target=$(on_device "$(echo "$arguments" | tr -d '"' | sed 's/^--vasdk-models-dir=//')")
+        adb shell "mkdir -p '$(dirname "$target")'" < /dev/null
+        adb shell "[ -e '$target' ]" < /dev/null || adb push -q "$MODELS/neutts_mini" "$(dirname "$target")/" < /dev/null >/dev/null
     fi
     # turn-1-mini's own test takes the model's path (the build downloads no model for Android)
     if [ "$name" = turn1mini_test ] && [ -e "$MODELS/turn_1_mini.onnx" ]; then
@@ -64,13 +71,20 @@ while IFS= read -r line; do
         adb push -q "$MODELS/turn_1_mini.onnx" "$target" < /dev/null >/dev/null
     fi
     remote=$(on_device "$executable")
+    # D:/... is relative there, so under $DEVICE; an absolute path (macOS, Linux) is moved there
+    arguments=$(echo "$arguments" | sed -E "s#(^|[ =\"])/#\1$DEVICE/#g")
     adb shell "mkdir -p '$(dirname "$remote")'" < /dev/null
     adb push -q "$executable" "$remote" < /dev/null >/dev/null
     output=$(adb shell "cd $DEVICE && chmod 755 '$remote' && LD_LIBRARY_PATH=$DEVICE/lib '$remote' $arguments; echo exit=\$?" < /dev/null 2>&1 | tr -d '\r')
     adb shell "rm -f '$remote'" < /dev/null   # statically linked, tens of MB each: an emulator fills up
     code=$(echo "$output" | sed -n 's/^exit=//p' | tail -1)
     case "$code" in
-        0) echo "PASS $name" ;;
+        0) skipped=$(echo "$output" | sed -n 's/^\[  SKIPPED \] \([0-9]*\) tests*, listed below:$/\1/p')
+           if echo "$output" | grep -q '^\[  PASSED  \] 0 tests'; then   # GoogleTest exits 0 for these too
+               echo "SKIP $name: $(echo "$output" | grep -A1 -m1 ': Skipped' | tail -1)"
+           else
+               echo "PASS $name${skipped:+ ($skipped skipped)}"
+           fi ;;
         77) echo "SKIP $name: $(echo "$output" | grep -m1 skipped)" ;;
         *) echo "FAIL $name (exit $code)"; echo "$output" | grep -v '^exit=' | tail -15 | sed 's/^/    /' ;;
     esac

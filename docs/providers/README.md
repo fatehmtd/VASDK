@@ -31,6 +31,7 @@
 - [PocketTTS](pocket.md): id `pocket`
 - [Phonon TTS](phonon.md): id `phonon`
 - [MOSS-TTS-Nano](moss.md): id `moss`
+- [NeuTTS Mini 1](neutts.md): id `neutts`
 - [Supertonic 3](supertonic.md): id `supertonic`
 
 ## Turn detection

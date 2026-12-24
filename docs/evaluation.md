@@ -36,7 +36,7 @@ ctest --test-dir build/dev -L eval --output-on-failure     # every local provide
     --models build/dev/VASDK_3P_IMPL/models --report eval-report
 ```
 
-Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_MOONSHINE=ON -DVASDK_BUILD_SUPERTONIC=ON -DVASDK_BUILD_MOSS_TTS=ON`.
+Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_MOONSHINE=ON -DVASDK_BUILD_SUPERTONIC=ON -DVASDK_BUILD_MOSS_TTS=ON -DVASDK_BUILD_NEUTTS=ON`.
 
 | Option | Default | What |
 | --- | --- | --- |
@@ -47,7 +47,7 @@ Turn on the providers that are off by default to measure them too: `-DVASDK_BUIL
 | `--models <dir>` | `VASDK_MODELS_DIR`, else the model store's | The models folder |
 | `--data <dir>` | | The set: the folder of `references.txtpb` |
 | `--store <dir>` | | Without `--data`: download the set into this folder first (`--manifest` names another manifest) |
-| `--judge <stt id>` | parakeet, else whistle, else moonshine | The recognizer that transcribes synthesized and denoised speech |
+| `--judge <stt id>` | parakeet, else whistle, else moonshine: the first that is built and has its model | The recognizer that transcribes synthesized and denoised speech |
 | `--report <dir>` | | Write `report.md`, `report.json` and `tts/<provider>/*.wav` |
 | `--check <file>` | | Fail (1) when a gated score is worse than its baseline by more than its margin |
 | `--write-baselines <file>` | | Put this run's gated scores in the file, keeping margins edited by hand |

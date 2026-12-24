@@ -31,6 +31,7 @@ constexpr Voices kTtsLanguages[] = {
     {"phonon", {"en-US", nullptr}},       // French needs its language option: not measured yet
     {"supertonic", {"en-US", nullptr}},   // likewise
     {"moss", {"en-US", nullptr}},
+    {"neutts", {"en-US", nullptr}},     // its other languages need a voice of theirs: not measured yet
 };
 
 bool speaks(const std::string& provider, const std::string& language) {

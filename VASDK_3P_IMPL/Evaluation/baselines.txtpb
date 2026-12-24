@@ -28,6 +28,14 @@ baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-U
 baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: SMOKE }
 baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.063 margin: 0.03 tier: SMOKE }
 baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.0762 margin: 0.05 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "bad_clips" margin: 0.1 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0088 margin: 0.03 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.019 margin: 0.05 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "bad_clips" margin: 0.1 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "clipped" margin: 0.001 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "judge_cer" value: 0.021 margin: 0.03 tier: SMOKE }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "judge_wer" value: 0.0571 margin: 0.05 tier: SMOKE }
 baselines { stage: "tts" provider: "phonon" mode: "judge parakeet" language: "en-US" metric: "bad_clips" margin: 0.1 tier: SMOKE }
 baselines { stage: "tts" provider: "phonon" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: SMOKE }
 baselines { stage: "tts" provider: "phonon" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0053 margin: 0.03 tier: SMOKE }
@@ -88,6 +96,14 @@ baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-U
 baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: FULL }
 baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0021 margin: 0.03 tier: FULL }
 baselines { stage: "tts" provider: "moss" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.005 margin: 0.05 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "bad_clips" margin: 0.1 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0051 margin: 0.03 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.0124 margin: 0.05 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "bad_clips" margin: 0.1 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "clipped" margin: 0.001 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "judge_cer" value: 0.0085 margin: 0.03 tier: FULL }
+baselines { stage: "tts" provider: "neutts" mode: "judge whistle" language: "en-US" metric: "judge_wer" value: 0.0348 margin: 0.05 tier: FULL }
 baselines { stage: "tts" provider: "phonon" mode: "judge parakeet" language: "en-US" metric: "bad_clips" margin: 0.1 tier: FULL }
 baselines { stage: "tts" provider: "phonon" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: FULL }
 baselines { stage: "tts" provider: "phonon" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0026 margin: 0.03 tier: FULL }

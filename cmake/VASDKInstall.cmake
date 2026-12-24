@@ -65,6 +65,17 @@ if(TARGET vasdk_c)
         endif()
         install(FILES ${VASDK_ONNXRUNTIME_RUNTIME_FILES} DESTINATION ${_vasdk_runtime_dir} COMPONENT vasdk_runtime)
     endif()
+    # libneutts (NeuTTS), likewise beside it, and its text front-end's data (the provider's data_dir)
+    if(TARGET neutts_runtime)
+        if(WIN32)
+            set(_vasdk_runtime_dir ${CMAKE_INSTALL_BINDIR})
+        else()
+            set(_vasdk_runtime_dir ${CMAKE_INSTALL_LIBDIR})
+        endif()
+        install(FILES $<TARGET_FILE:neutts_runtime> DESTINATION ${_vasdk_runtime_dir} COMPONENT vasdk_runtime)
+        install(DIRECTORY $<TARGET_FILE_DIR:neutts_runtime>/../share/neutts-data
+            DESTINATION ${CMAKE_INSTALL_DATADIR} COMPONENT vasdk_runtime)
+    endif()
     # Windows: every DLL it imports that the build knows of (OpenSSL, an installed protobuf, curl, abseil
     # from a package manager...), beside it in bin/. Elsewhere those are system libraries, or linked in when
     # fetched (VASDK_DEPENDENCY_SOURCE FETCH, what the release archives use). A package manager

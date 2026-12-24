@@ -56,6 +56,7 @@ option(VASDK_BUILD_KOTLIN_BINDING "Kotlin binding (bindings/kotlin): the JVM lib
 # Models are fetched at configure time for a source build; a project that embeds VASDK, and every
 # package, gets them at run time instead (docs/integrating.md)
 option(VASDK_DOWNLOAD_MODELS "Download the enabled providers' models at configure time" ${PROJECT_IS_TOP_LEVEL})
+set(VASDK_DOWNLOAD_MODELS_MAX_MB "" CACHE STRING "Skip the download of a model larger than this, in MB (empty: no limit)")
 option(VASDK_INSTALL "Generate install rules (find_package(VASDK), pkg-config)" ON)
 if(VASDK_BUILD_TESTS)
     enable_testing()
@@ -112,12 +113,12 @@ if(VASDK_BUILD_APP OR VASDK_BUILD_APPS OR VASDK_BUILD_CALLCENTER OR VASDK_BUILD_
     set(BUILD_DOCS  OFF CACHE BOOL "" FORCE)
     set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
     fetchcontent_declare(
-        dotenv_cpp
+        dotenv-cpp   # gladiapp's name for it: fetched once when both are built
         GIT_REPOSITORY https://github.com/laserpants/dotenv-cpp.git
         GIT_TAG        9275210b8abf1a551fb81e0ba45866286d764acd   # master, pinned
         ${VASDK_FETCH_EXCLUDE}   # its own install rules stay out of VASDK's
     )
-    fetchcontent_makeavailable(dotenv_cpp)
+    fetchcontent_makeavailable(dotenv-cpp)
 endif()
 
 # FTXUI (terminal UI - optional, enabled by VASDK_BUILD_TUI)

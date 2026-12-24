@@ -7,7 +7,7 @@ time (VASDK_3P_IMPL/cmake/VASDKModels.cmake). Run this after changing a model be
 each file's size and SHA-256 at the pinned revision (and downloads the few files the API has no
 hash for), so the hashes are never typed by hand.
 
-    python VASDK_3P_IMPL/models/generate_manifest.py [--refresh]   # HF_TOKEN for the gated Phonon repo
+    python VASDK_3P_IMPL/models/generate_manifest.py [--refresh]   # HF_TOKEN for the gated Phonon and NeuTTS repos
 """
 import hashlib
 import json
@@ -126,11 +126,18 @@ def main():
     supertonic = "aafc6e32416a594460b32413efc49d7fe4ce6d46"
     moss = "ec4afe55ae63d93fa15a1aed3730ccfd38e6bb86"
     moss_codec = "ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae"
+    neutts = "0d00c58515ae2063ef41a9781a64005a0bab6ed0"
+    neutts_voices = "4041ce56190932e061ba9103e3175ddc9f29e868"   # github.com/neuphonic/neutts, the runtime's commit too
     whistle = "741118687e1f008f06d1351a402a731274789790"
     gliner_small = "8142fb00740ccea973e64b1272949ff48653df5e"
     gliner_multi = "6ddaeb9413b0e71ad8457da1aab378a165b24058"
 
     phonon_voice_names = ["Easton", "Zoey", "Augustin", "Anton", "Marcos", "Davi"]
+    neutts_voice_names = ["amelia", "oscar", "jonas", "lena", "felix", "lucia", "carmen", "diego", "camille", "chloe",
+                          "louis", "giulia", "marco", "minji", "junho", "rafael", "beatriz", "wei", "mei", "hao",
+                          "haruka", "kenji"]
+    neutts_voice_url = f"https://raw.githubusercontent.com/neuphonic/neutts/{neutts_voices}/neutts/voices"
+    neutts_text_url = f"https://raw.githubusercontent.com/neuphonic/neutts/{neutts_voices}/runtime/src/runtime/text/resources"
     supertonic_voices = [f"voice_styles/{gender}{number}.json" for gender in "MF" for number in range(1, 6)]
     moonshine_graphs = ("frontend.ort", "encoder.ort", "adapter.ort", "cross_kv.ort", "decoder_kv.ort", "streaming_config.json")
     # whisper.cpp checkpoints the build offers (WHISPERCPP_MODEL); medium is the default one
@@ -249,6 +256,30 @@ def main():
               + hf_files("gradium/phonon-voices", phonon_voice_revision,
                          phonon_voices(phonon_voice_revision, phonon_voice_names)),
               revision=phonon_english),
+        model("neutts_mini", "NeuTTS Mini 1 (GGUF) and 22 stock voices, text-to-speech", ["tts/neutts"],
+              "NeuTTS-Open-License-1.1", f"{HF}/neuphonic/neutts-mini-1/blob/{neutts}/LICENSE",
+              hf_files("neuphonic/neutts-mini-1", neutts,
+                       [(name, f"neutts_mini/{name}") for name in
+                        ("neutts-backbone-q8_0.gguf", "neutts-decoder-q8_0.gguf", "LICENSE")])
+              + url_files([(f"{neutts_voice_url}/{name}", f"neutts_mini/voices/{name}") for name in
+                           ["voices.json"] + [f"{voice}.mtv" for voice in neutts_voice_names]]
+                          # the text front-end's word lists, for where the build's neutts-data isn't (Android)
+                          + [(f"{neutts_text_url}/{language}/acronyms.txt", f"neutts_mini/{language}/acronyms.txt")
+                             for language in ("base", "english", "french", "german", "korean", "portuguese", "spanish")]),
+              revision=neutts, gated=True, requires_acceptance=True),
+        # Optional extras in the same folder: libneutts finds them beside the model files.
+        model("neutts_japanese", "Open JTalk's dictionary, which NeuTTS needs for Japanese text", ["tts/neutts"],
+              "BSD-3-Clause", f"{HF}/neuphonic/neutts-mini-1/blob/{neutts}/japanese/COPYING",
+              hf_files("neuphonic/neutts-mini-1", neutts,
+                       [(f"japanese/{name}", f"neutts_mini/japanese/{name}") for name in
+                        ("COPYING", "char.bin", "left-id.def", "matrix.bin", "pos-id.def", "rewrite.def",
+                         "right-id.def", "sys.dic", "unk.dic")]),
+              revision=neutts, gated=True),
+        model("neutts_voice_encoder", "NeuTTS voice encoder (GGUF), to make a voice from a recording", ["tts/neutts"],
+              "Apache-2.0", f"{HF}/neuphonic/neutts-mini-1/blob/{neutts}/THIRD_PARTY_NOTICES.md",
+              hf_files("neuphonic/neutts-mini-1", neutts,
+                       [("neutts-voice-encoder-q8_0.gguf", "neutts_mini/neutts-voice-encoder-q8_0.gguf")]),
+              revision=neutts, gated=True),
         model("lfm2.5-1.2b-instruct", "LFM2.5 1.2B Instruct (GGUF, Q4_K_M), local LLM", ["llm/llamacpp"], "LFM-Open-License-1.0",
               f"{HF}/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/blob/main/LICENSE",
               hf_files("LiquidAI/LFM2.5-1.2B-Instruct-GGUF", lfm,

@@ -249,6 +249,19 @@ message PocketOptions {
   optional int32 decoder_batch_frames = 8;      // latent frames decoded to audio at a time; unset: 12
 }
 
+// neutts.
+message NeuttsOptions {
+  string model_dir = 1;                         // unset: <models_dir>/neutts_mini
+  string voice = 2;                             // a voice in voices/voices.json (amelia, oscar, lena, ...); unset: NEUTTS_VOICE, then amelia
+  string language = 3;                          // en, en-GB, fr, de, es, pt, it, ko, zh or ja; unset: NEUTTS_LANG, then the voice's own
+  string data_dir = 4;                          // the text front-end's data; unset: NEUTTS_DATA_DIR, then the one libneutts's build made, then model_dir
+  optional int32 prebuffer_ms = 5;
+  optional int32 threads = 6;                   // libneutts threads; 0: its default for this device; unset: 0
+  optional uint64 seed = 7;                     // the same seed gives the same audio; unset: 0
+  string clone_audio = 8;                       // a WAV recording to make the default voice from (3 to 20 s, one person); unset: the stock voice
+  string clone_transcript = 9;                  // every word said in clone_audio; required with it
+}
+
 // ---------------------------------------------------------------- Turn detection
 
 // smartturn-v3.
