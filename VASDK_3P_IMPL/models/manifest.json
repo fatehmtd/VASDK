@@ -1079,6 +1079,48 @@
           "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/neutts/voices/kenji.mtv",
           "size": 86376,
           "sha256": "214093dcd5fb4c2ad5f5c0b0806410ca0fcfb7247b399f872486d63f77ef66da"
+        },
+        {
+          "path": "neutts_mini/base/acronyms.txt",
+          "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources/base/acronyms.txt",
+          "size": 249,
+          "sha256": "9e653d0477290c36e0570901d3f6dbf35f369e06aa551dc23770bb700e154555"
+        },
+        {
+          "path": "neutts_mini/english/acronyms.txt",
+          "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources/english/acronyms.txt",
+          "size": 447,
+          "sha256": "8e4a9a8337bda4ae2a708e32fba44eb5ac858e1200830604634dedad0e613251"
+        },
+        {
+          "path": "neutts_mini/french/acronyms.txt",
+          "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources/french/acronyms.txt",
+          "size": 26,
+          "sha256": "2da5437f5870ee8d32b98f4af14c9a76a5f4decee87497c16611d4a43a7ba33c"
+        },
+        {
+          "path": "neutts_mini/german/acronyms.txt",
+          "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources/german/acronyms.txt",
+          "size": 208,
+          "sha256": "9d1e2f5bc7c544f5348f96241828e64300cd8ca53f122023d736a7879e025678"
+        },
+        {
+          "path": "neutts_mini/korean/acronyms.txt",
+          "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources/korean/acronyms.txt",
+          "size": 40,
+          "sha256": "6b31155fc7cf4154190f8391f64dd917f2729164979dfb228982a09b4203ec71"
+        },
+        {
+          "path": "neutts_mini/portuguese/acronyms.txt",
+          "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources/portuguese/acronyms.txt",
+          "size": 32,
+          "sha256": "e3c7292c00a8ddc6f11789fceac7a6383c5810e729da96206b1cd1db9a47ba1a"
+        },
+        {
+          "path": "neutts_mini/spanish/acronyms.txt",
+          "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources/spanish/acronyms.txt",
+          "size": 48,
+          "sha256": "794cea3e618ce1e161112667bd16ba4a1deffaff3eb6f555b2bb46139caf45bc"
         }
       ]
     },

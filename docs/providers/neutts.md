@@ -8,10 +8,12 @@ Neuphonic's NeuTTS Mini 1: a 37M-parameter GGUF speech model and a 10.7M-paramet
 
 | macOS | Linux | Windows | Android |
 | --- | --- | --- | --- |
-| yes | yes (x86-64 needs AVX2, FMA and F16C) | yes, with clang-cl | no |
+| yes | yes (x86-64 needs AVX2, FMA and F16C) | yes, with clang-cl | yes (Chinese needs one more file) |
 
 - **Windows:** libneutts builds only with clang-cl. With a Visual Studio generator the build asks for the ClangCL toolset (Visual Studio's "C++ Clang tools" component); with another generator it looks for `clang-cl`, and without it CMake prints `NeuTTS: not supported on Windows without clang-cl: ...` and turns the provider off.
-- **Android:** not yet. libneutts and its text data aren't packed into the APK. CMake prints `NeuTTS: not supported on Android: ...` and turns `VASDK_BUILD_NEUTTS` off, so the id isn't in the Android catalog and a spec's `fallback` takes over. Upstream builds for Android (`runtime/scripts/build_android.sh`).
+- **Android:** `arm64-v8a` (a CPU with the dot product and half precision, as VASDK's other ggml engines there) and `x86_64` (AVX2). `libneutts.so` is packed into the APK. Push or download the model folder (manifest id `neutts_mini`) to the phone; its word lists stand in for `data_dir`.
+  - **Chinese on Android** also needs `zh_g2p.bin` (14 MB) in the model folder: copy it from a desktop build's `neutts-runtime/share/neutts-data`. It isn't in the download, because upstream publishes it only compressed. Without it the Chinese voices don't open, and the spec's `fallback` takes over.
+  - **ICU's data.** libneutts's build makes it with a program that has to run on the building machine, which a cross-build can't do. The Android build uses [`icu/icudt78l.tar.xz`](../../VASDK_3P_IMPL/NeuTTS/icu/), the same file made by a desktop build (`vasdk_neutts_icu_data` checks that they match). After a libneutts update that changes it, run `cmake -E tar cJf <repository>/VASDK_3P_IMPL/NeuTTS/icu/icudt78l.tar.xz icudt78l.dat` in `<build>/VASDK_3P_IMPL/NeuTTS/neutts-external/src/neutts_external-build/icu`.
 
 ## Options
 
@@ -20,7 +22,7 @@ In C++, `va::thirdparty::tts::NeuttsVoiceSynthesisOptions` (in [`NeuttsVoiceSynt
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `modelDir` | `""` | Folder with `neutts-backbone-q8_0.gguf`, `neutts-decoder-q8_0.gguf` and `voices/` (`voices.json` and one `<name>.mtv` per voice). |
-| `dataDir` | `""` | The text front-end's data (word lists, the Chinese pronunciation table); empty: the folder this build of libneutts made (`<build>/VASDK_3P_IMPL/NeuTTS/neutts-runtime/share/neutts-data`). Set it when the app runs away from its build tree. |
+| `dataDir` | `""` | The text front-end's data (word lists, the Chinese pronunciation table); empty: the folder this build of libneutts made (`<build>/VASDK_3P_IMPL/NeuTTS/neutts-runtime/share/neutts-data`), or `modelDir` where that folder doesn't exist (Android, an installed app). `modelDir` has the word lists but not Chinese's `zh_g2p.bin`. |
 | `voice` | `"amelia"` | A voice in `voices/voices.json`. An unknown one falls back to the first voice, with a warning. |
 | `language` | `""` | ISO 639-1 code of the text: `en`, `en-GB` (British dates and numbers), `fr`, `de`, `es`, `pt`, `it`, `ko`, `zh`, `ja`; empty: the voice's own. |
 | `threads` | `0` | Threads libneutts runs on; 0: its default for this device. |
@@ -64,6 +66,7 @@ options { [type.googleapis.com/vasdk.providers.NeuttsOptions] {
 | `neutts-backbone-q8_0.gguf`, `neutts-decoder-q8_0.gguf`, `LICENSE` | [neuphonic/neutts-mini-1](https://huggingface.co/neuphonic/neutts-mini-1) (revision `0d00c585`), gated: accept its terms, then `HF_TOKEN` | NeuTTS Open License 1.1 | manifest id `neutts_mini`: `DownloadNeuttsModels.cmake` (`VASDK_DOWNLOAD_NEUTTS_MODELS`), `vasdk models pull neutts_mini` |
 | `japanese/` (optional) | the same repository and revision | BSD-3-Clause (Open JTalk's dictionary 1.11: NAIST Japanese Dictionary and UniDic; `japanese/COPYING`) | manifest id `neutts_japanese`: `VASDK_DOWNLOAD_NEUTTS_JAPANESE`, `vasdk models pull neutts_japanese` |
 | `neutts-voice-encoder-q8_0.gguf` (optional) | the same repository and revision | Apache-2.0 (the encoder of Qwen3-TTS-Tokenizer-12Hz) | manifest id `neutts_voice_encoder`: `VASDK_DOWNLOAD_NEUTTS_CLONING`, `vasdk models pull neutts_voice_encoder` |
+| `<language>/acronyms.txt`: the text front-end's word lists | [neuphonic/neutts](https://github.com/neuphonic/neutts/tree/4041ce56190932e061ba9103e3175ddc9f29e868/runtime/src/runtime/text/resources) | NeuTTS Open License 1.1 | same as the model |
 | `voices/*.mtv`, `voices/voices.json` | [neuphonic/neutts](https://github.com/neuphonic/neutts/tree/4041ce56190932e061ba9103e3175ddc9f29e868/neutts/voices), made from Mozilla Common Voice (CC0 1.0) and FLEURS (CC BY 4.0) recordings | NeuTTS Open License 1.1 | same |
 
 Library: [neuphonic/neutts](https://github.com/neuphonic/neutts) `runtime/` (commit `4041ce56`), NeuTTS Open License 1.1, built with ggml (MIT) and ICU (Unicode license) inside it.
@@ -116,7 +119,7 @@ flowchart LR
 
 A `QueuedVoiceSynthesisProvider`. `synthesizeSpeech()` queues the text and returns. The worker thread opens the voice the first time it's used, cuts a long text into pieces, and runs `neutts_synthesize_stream()` for each. libneutts calls back on that thread with each chunk of audio as it's made. Each chunk is resampled to the pipeline's rate and handed to the delivery thread, which keeps the pre-buffer and converts it to the pipeline's format. A part at another pace is gathered whole, stretched, then handed over. `cancelSynthesis()` raises the cancel flag, and the next callback returns 0, which stops libneutts at once. A reply queued after the cancel is said.
 
-libneutts is built in a CMake build of its own (`ExternalProject`) as a shared library that exports only `neutts_*`. It carries a patched ggml at another commit than the one Phonon, llama.cpp and whisper.cpp share, and that copy stays inside it. The library sits in `<build>/VASDK_3P_IMPL/NeuTTS/neutts-runtime/lib` (`bin` on Windows), and the build tree's rpath finds it. `cmake --install` puts `libneutts` beside the C library (`lib/`, `bin/` on Windows) and its data in `share/neutts-data`: an installed app sets `data_dir` to that folder.
+libneutts is built in a CMake build of its own (`ExternalProject`) as a shared library that exports only `neutts_*`. It carries a patched ggml at another commit than the one Phonon, llama.cpp and whisper.cpp share, and that copy stays inside it. The library sits in `<build>/VASDK_3P_IMPL/NeuTTS/neutts-runtime/lib` (`bin` on Windows), and the build tree's rpath finds it. `cmake --install` puts `libneutts` beside the C library (`lib/`, `bin/` on Windows) and its data in `share/neutts-data`: an installed app sets `data_dir` to that folder if it speaks Chinese; for the other languages the model folder has what is needed.
 
 ## Tests
 
@@ -124,9 +127,10 @@ libneutts is built in a CMake build of its own (`ExternalProject`) as a shared l
 | --- | --- | --- | --- |
 | `vasdk_neutts_synth` | unit: a sentence at 16 kHz int16 (and `neutts_test.wav`), a cancel that stops the audio, then a reply after it, a part in another voice, a part at speed 1.5, a reply over 30 s said in pieces; Japanese and a voice made from a recording when their downloads are on | the model (Japanese: `neutts_japanese`; cloning: `neutts_voice_encoder`) | `ctest --test-dir build -R vasdk_neutts_synth` |
 | `vasdk_neutts_text_splitter` | unit: where long text is cut (sentences, clauses, spaces, unspaced CJK), within the limit, nothing lost | nothing | `ctest --test-dir build -R vasdk_neutts_text_splitter` |
+| `vasdk_neutts_icu_data` | packaging: the ICU data the Android build uses is what this build made | nothing | `ctest --test-dir build -R vasdk_neutts_icu_data` |
 | `vasdk_time_stretch` | unit: the core pace change keeps the pitch and the level, the length follows the speed | nothing | `ctest --test-dir build -R vasdk_time_stretch` |
 | `vasdk_provider_options`, `vasdk_tts_prebuffer` | unit: the options message and the pre-buffer through the catalog | nothing | `ctest --test-dir build -R "provider_options\|tts_prebuffer"` |
 | `vasdk_offline_conversation` (`NeuTTS`) | integration: a spoken booking over the C API, NeuTTS as the assistant's voice | the model, Silero, an STT, Phonon | `ctest --test-dir build -R offline_conversation` |
 | `vasdk_eval_tts_neutts` | evaluation: FLEURS sentences synthesized, then recognized by a local STT ([Evaluation](../evaluation.md)): 1.2% of the words misheard (Parakeet) | the evaluation set, an STT | `ctest --test-dir build -L eval` |
 
-A test that needs a model reports "skipped" without it.
+A test that needs a model reports "skipped" without it. On a phone or an emulator, [`run-tests-on-device.sh`](../apps/android.md) pushes the model and runs `vasdk_neutts_synth` there.

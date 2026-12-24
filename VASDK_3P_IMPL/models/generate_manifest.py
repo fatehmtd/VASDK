@@ -137,6 +137,7 @@ def main():
                           "louis", "giulia", "marco", "minji", "junho", "rafael", "beatriz", "wei", "mei", "hao",
                           "haruka", "kenji"]
     neutts_voice_url = f"https://raw.githubusercontent.com/neuphonic/neutts/{neutts_voices}/neutts/voices"
+    neutts_text_url = f"https://raw.githubusercontent.com/neuphonic/neutts/{neutts_voices}/runtime/src/runtime/text/resources"
     supertonic_voices = [f"voice_styles/{gender}{number}.json" for gender in "MF" for number in range(1, 6)]
     moonshine_graphs = ("frontend.ort", "encoder.ort", "adapter.ort", "cross_kv.ort", "decoder_kv.ort", "streaming_config.json")
     # whisper.cpp checkpoints the build offers (WHISPERCPP_MODEL); medium is the default one
@@ -261,7 +262,10 @@ def main():
                        [(name, f"neutts_mini/{name}") for name in
                         ("neutts-backbone-q8_0.gguf", "neutts-decoder-q8_0.gguf", "LICENSE")])
               + url_files([(f"{neutts_voice_url}/{name}", f"neutts_mini/voices/{name}") for name in
-                           ["voices.json"] + [f"{voice}.mtv" for voice in neutts_voice_names]]),
+                           ["voices.json"] + [f"{voice}.mtv" for voice in neutts_voice_names]]
+                          # the text front-end's word lists, for where the build's neutts-data isn't (Android)
+                          + [(f"{neutts_text_url}/{language}/acronyms.txt", f"neutts_mini/{language}/acronyms.txt")
+                             for language in ("base", "english", "french", "german", "korean", "portuguese", "spanish")]),
               revision=neutts, gated=True, requires_acceptance=True),
         # Optional extras in the same folder: libneutts finds them beside the model files.
         model("neutts_japanese", "Open JTalk's dictionary, which NeuTTS needs for Japanese text", ["tts/neutts"],

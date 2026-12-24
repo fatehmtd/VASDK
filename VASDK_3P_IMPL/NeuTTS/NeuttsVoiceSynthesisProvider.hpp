@@ -19,7 +19,9 @@ struct NeuttsVoiceSynthesisOptions {
     /** Folder with neutts-backbone-q8_0.gguf, neutts-decoder-q8_0.gguf and voices/ (voices.json and
      *  one <name>.mtv per voice), as VASDK_3P_IMPL/cmake/DownloadNeuttsModels.cmake fetches it. */
     std::string modelDir;
-    /** The text front-end's data (neutts-data); empty: the folder this build of libneutts made. */
+    /** The text front-end's data (neutts-data); empty: the folder this build of libneutts made, or
+     *  modelDir where that folder doesn't exist (Android, an installed app). The model download has the
+     *  word lists; Chinese also needs zh_g2p.bin from neutts-data there. */
     std::string dataDir;
     /** A voice in voices/voices.json: amelia, oscar (English), lena, jonas, felix (German), lucia,
      *  carmen, diego (Spanish), camille, chloe, louis (French), giulia, marco (Italian), minji,

@@ -26,7 +26,10 @@ std::string lastError() {
 NeuttsVoiceSynthesisProvider::NeuttsVoiceSynthesisProvider(NeuttsVoiceSynthesisOptions options)
     : QueuedVoiceSynthesisProvider("NeuTTS", Delivery::Thread), _options(std::move(options))
 {
-    if (_options.dataDir.empty()) _options.dataDir = VASDK_NEUTTS_DATA_DIR;
+    if (_options.dataDir.empty()) {
+        std::error_code error;   // not there on a phone, or once installed elsewhere
+        _options.dataDir = std::filesystem::exists(VASDK_NEUTTS_DATA_DIR, error) ? VASDK_NEUTTS_DATA_DIR : _options.modelDir;
+    }
     setPreBufferedSamplesMS(std::max(0, _options.prebufferMs));
 }
 

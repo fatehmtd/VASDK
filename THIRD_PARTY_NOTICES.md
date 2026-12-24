@@ -82,7 +82,7 @@ Every VAD/STT/TTS/LLM/audio provider under `VASDK_3P_IMPL/`, plus the core libra
 | [fatehmtd/fishaudiopp](https://github.com/fatehmtd/fishaudiopp) | STT/TTS (Fish Audio, cloud) | GitHub | Apache 2.0 |
 | [fatehmtd/GradiumPP](https://github.com/fatehmtd/GradiumPP) | STT/TTS (Gradium, cloud) | GitHub | Apache 2.0 |
 | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | LLM (local GGUF inference) | GitHub | MIT |
-| [neuphonic/neutts](https://github.com/neuphonic/neutts) `runtime/` (libneutts, with its own ggml and ICU inside) | TTS (NeuTTS, `VASDK_BUILD_NEUTTS`; built with its usage report compiled out) | GitHub | [NeuTTS Open License 1.1](https://github.com/neuphonic/neutts/blob/main/LICENSE); ggml MIT, ICU Unicode License V3 |
+| [neuphonic/neutts](https://github.com/neuphonic/neutts) `runtime/` (libneutts, with its own ggml and ICU inside) | TTS (NeuTTS, `VASDK_BUILD_NEUTTS`; built with its usage report compiled out) | GitHub | [NeuTTS Open License 1.1](https://github.com/neuphonic/neutts/blob/main/LICENSE); ggml MIT, ICU Unicode License V3 (20 tables of ICU 78.3's data are also in `VASDK_3P_IMPL/NeuTTS/icu/`, for the Android build) |
 | [mackron/miniaudio](https://github.com/mackron/miniaudio) | Audio I/O | GitHub (single header) | Public domain (Unlicense) / MIT-0, your choice |
 | [libsdl-org/SDL](https://github.com/libsdl-org/SDL) | Audio I/O (SDL3) | GitHub | zlib |
 | FFmpeg | File/batch audio | System-installed (`find_package`), [ffmpeg.org](https://ffmpeg.org) | LGPL or GPL, depending on how your system build was configured |
