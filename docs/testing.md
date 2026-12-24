@@ -66,7 +66,8 @@ Real time is where tests turn flaky: a shared CI runner sleeps longer than asked
 
 | Job | Runs |
 | --- | --- |
-| `build` (linux-x64, linux-arm64, macos-arm64, windows-x64) | `ctest --preset ci`: every layer, with the default providers' models and the evaluation set cached; macOS retries a failed test once (`--repeat until-pass:2`) until the timing tests are all converted |
+| `build` (linux-x64, linux-arm64, macos-arm64, windows-x64) | `ctest --preset ci`: every layer, with the default providers and NeuTTS, their models and the evaluation set cached; macOS retries a failed test once (`--repeat until-pass:2`) until the timing tests are all converted |
+| `android` (arm64-v8a, x86_64) | builds the sample app with Gradle, checks that `libneutts.so` is in it, and runs its Kotlin unit tests; the native tests need a device ([Android](apps/android.md)) |
 | `checks` | `check_skills.py`, `check_rules.py`, `check_tests.py` (and its self-test), `check_versions.py`, `next_version.py --self-test`, `check_parity.py` |
 | `subproject`, `conan` | the consumer programs against VASDK built as a subproject and as a Conan package |
 

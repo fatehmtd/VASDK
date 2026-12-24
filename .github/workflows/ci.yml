@@ -1,5 +1,6 @@
 # Every pull request and every push to master: build and test on each desktop platform, check that
-# the C library exports the C API only, build VASDK as another project's subproject and as a Conan package.
+# the C library exports the C API only, build the Android app, build VASDK as another project's
+# subproject and as a Conan package.
 name: CI
 
 on:
@@ -16,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  HF_TOKEN: ${{ secrets.HF_TOKEN }}   # Phonon's gated checkpoint; without it its tests skip
+  HF_TOKEN: ${{ secrets.HF_TOKEN }}   # the gated checkpoints (Phonon, NeuTTS); without it their tests skip
 
 jobs:
   build:
@@ -66,6 +67,9 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DPython3_EXECUTABLE=${{ env.pythonLocation }}/${{ runner.os == 'Windows' && 'python.exe' || 'bin/python' }}
           ${{ matrix.ggml }}
+      - name: NeuTTS is built   # CMake turns it off with a warning where it can't be (Windows without clang-cl)
+        shell: bash
+        run: grep VASDK_BUILD_NEUTTS:BOOL=ON build/ci/CMakeCache.txt
       - name: Build
         run: cmake --build --preset ci
       - name: Test
@@ -90,6 +94,31 @@ jobs:
           others=$(echo "$symbols" | grep -v '^vasdk_' | grep -v '^$' || true)
           echo "$(echo "$symbols" | grep -c '^vasdk_') vasdk_* functions exported"
           if [ -n "$others" ]; then echo "Exported beyond the C API:"; echo "$others" | head -50; exit 1; fi
+
+  android:   # the sample app with every provider of VASDK_ANDROID/CMakeLists.txt; built, not run
+    name: android (${{ matrix.abi }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    env:   # read by every CMake that Gradle starts, libneutts's own build too
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: android-${{ matrix.abi }}
+      - name: Build and unit tests
+        working-directory: VASDK_ANDROID
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest -Pandroid.injected.build.abi=${{ matrix.abi }} --console=plain
+      - name: The app has the engine and libneutts
+        run: |
+          libraries=$(unzip -l "$(find VASDK_ANDROID/app/build -name '*.apk' | head -1)")
+          for library in libvasdk_android.so libneutts.so; do
+            echo "$libraries" | grep "lib/${{ matrix.abi }}/$library"
+          done
 
   subproject:
     name: as a subproject (${{ matrix.name }})

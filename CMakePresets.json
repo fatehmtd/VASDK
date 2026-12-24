@@ -41,7 +41,8 @@
         "VASDK_BUILD_TESTS": "ON",
         "VASDK_DOWNLOAD_EVAL_DATA": "ON",
         "VASDK_BUILD_APPS": "ON",
-        "VASDK_BUILD_PYTHON_BINDING": "ON"
+        "VASDK_BUILD_PYTHON_BINDING": "ON",
+        "VASDK_BUILD_NEUTTS": "ON"
       }
     },
     {

@@ -44,7 +44,7 @@ cmake --preset release && cmake --build --preset release                 # the C
 | --- | --- |
 | `dev` | Tests and apps, RelWithDebInfo |
 | `apps` | The sample apps, Release |
-| `ci` | Tests, apps and the Python binding: what CI runs |
+| `ci` | Tests, apps, the Python binding and NeuTTS: what CI runs |
 | `release`, `release-core`, `release-full` | The C library in a flavor ([Flavors](integrating.md#flavors)), no models, without AVX2 so it runs on any x86_64 CPU |
 | `system-deps` | `release` with every dependency from `find_package` (`VASDK_DEPENDENCY_SOURCE=SYSTEM`) |
 | `unit`, `offline` (test presets) | On the `dev` build: the `unit` label only; everything but the `model` and `eval` labels ([Testing VASDK](testing.md)) |

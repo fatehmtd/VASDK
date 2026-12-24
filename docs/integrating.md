@@ -237,7 +237,7 @@ The presets in [`CMakePresets.json`](../CMakePresets.json) bundle these options:
 | --- | --- |
 | `dev` | Tests and apps |
 | `apps` | The sample apps |
-| `ci` | Tests, apps and the Python binding |
+| `ci` | Tests, apps, the Python binding and NeuTTS |
 | `release`, `release-core`, `release-full` | The packaged C library per flavor |
 | `system-deps` | Every dependency from `find_package` |
 

@@ -19,7 +19,7 @@
 #       The label of tests registered another way: agent suites, eval runs, scripts.
 #
 #   vasdk_test_dlls(<target>)
-#       A program's DLLs beside it on Windows (no rpath there): a shared VASDK and ONNX Runtime.
+#       A program's DLLs beside it on Windows (no rpath there): a shared VASDK, ONNX Runtime and libneutts.
 #
 # Every test has exactly one label, its layer; vasdk_test_labels fails on a test without one.
 
@@ -67,6 +67,10 @@ function(vasdk_test_dlls target)
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "${onnxruntime_SOURCE_DIR}/lib/onnxruntime.dll"
                     $<TARGET_FILE_DIR:${target}>)
+    endif()
+    if(TARGET neutts_runtime)   # what links the provider catalog loads neutts.dll
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:neutts_runtime> $<TARGET_FILE_DIR:${target}>)
     endif()
 endfunction()
 
