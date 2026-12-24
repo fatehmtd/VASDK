@@ -539,6 +539,8 @@ void registerTts([[maybe_unused]] engine::ProviderRegistry& registry) {
             neutts.prebufferMs = prebufferMs(options, context, neutts.prebufferMs);
             if (options.has_threads()) neutts.threads = options.threads();
             if (options.has_seed()) neutts.seed = options.seed();
+            neutts.cloneAudio      = options.clone_audio();
+            neutts.cloneTranscript = options.clone_transcript();
             return configured(std::make_shared<tts::NeuttsVoiceSynthesisProvider>(neutts), context);
         },
         [](const LocalTtsOptions& shared) {

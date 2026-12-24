@@ -82,6 +82,50 @@ namespace va {
         }
 
         // ---------------------------------------------------------------------------
+        // timeStretch (WSOLA: Verhelst & Roelands, 1993)
+        // ---------------------------------------------------------------------------
+
+        std::vector<float> timeStretch(const float* samples, size_t count, int sampleRate, float speed) {
+            if (speed > 0) speed = std::clamp(speed, 0.5f, 2.0f);
+            const int64_t window    = std::max(32, sampleRate * 25 / 1000) / 2 * 2;   // 25 ms, even
+            const int64_t hop       = window / 2;                                      // Hann at 50% sums to 1
+            const int64_t tolerance = sampleRate * 8 / 1000;                           // ±8 ms to line up with
+            const int64_t total     = static_cast<int64_t>(count);
+            if (speed <= 0 || std::abs(speed - 1.0f) < 0.01f || sampleRate <= 0 || total < window + 2 * tolerance)
+                return std::vector<float>(samples, samples + count);
+
+            const double pi = 3.14159265358979323846;
+            std::vector<float> hann(static_cast<size_t>(window));
+            for (int64_t i = 0; i < window; ++i)
+                hann[i] = static_cast<float>(0.5 - 0.5 * std::cos(2.0 * pi * static_cast<double>(i) / window));
+
+            const int64_t outLength = static_cast<int64_t>(static_cast<double>(total) / speed);
+            std::vector<float> out(static_cast<size_t>(outLength + window), 0.0f);
+            int64_t previous = 0;   // where in the input the last segment came from
+            for (int64_t frame = 0; frame * hop < outLength; ++frame) {
+                const int64_t ideal = std::min(static_cast<int64_t>(std::llround(frame * hop * speed)), total - window);
+                int64_t chosen = ideal;
+                if (frame > 0) {
+                    // The segment near `ideal` whose start best continues the last one's (in[previous + hop...]).
+                    const int64_t natural = previous + hop;
+                    double best = -1e300;
+                    for (int64_t candidate = std::max<int64_t>(0, ideal - tolerance);
+                         candidate <= std::min(ideal + tolerance, total - window); ++candidate) {
+                        double score = 0;
+                        for (int64_t i = 0; i < hop && natural + i < total; ++i)
+                            score += static_cast<double>(samples[natural + i]) * samples[candidate + i];
+                        if (score > best) { best = score; chosen = candidate; }
+                    }
+                }
+                for (int64_t i = 0; i < window; ++i)   // the first frame's first half has nothing to fade into
+                    out[frame * hop + i] += (frame == 0 && i < hop ? 1.0f : hann[i]) * samples[chosen + i];
+                previous = chosen;
+            }
+            out.resize(static_cast<size_t>(outLength));
+            return out;
+        }
+
+        // ---------------------------------------------------------------------------
         // QueuedVoiceSynthesisProvider: lifecycle
         // ---------------------------------------------------------------------------
 

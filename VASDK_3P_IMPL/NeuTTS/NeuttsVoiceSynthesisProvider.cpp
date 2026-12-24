@@ -1,10 +1,14 @@
 #include "NeuttsVoiceSynthesisProvider.hpp"
+#include "NeuttsTextSplitter.hpp"
+
+#include <VASDK/WavFile.h>
 
 #include <neutts.h>
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -43,11 +47,8 @@ bool NeuttsVoiceSynthesisProvider::loadEngine() {
         return false;
     }
     for (const auto& [name, entry] : voices.items())
-        _voices[name] = Voice{entry.value("language", ""), entry.value("transcript", ""), nullptr};
-    if (!_voices.count(_options.voice)) {
-        spdlog::warn("[NeuTTS] Voice '{}' is not in voices.json; using '{}'", _options.voice, _voices.begin()->first);
-        _options.voice = _voices.begin()->first;
-    }
+        _voices[name] = Voice{entry.value("language", ""), entry.value("transcript", ""), nullptr,
+                              (folder / "voices" / (name + ".mtv")).string()};
 
     neutts_options options = neutts_options_default();
     options.n_threads = _options.threads;
@@ -59,6 +60,14 @@ bool NeuttsVoiceSynthesisProvider::loadEngine() {
         spdlog::error("[NeuTTS] Can't open the model in {}: {}", _options.modelDir, lastError());
         _model = nullptr;
         return false;
+    }
+    if (!_options.cloneAudio.empty()) {
+        const std::string cloned = makeClonedVoice();
+        if (cloned.empty()) return false;
+        _options.voice = cloned;
+    } else if (!_voices.count(_options.voice)) {
+        spdlog::warn("[NeuTTS] Voice '{}' is not in voices.json; using '{}'", _options.voice, _voices.begin()->first);
+        _options.voice = _voices.begin()->first;
     }
     // The default voice now, so a missing or broken one fails the start, not the first reply.
     if (!openVoice("")) return false;
@@ -74,8 +83,7 @@ NeuttsVoiceSynthesisProvider::Voice* NeuttsVoiceSynthesisProvider::openVoice(con
     }
     Voice& voice = found->second;
     if (voice.handle) return &voice;
-    const auto path = (std::filesystem::path(_options.modelDir) / "voices" / (found->first + ".mtv")).string();
-    if (neutts_voice_open(_model, path.c_str(), voice.transcript.c_str(), voice.language.c_str(), &voice.handle) != NEUTTS_OK) {
+    if (neutts_voice_open(_model, voice.path.c_str(), voice.transcript.c_str(), voice.language.c_str(), &voice.handle) != NEUTTS_OK) {
         voice.handle = nullptr;
         reportError("can't open voice " + found->first + ": " + lastError());
         return nullptr;
@@ -93,6 +101,53 @@ void NeuttsVoiceSynthesisProvider::handOff(const float* samples, size_t count) {
     handoffAudio(std::move(resampled), _outputRate);
 }
 
+std::string NeuttsVoiceSynthesisProvider::makeClonedVoice() {
+    namespace fs = std::filesystem;
+    const fs::path recording(_options.cloneAudio);
+    if (_options.cloneTranscript.empty()) {
+        spdlog::error("[NeuTTS] clone_audio needs clone_transcript: every word said in {}", recording.string());
+        return {};
+    }
+    const std::string language = _options.language.empty() ? "en" : _options.language;
+    const fs::path    voiceFile(recording.string() + ".mtv");
+    std::error_code   error;
+    const bool made = fs::exists(voiceFile, error) && fs::exists(recording, error) &&
+                      fs::last_write_time(voiceFile, error) >= fs::last_write_time(recording, error);
+    if (!made) {
+        va::audio::WavAudio audio;
+        std::string         reason;
+        if (!va::audio::readWav(recording.string(), audio, &reason)) {
+            spdlog::error("[NeuTTS] Can't read the recording {}: {}", recording.string(), reason);
+            return {};
+        }
+        std::vector<float> mono(audio.frames(), 0.0f);
+        for (size_t frame = 0; frame < mono.size(); ++frame) {
+            for (int channel = 0; channel < audio.channels; ++channel)
+                mono[frame] += audio.samples[frame * audio.channels + channel];
+            mono[frame] /= static_cast<float>(audio.channels);
+        }
+        const fs::path encoder = fs::path(_options.modelDir) / "neutts-voice-encoder-q8_0.gguf";
+        if (!fs::exists(encoder, error)) {
+            spdlog::error("[NeuTTS] Making a voice needs {} (-DVASDK_DOWNLOAD_NEUTTS_CLONING=ON)", encoder.string());
+            return {};
+        }
+        uint32_t warnings = 0;
+        if (neutts_voice_create_ex(_model, encoder.string().c_str(), mono.data(), mono.size(), audio.sampleRate,
+                                   _options.cloneTranscript.c_str(), language.c_str(), voiceFile.string().c_str(),
+                                   &warnings) != NEUTTS_OK) {
+            spdlog::error("[NeuTTS] Can't make a voice from {}: {}", recording.string(), lastError());
+            return {};
+        }
+        if (warnings & NEUTTS_VOICE_WARN_SHORT) spdlog::warn("[NeuTTS] {}: under 3 s of speech, the voice is less like them", recording.string());
+        if (warnings & NEUTTS_VOICE_WARN_LONG) spdlog::warn("[NeuTTS] {}: over 15 s of speech, every reply is slower", recording.string());
+        if (warnings & NEUTTS_VOICE_WARN_EDGE_NOISE) spdlog::warn("[NeuTTS] {}: maybe a sound before the first word or after the last", recording.string());
+        spdlog::info("[NeuTTS] Made voice {} from {}", voiceFile.string(), recording.string());
+    }
+    const std::string name = recording.stem().string();
+    _voices[name] = Voice{language, _options.cloneTranscript, nullptr, voiceFile.string()};
+    return name;
+}
+
 bool NeuttsVoiceSynthesisProvider::synthesizeOne(const std::string& text) {
     Voice* voice = openVoice(style().voice);
     if (!voice) return false;
@@ -100,19 +155,37 @@ bool NeuttsVoiceSynthesisProvider::synthesizeOne(const std::string& text) {
 
     _resampler.reset(NEUTTS_SAMPLE_RATE, audioConfig().sampleRate);
     _outputRate = _resampler.passthrough() ? NEUTTS_SAMPLE_RATE : audioConfig().sampleRate;
+    const float speed = style().speed;
+    _paced = speed > 0 && std::abs(speed - 1.0f) >= 0.01f;
 
     // On this thread, chunk by chunk; returning 0 stops the stream (a cancel).
     const auto onAudio = [](const float* samples, size_t count, void* user) -> int {
         auto* self = static_cast<NeuttsVoiceSynthesisProvider*>(user);
         if (self->cancelled()) return 0;
-        self->handOff(samples, count);
+        if (self->_paced) self->_pacedSamples.insert(self->_pacedSamples.end(), samples, samples + count);
+        else self->handOff(samples, count);
         return self->cancelled() ? 0 : 1;
     };
-    const neutts_status status = neutts_synthesize_stream(_model, voice->handle, text.c_str(), language.c_str(),
-                                                          _options.seed, onAudio, this, nullptr);
-    if (status != NEUTTS_OK && !cancelled()) {
-        reportError(lastError());
-        return false;
+    for (const std::string& piece : neutts::splitText(text)) {   // one call speaks at most 30 s
+        _pacedSamples.clear();
+        const neutts_status status = neutts_synthesize_stream(_model, voice->handle, piece.c_str(), language.c_str(),
+                                                              _options.seed, onAudio, this, nullptr);
+        if (cancelled()) break;
+        // Text with nothing this voice's language can say (Japanese to an English voice) is skipped, not a
+        // failure: an error would make the engine drop the voice for the rest of the session.
+        // shortcut: libneutts has no code of its own for this, only the message; match a new one if it changes.
+        if (status == NEUTTS_ERR_INVALID_ARG && lastError() == "nothing to say in the text") {
+            spdlog::warn("[NeuTTS] Nothing voice {} can say ({}) in: {}", voice->path, language, piece);
+            continue;
+        }
+        if (status != NEUTTS_OK) {
+            reportError(lastError());
+            return false;
+        }
+        if (_paced) {
+            const auto stretched = va::audio::timeStretch(_pacedSamples.data(), _pacedSamples.size(), NEUTTS_SAMPLE_RATE, speed);
+            handOff(stretched.data(), stretched.size());
+        }
     }
     if (!cancelled()) {
         std::vector<float> tail;

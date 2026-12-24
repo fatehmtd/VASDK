@@ -44,6 +44,16 @@ namespace va {
         };
 
         /**
+         * @brief Speech at another pace, same pitch (WSOLA): for a local voice whose model can't
+         * change its pace itself, to honour SpeechStyle::speed. Mono samples in [-1, 1].
+         *
+         * speed 1.25 says it 25% faster (the result is count / 1.25 samples long), 0.8 slower;
+         * clamped to [0.5, 2]. A speed of 0 or 1, or audio shorter than about 40 ms, comes back
+         * as it is. Whole utterances: the pieces of a stream would each start afresh.
+         */
+        VASDK_EXPORT std::vector<float> timeStretch(const float* samples, size_t count, int sampleRate, float speed);
+
+        /**
          * @brief A voice that runs a model on this machine: everything such a provider needs
          * around the model, so a provider only loads it (loadEngine()) and turns one text into
          * audio (synthesizeOne()).

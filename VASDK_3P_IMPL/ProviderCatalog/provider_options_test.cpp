@@ -184,6 +184,8 @@ int main() {
     neutts.set_threads(2);
     neutts.set_seed(7);
     neutts.set_prebuffer_ms(180);
+    neutts.set_clone_audio("me.wav");
+    neutts.set_clone_transcript("Hello, this is me.");
     providers::LocalTtsOptions localTtsShared;
     localTtsShared.set_voice("default");
 

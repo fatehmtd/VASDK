@@ -263,6 +263,19 @@ def main():
               + url_files([(f"{neutts_voice_url}/{name}", f"neutts_mini/voices/{name}") for name in
                            ["voices.json"] + [f"{voice}.mtv" for voice in neutts_voice_names]]),
               revision=neutts, gated=True, requires_acceptance=True),
+        # Optional extras in the same folder: libneutts finds them beside the model files.
+        model("neutts_japanese", "Open JTalk's dictionary, which NeuTTS needs for Japanese text", ["tts/neutts"],
+              "BSD-3-Clause", f"{HF}/neuphonic/neutts-mini-1/blob/{neutts}/japanese/COPYING",
+              hf_files("neuphonic/neutts-mini-1", neutts,
+                       [(f"japanese/{name}", f"neutts_mini/japanese/{name}") for name in
+                        ("COPYING", "char.bin", "left-id.def", "matrix.bin", "pos-id.def", "rewrite.def",
+                         "right-id.def", "sys.dic", "unk.dic")]),
+              revision=neutts, gated=True),
+        model("neutts_voice_encoder", "NeuTTS voice encoder (GGUF), to make a voice from a recording", ["tts/neutts"],
+              "Apache-2.0", f"{HF}/neuphonic/neutts-mini-1/blob/{neutts}/THIRD_PARTY_NOTICES.md",
+              hf_files("neuphonic/neutts-mini-1", neutts,
+                       [("neutts-voice-encoder-q8_0.gguf", "neutts_mini/neutts-voice-encoder-q8_0.gguf")]),
+              revision=neutts, gated=True),
         model("lfm2.5-1.2b-instruct", "LFM2.5 1.2B Instruct (GGUF, Q4_K_M), local LLM", ["llm/llamacpp"], "LFM-Open-License-1.0",
               f"{HF}/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/blob/main/LICENSE",
               hf_files("LiquidAI/LFM2.5-1.2B-Instruct-GGUF", lfm,

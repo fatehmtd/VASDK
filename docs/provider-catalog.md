@@ -54,6 +54,8 @@ NeuTTS Mini 1 ([Neuphonic](https://github.com/neuphonic/neutts)) is a 37M-parame
 
 ```bash
 cmake -B build -S . -DVASDK_BUILD_NEUTTS=ON
+# optional: the Japanese dictionary (107 MB) and the voice encoder for cloning (49 MB)
+cmake -B build -S . -DVASDK_DOWNLOAD_NEUTTS_JAPANESE=ON -DVASDK_DOWNLOAD_NEUTTS_CLONING=ON
 ```
 
 `NEUTTS_VOICE` (in `.env`) picks a voice from `voices.json` (default `amelia`), and `NEUTTS_LANG` the text's language (default: the voice's own).
@@ -103,7 +105,7 @@ Where each provider's underlying code or API actually comes from, and under what
 | <a href="https://kyutai.org"><img src="../assets/logos/kyutai-labs.png" width="48" alt=""></a> | PocketTTS | - | [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts) (model) · [google/sentencepiece](https://github.com/google/sentencepiece) (tokenizer) | CC BY 4.0 (model) · Apache 2.0 (sentencepiece) |
 | | Phonon | [gradium.ai/phonon](https://gradium.ai/phonon) | in-repo C++ port on [ggml-org/ggml](https://github.com/ggml-org/ggml) of [gradium-ai/xn-ptts](https://github.com/gradium-ai/xn-ptts) · [gradium/phonon-40m-multilingual](https://huggingface.co/gradium/phonon-40m-multilingual) (model) · [google/sentencepiece](https://github.com/google/sentencepiece) (tokenizer) | Apache 2.0 (VASDK) · MIT (ggml) · CC BY-NC 4.0 (40m model) · Apache 2.0 (31m English model, voices) |
 | | MOSS-TTS-Nano | [OpenMOSS/MOSS-TTS-Nano](https://github.com/OpenMOSS/MOSS-TTS-Nano) | [Supbatomic/moss-tts-nano-100m-onnx-model](https://huggingface.co/Supbatomic/moss-tts-nano-100m-onnx-model) (model) · [OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX) (codec) · [google/sentencepiece](https://github.com/google/sentencepiece) (tokenizer) | Apache 2.0 |
-| | NeuTTS Mini 1 | [neuphonic.com](https://neuphonic.com) | [neuphonic/neutts](https://github.com/neuphonic/neutts) (libneutts runtime and voices) · [neuphonic/neutts-mini-1](https://huggingface.co/neuphonic/neutts-mini-1) (model, gated) | NeuTTS Open License 1.1: commercial use only under 1 million USD of yearly revenue |
+| | NeuTTS Mini 1 | [neuphonic.com](https://neuphonic.com) | [neuphonic/neutts](https://github.com/neuphonic/neutts) (libneutts runtime and voices) · [neuphonic/neutts-mini-1](https://huggingface.co/neuphonic/neutts-mini-1) (model, gated; optional Open JTalk dictionary and voice encoder) | NeuTTS Open License 1.1: commercial use only under 1 million USD of yearly revenue · BSD-3-Clause (Japanese dictionary) · Apache 2.0 (voice encoder) |
 | <a href="https://deepgram.com"><img src="../assets/logos/deepgram.svg" width="48" height="48" alt=""></a> | Deepgram (cloud STT/TTS) | [deepgram.com](https://deepgram.com) · [API docs](https://developers.deepgram.com) | [fatehmtd/deepgrampp](https://github.com/fatehmtd/deepgrampp) (VASDK's own client, not Deepgram's official SDK) | Apache 2.0 (deepgrampp) |
 | | Cartesia (cloud STT/TTS) | [cartesia.ai](https://cartesia.ai) | [fatehmtd/CartesiaPP](https://github.com/fatehmtd/CartesiaPP) (VASDK's own client, not Cartesia's official SDK) | Apache 2.0 (CartesiaPP) |
 | | Fish Audio (cloud STT/TTS) | [fish.audio](https://fish.audio) | [fatehmtd/fishaudiopp](https://github.com/fatehmtd/fishaudiopp) (VASDK's own client, not Fish Audio's official SDK) | Apache 2.0 (fishaudiopp) |

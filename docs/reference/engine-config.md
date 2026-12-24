@@ -62,7 +62,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.FishAudioTtsOptions` | `fishaudio` (TTS) | `api_key`, `reference_id`, `ca_bundle_path`, `model` |
   | `vasdk.providers.SupertonicOptions` | `supertonic` | `model_dir`, `voice`, `language`, `steps`, `prebuffer_ms`, `speed`, `silence_duration_seconds`, `trim_margin` |
   | `vasdk.providers.MossOptions` | `moss` | `model_dir`, `voice`, `prebuffer_ms`, `threads`, `silence_duration_seconds`, `max_new_frames`, `max_chunk_tokens`, `text_normalization`, `pause_short_seconds`, `pause_long_seconds` |
-  | `vasdk.providers.NeuttsOptions` | `neutts` | `model_dir`, `voice`, `language`, `data_dir`, `prebuffer_ms`, `threads`, `seed` |
+  | `vasdk.providers.NeuttsOptions` | `neutts` | `model_dir`, `voice`, `language`, `data_dir`, `prebuffer_ms`, `threads`, `seed`, `clone_audio`, `clone_transcript` |
   | `vasdk.providers.PhononOptions` | `phonon` | `model_dir`, `voice`, `language`, `prebuffer_ms`, `normalization_rules`, `temperature`, `duration_delta`, `stream_chunk_frames`, `max_tokens_per_chunk`, `silence_duration_seconds` |
   | `vasdk.providers.PocketOptions` | `pocket` | `model_dir`, `voice`, `steps`, `prebuffer_ms`, `temperature`, `silence_duration_seconds`, `decoder_batch_frames` |
   | `vasdk.providers.Turn1MiniOptions` | `turn-1-mini` | `model_path`, `threshold`, `post_audio_frames`, `evaluate_on_pause`, `pause_threshold` |

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <vector>
 
 // libneutts's handles (neutts.h), kept out of this header.
 struct neutts_model;
@@ -34,6 +35,14 @@ struct NeuttsVoiceSynthesisOptions {
     /** Audio made before playback starts, against generation jitter on slow CPUs; 0 streams at once
      *  (QueuedVoiceSynthesisProvider::setPreBufferedSamplesMS). */
     int prebufferMs = 250;
+    /** A WAV recording to make the default voice from (voice cloning): one person, little noise, 3 to
+     *  20 s of speech (5 to 8 s sound most like them). The voice is written beside it as
+     *  <recording>.mtv on first use and reused after; making it needs neutts-voice-encoder-q8_0.gguf
+     *  in modelDir (-DVASDK_DOWNLOAD_NEUTTS_CLONING=ON). Its name is the file's stem, its language
+     *  `language` (empty: en). Empty: the stock `voice`. Only clone a voice you have the right to use. */
+    std::string cloneAudio;
+    /** Every word said in cloneAudio. Required with it. */
+    std::string cloneTranscript;
 };
 
 /**
@@ -43,11 +52,12 @@ struct NeuttsVoiceSynthesisOptions {
  * A QueuedVoiceSynthesisProvider: the base class queues the texts, cancels and delivers the audio;
  * this class opens the model and streams one text through neutts_synthesize_stream(), resampling
  * each chunk to the pipeline's rate. A cancel stops the stream at its next chunk. libneutts spells
- * numbers, dates and symbols out itself. One call speaks at most 30 s: a longer sentence fails
- * with an error, and the spec's fallback voice says it.
+ * numbers, dates and symbols out itself. One call speaks at most 30 s, so a text longer than
+ * about 20 s of speech is cut (neutts::splitText) and said one piece after another.
  *
- * A reply part in another voice (say { voice }) uses that voice for its text only; its pace
- * (say { speed }) is not supported and is ignored.
+ * A reply part in another voice (say { voice }) uses that voice for its text only. A part at
+ * another pace (say { speed }) is made whole, then stretched to it at the same pitch
+ * (va::audio::timeStretch): its first audio comes once the part is made, not as it streams.
  */
 class NeuttsVoiceSynthesisProvider : public va::audio::QueuedVoiceSynthesisProvider {
 public:
@@ -62,6 +72,7 @@ private:
         std::string   language;
         std::string   transcript;              // of the recording the .mtv was made from
         neutts_voice* handle = nullptr;        // opened on first use
+        std::string   path;                    // its .mtv file
     };
 
     NeuttsVoiceSynthesisOptions  _options;
@@ -71,12 +82,17 @@ private:
     /// Joins the streamed chunks without edge artifacts. The worker thread's only.
     va::audio::StreamResampler _resampler;
     int                        _outputRate = 0;
+    /// A part at another pace: its audio is gathered here, then stretched. The worker thread's only.
+    bool               _paced = false;
+    std::vector<float> _pacedSamples;
 
     bool loadEngine() override;
     bool synthesizeOne(const std::string& text) override;
 
     /// The voice by name, opened; the default voice when the name is empty. nullptr after reportError().
     Voice* openVoice(const std::string& name);
+    /// The cloneAudio voice: its .mtv, made from the recording if there's none newer. Its name, or empty after an error.
+    std::string makeClonedVoice();
     void   handOff(const float* samples, size_t count);
 };
 

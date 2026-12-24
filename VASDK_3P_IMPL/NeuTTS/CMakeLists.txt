@@ -76,6 +76,8 @@ add_dependencies(neutts_runtime neutts_external)
 add_library(vasdk_neutts ${VASDK_THIRDPARTY_LIB_TYPE}
     NeuttsVoiceSynthesisProvider.hpp
     NeuttsVoiceSynthesisProvider.cpp
+    NeuttsTextSplitter.hpp
+    NeuttsTextSplitter.cpp
 )
 add_dependencies(vasdk_neutts neutts_external)
 
@@ -103,4 +105,5 @@ endif()
 if(VASDK_BUILD_TESTS)
     vasdk_add_gtest(vasdk_neutts_synth LABEL model   # skipped without the model
         SOURCES tests/neutts_test.cpp LIBRARIES vasdk_neutts MODELS_DIR ${NEUTTS_MODEL_DIR})
+    vasdk_add_gtest(vasdk_neutts_text_splitter LABEL unit SOURCES tests/text_splitter_test.cpp LIBRARIES vasdk_neutts)
 endif()

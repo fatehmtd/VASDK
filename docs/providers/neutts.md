@@ -26,6 +26,8 @@ In C++, `va::thirdparty::tts::NeuttsVoiceSynthesisOptions` (in [`NeuttsVoiceSynt
 | `threads` | `0` | Threads libneutts runs on; 0: its default for this device. |
 | `seed` | `0` | The same seed gives the same audio for the same text and voice. |
 | `prebufferMs` | `250` | Audio made before playback starts, against generation jitter on slow CPUs; 0 streams at once. |
+| `cloneAudio` | `""` | A WAV recording to make the default voice from (below); empty: the stock `voice`. |
+| `cloneTranscript` | `""` | Every word said in `cloneAudio`. Required with it. |
 
 In an engine config, its own `NeuttsOptions` message ([options.proto](../../VASDK_3P_IMPL/ProviderCatalog/proto/vasdk/providers/options.proto)) fills them: a field the config leaves unset falls back to its environment variable, then to the struct's default. The shared `LocalTtsOptions` is accepted too.
 
@@ -38,20 +40,30 @@ In an engine config, its own `NeuttsOptions` message ([options.proto](../../VASD
 | `prebuffer_ms`, else the engine's `audio.tts_prebuffer_ms` | - | `prebufferMs` |
 | `threads` | - | `threads` |
 | `seed` | - | `seed` |
+| `clone_audio`, `clone_transcript` | - | `cloneAudio`, `cloneTranscript` |
 
-**Voices.** English: amelia, oscar. German: lena, jonas, felix. Spanish: lucia, carmen, diego. French: camille, chloe, louis. Italian: giulia, marco. Korean: minji, junho. Portuguese: rafael, beatriz. Chinese: wei, mei, hao. Japanese: haruka, kenji. A voice speaks best in its own language. A reply part in another voice (`say { voice: "oscar" }`, [flows](../reference/flows.md#rich-replies)) uses that voice for its text only. A different pace (`say { speed }`) is not supported and is ignored.
+**Voices.** English: amelia, oscar. German: lena, jonas, felix. Spanish: lucia, carmen, diego. French: camille, chloe, louis. Italian: giulia, marco. Korean: minji, junho. Portuguese: rafael, beatriz. Chinese: wei, mei, hao. Japanese: haruka, kenji. A voice speaks best in its own language, and reads only text its language can say: a reply with nothing it can say (Japanese to an English voice) is logged as a warning and stays silent, without an error, so the engine keeps the voice. A reply part in another voice (`say { voice: "oscar" }`, [flows](../reference/flows.md#rich-replies)) uses that voice for its text only. A part at another pace (`say { speed: 1.2 }`) is made whole, then stretched to that pace at the same pitch (`va::audio::timeStretch`, WSOLA, speed 0.5 to 2): its first audio comes once the part is made (about 0.04 s per second of speech), not as it streams.
 
-**Your own voice.** Upstream's `neutts` tool or `neutts_voice_create()` makes a `.mtv` from 5 to 8 s of one person's speech and its transcript. Put it in `voices/` and add it to `voices.json` with its `language` and `transcript`. Only clone a voice you have the right to use. VASDK doesn't download the voice encoder that cloning needs.
+**Your own voice.** Set `clone_audio` to a WAV recording of one person (little noise, 3 to 20 s of speech; 5 to 8 s sound most like them) and `clone_transcript` to every word they say in it. At start the provider makes the voice with the voice encoder and writes it beside the recording as `<recording>.mtv`; later starts reuse that file while it is newer than the recording. The voice is the default one, named after the file's stem, in `language` (empty: `en`). Making it needs `neutts-voice-encoder-q8_0.gguf` in the model folder: `-DVASDK_DOWNLOAD_NEUTTS_CLONING=ON` (manifest id `neutts_voice_encoder`, 49 MB). Opening a made voice doesn't. Short, long or noisy recordings are logged as warnings. **Only clone a voice you have the right to use.**
 
-**Japanese** needs upstream's Open JTalk dictionary (the `japanese/` folder of the model repository, 107 MB), which isn't downloaded. Put it in the model folder or in `dataDir`.
+```textproto
+options { [type.googleapis.com/vasdk.providers.NeuttsOptions] {
+  clone_audio: "voices/me.wav"
+  clone_transcript: "Hello, this is my own voice, recorded for the assistant to speak with."
+} }
+```
 
-**Limit.** One call speaks at most 30 s of audio. `TTSFrameProcessor` sends one sentence at a time, so this binds only for a very long sentence. libneutts refuses it, the provider reports the error, and the spec's `fallback` voice says it.
+**Japanese** (haruka, kenji) needs Open JTalk's dictionary (the `japanese/` folder of the model repository, 107 MB): `-DVASDK_DOWNLOAD_NEUTTS_JAPANESE=ON` (manifest id `neutts_japanese`) puts it in the model folder, where libneutts looks for it.
+
+**Long text.** One libneutts call speaks at most 30 s. A text longer than about 20 s of speech (300 letters; a CJK character counts as three) is cut into pieces, at sentence ends first, then clauses, then spaces (`neutts::splitText` in [`NeuttsTextSplitter.hpp`](../../VASDK_3P_IMPL/NeuTTS/NeuttsTextSplitter.hpp)), and the pieces are said one after another. `TTSFrameProcessor` already sends one sentence at a time, so this is for very long sentences.
 
 ## Models and licenses
 
 | Files | Source | License | Downloaded by |
 | --- | --- | --- | --- |
 | `neutts-backbone-q8_0.gguf`, `neutts-decoder-q8_0.gguf`, `LICENSE` | [neuphonic/neutts-mini-1](https://huggingface.co/neuphonic/neutts-mini-1) (revision `0d00c585`), gated: accept its terms, then `HF_TOKEN` | NeuTTS Open License 1.1 | manifest id `neutts_mini`: `DownloadNeuttsModels.cmake` (`VASDK_DOWNLOAD_NEUTTS_MODELS`), `vasdk models pull neutts_mini` |
+| `japanese/` (optional) | the same repository and revision | BSD-3-Clause (Open JTalk's dictionary 1.11: NAIST Japanese Dictionary and UniDic; `japanese/COPYING`) | manifest id `neutts_japanese`: `VASDK_DOWNLOAD_NEUTTS_JAPANESE`, `vasdk models pull neutts_japanese` |
+| `neutts-voice-encoder-q8_0.gguf` (optional) | the same repository and revision | Apache-2.0 (the encoder of Qwen3-TTS-Tokenizer-12Hz) | manifest id `neutts_voice_encoder`: `VASDK_DOWNLOAD_NEUTTS_CLONING`, `vasdk models pull neutts_voice_encoder` |
 | `voices/*.mtv`, `voices/voices.json` | [neuphonic/neutts](https://github.com/neuphonic/neutts/tree/4041ce56190932e061ba9103e3175ddc9f29e868/neutts/voices), made from Mozilla Common Voice (CC0 1.0) and FLEURS (CC BY 4.0) recordings | NeuTTS Open License 1.1 | same |
 
 Library: [neuphonic/neutts](https://github.com/neuphonic/neutts) `runtime/` (commit `4041ce56`), NeuTTS Open License 1.1, built with ggml (MIT) and ICU (Unicode license) inside it.
@@ -94,13 +106,15 @@ auto provider = std::make_shared<va::thirdparty::tts::NeuttsVoiceSynthesisProvid
 flowchart LR
     In["TextFrame (a sentence of the reply)"] --> Processor["TTSFrameProcessor"]
     Processor -->|"synthesizeSpeech(text) / cancelSynthesis()"| Provider["NeuttsVoiceSynthesisProvider"]
-    Provider -->|"neutts_synthesize_stream (worker thread)"| Engine["libneutts: text front-end, backbone, decoder"]
+    Provider -->|"splitText: pieces of at most ~20 s"| Pieces["one neutts_synthesize_stream per piece (worker thread)"]
+    Pieces --> Engine["libneutts: text front-end, backbone, decoder"]
     Engine -->|"24 kHz chunks, callback"| Provider
+    Provider -->|"say { speed }: timeStretch the whole piece"| Provider
     Provider -->|"resampled, onAudioDataReceived, onSynthesisCompleted"| Processor
     Processor --> Out["SynthesisFrame (audio to play)"]
 ```
 
-A `QueuedVoiceSynthesisProvider`. `synthesizeSpeech()` queues the text and returns. The worker thread opens the voice the first time it's used and runs `neutts_synthesize_stream()`. libneutts calls back on that thread with each chunk of audio as it's made. Each chunk is resampled to the pipeline's rate and handed to the delivery thread, which keeps the pre-buffer and converts it to the pipeline's format. `cancelSynthesis()` raises the cancel flag, and the next callback returns 0, which stops libneutts at once. A reply queued after the cancel is said.
+A `QueuedVoiceSynthesisProvider`. `synthesizeSpeech()` queues the text and returns. The worker thread opens the voice the first time it's used, cuts a long text into pieces, and runs `neutts_synthesize_stream()` for each. libneutts calls back on that thread with each chunk of audio as it's made. Each chunk is resampled to the pipeline's rate and handed to the delivery thread, which keeps the pre-buffer and converts it to the pipeline's format. A part at another pace is gathered whole, stretched, then handed over. `cancelSynthesis()` raises the cancel flag, and the next callback returns 0, which stops libneutts at once. A reply queued after the cancel is said.
 
 libneutts is built in a CMake build of its own (`ExternalProject`) as a shared library that exports only `neutts_*`. It carries a patched ggml at another commit than the one Phonon, llama.cpp and whisper.cpp share, and that copy stays inside it. The library sits in `<build>/VASDK_3P_IMPL/NeuTTS/neutts-runtime/lib` (`bin` on Windows), and the build tree's rpath finds it. `cmake --install` puts `libneutts` beside the C library (`lib/`, `bin/` on Windows) and its data in `share/neutts-data`: an installed app sets `data_dir` to that folder.
 
@@ -108,7 +122,9 @@ libneutts is built in a CMake build of its own (`ExternalProject`) as a shared l
 
 | Test | Kind | Needs | Run |
 | --- | --- | --- | --- |
-| `vasdk_neutts_synth` | unit: a sentence at 16 kHz int16 (and `neutts_test.wav`), a cancel that stops the audio, then a reply after it, a part in another voice | the model | `ctest --test-dir build -R vasdk_neutts_synth` |
+| `vasdk_neutts_synth` | unit: a sentence at 16 kHz int16 (and `neutts_test.wav`), a cancel that stops the audio, then a reply after it, a part in another voice, a part at speed 1.5, a reply over 30 s said in pieces; Japanese and a voice made from a recording when their downloads are on | the model (Japanese: `neutts_japanese`; cloning: `neutts_voice_encoder`) | `ctest --test-dir build -R vasdk_neutts_synth` |
+| `vasdk_neutts_text_splitter` | unit: where long text is cut (sentences, clauses, spaces, unspaced CJK), within the limit, nothing lost | nothing | `ctest --test-dir build -R vasdk_neutts_text_splitter` |
+| `vasdk_time_stretch` | unit: the core pace change keeps the pitch and the level, the length follows the speed | nothing | `ctest --test-dir build -R vasdk_time_stretch` |
 | `vasdk_provider_options`, `vasdk_tts_prebuffer` | unit: the options message and the pre-buffer through the catalog | nothing | `ctest --test-dir build -R "provider_options\|tts_prebuffer"` |
 | `vasdk_offline_conversation` (`NeuTTS`) | integration: a spoken booking over the C API, NeuTTS as the assistant's voice | the model, Silero, an STT, Phonon | `ctest --test-dir build -R offline_conversation` |
 | `vasdk_eval_tts_neutts` | evaluation: FLEURS sentences synthesized, then recognized by a local STT ([Evaluation](../evaluation.md)): 1.2% of the words misheard (Parakeet) | the evaluation set, an STT | `ctest --test-dir build -L eval` |

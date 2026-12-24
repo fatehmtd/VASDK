@@ -68,8 +68,8 @@
         {
           "path": "pyannote_embedding.onnx",
           "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx",
-          "size": 26530550,
-          "sha256": "e9848563da86f263117134dfd7ad63c92355b37de492b55e325400c9d9c39012"
+          "size": 26530589,
+          "sha256": "ce2c5db3fb2c438f1d58de35577c951bc27ea0d41ef74968de4a480a1a59e39b"
         }
       ]
     },
@@ -361,29 +361,29 @@
       ],
       "license": "CC-BY-4.0",
       "license_url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
-      "revision": "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce",
+      "revision": "96a516af41686ac16739edcdf3f3292d8cab5789",
       "files": [
         {
           "path": "parakeet/nemo128.onnx",
-          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/nemo128.onnx",
+          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/nemo128.onnx",
           "size": 139764,
           "sha256": "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f"
         },
         {
           "path": "parakeet/vocab.txt",
-          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/vocab.txt",
+          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/vocab.txt",
           "size": 93939,
           "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"
         },
         {
           "path": "parakeet/decoder_joint-model.int8.onnx",
-          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/decoder_joint-model.int8.onnx",
+          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/decoder_joint-model.int8.onnx",
           "size": 18202004,
           "sha256": "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70"
         },
         {
           "path": "parakeet/encoder-model.int8.onnx",
-          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce/encoder-model.int8.onnx",
+          "url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/96a516af41686ac16739edcdf3f3292d8cab5789/encoder-model.int8.onnx",
           "size": 652183999,
           "sha256": "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09"
         }
@@ -1079,6 +1079,92 @@
           "url": "https://raw.githubusercontent.com/neuphonic/neutts/4041ce56190932e061ba9103e3175ddc9f29e868/neutts/voices/kenji.mtv",
           "size": 86376,
           "sha256": "214093dcd5fb4c2ad5f5c0b0806410ca0fcfb7247b399f872486d63f77ef66da"
+        }
+      ]
+    },
+    {
+      "id": "neutts_japanese",
+      "description": "Open JTalk's dictionary, which NeuTTS needs for Japanese text",
+      "providers": [
+        "tts/neutts"
+      ],
+      "license": "BSD-3-Clause",
+      "license_url": "https://huggingface.co/neuphonic/neutts-mini-1/blob/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/COPYING",
+      "revision": "0d00c58515ae2063ef41a9781a64005a0bab6ed0",
+      "gated": true,
+      "files": [
+        {
+          "path": "neutts_mini/japanese/COPYING",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/COPYING",
+          "size": 5865,
+          "sha256": "f4eca42ebd930e2c6e57fca58319d989bebcd1510cb7714b149c50f5425135ea"
+        },
+        {
+          "path": "neutts_mini/japanese/char.bin",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/char.bin",
+          "size": 262496,
+          "sha256": "888ee94c5a8a7a26d24ab3f1b7155441351954fd51ea06b4a2f78bd742492b2f"
+        },
+        {
+          "path": "neutts_mini/japanese/left-id.def",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/left-id.def",
+          "size": 77672,
+          "sha256": "db1adac8a7f9e5854cd82ea044c85115249206c8181b9d88cf92ae2ee5e87b84"
+        },
+        {
+          "path": "neutts_mini/japanese/matrix.bin",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/matrix.bin",
+          "size": 3792262,
+          "sha256": "62fd16b4f64c851d5dc352ef0d5740c5fc83ddc7c203b2b0b1fc5271969a14ce"
+        },
+        {
+          "path": "neutts_mini/japanese/pos-id.def",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/pos-id.def",
+          "size": 1923,
+          "sha256": "3460aa742053085af47cdfc889a1e0e6f557e89b406e501ba81c9ccc286de0c7"
+        },
+        {
+          "path": "neutts_mini/japanese/rewrite.def",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/rewrite.def",
+          "size": 7457,
+          "sha256": "7f7c8dfbfe24092e8a149a9b6e0a3a7f1c2cf37d6c3dc29d1cccc6c004da9c1c"
+        },
+        {
+          "path": "neutts_mini/japanese/right-id.def",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/right-id.def",
+          "size": 77672,
+          "sha256": "db1adac8a7f9e5854cd82ea044c85115249206c8181b9d88cf92ae2ee5e87b84"
+        },
+        {
+          "path": "neutts_mini/japanese/sys.dic",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/sys.dic",
+          "size": 103073776,
+          "sha256": "ca57d9029691a70a5dfb99afc2844180256161d7130da65b1a867510e129b9a6"
+        },
+        {
+          "path": "neutts_mini/japanese/unk.dic",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/japanese/unk.dic",
+          "size": 5690,
+          "sha256": "ce97851ecda075914fa3ffe7294a1ab34ee4f6d56ba6bf9197d74143b5dffbfe"
+        }
+      ]
+    },
+    {
+      "id": "neutts_voice_encoder",
+      "description": "NeuTTS voice encoder (GGUF), to make a voice from a recording",
+      "providers": [
+        "tts/neutts"
+      ],
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/neuphonic/neutts-mini-1/blob/0d00c58515ae2063ef41a9781a64005a0bab6ed0/THIRD_PARTY_NOTICES.md",
+      "revision": "0d00c58515ae2063ef41a9781a64005a0bab6ed0",
+      "gated": true,
+      "files": [
+        {
+          "path": "neutts_mini/neutts-voice-encoder-q8_0.gguf",
+          "url": "https://huggingface.co/neuphonic/neutts-mini-1/resolve/0d00c58515ae2063ef41a9781a64005a0bab6ed0/neutts-voice-encoder-q8_0.gguf",
+          "size": 49207712,
+          "sha256": "716fae94ff76eabd4dca162e6b07f37f4c8b020478bf67ee84dc0b7f9a7a4f08"
         }
       ]
     },
