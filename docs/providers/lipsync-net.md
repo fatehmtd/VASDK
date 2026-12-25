@@ -46,6 +46,8 @@ A labeller's boundaries are good to about 20 ms and many sounds last 60, so 100%
 
 **What it was trained on** ([sources and licenses](../../THIRD_PARTY_NOTICES.md#lipsyncnets-training-data)): 14.4 hours of FLEURS recordings (English 4.9, Mandarin 5.4, Japanese 4.1) and 3.9 hours of Kokoro speech, 1.3 per language.
 
+**In silence** the engine closes the mouth itself: after a voice that stops dead, the net alone would go on with the last sound for up to 0.4 s.
+
 **What it can't do:** it can't see what can't be heard, such as lips closed in silence before a "p". At 8 kHz, s, f and th sound alike. Singing, whispering and children's voices weren't in its training.
 
 ## Usage
@@ -91,7 +93,7 @@ Each shape is decided from the 0.7 s of speech around it, 80 ms of them after it
 
 | Test | Kind | Needs | Run |
 | --- | --- | --- | --- |
-| `vasdk_lipsync_net` | model: pieces of any size, reset, other sample rates, silence, a file that isn't the model | `lipsync_net.onnx` (skipped without) | `ctest --test-dir build -R vasdk_lipsync_net` |
+| `vasdk_lipsync_net` | model: pieces of any size, reset, other sample rates, silence, a voice that stops dead, a file that isn't the model | `lipsync_net.onnx` (skipped without) | `ctest --test-dir build -R vasdk_lipsync_net` |
 | `vasdk_lip_sync_session` | integration: a session with a local voice | the model and Pocket's (skipped without) | `ctest --test-dir build -R vasdk_lip_sync_session` |
 | `vasdk_eval_lipsync_lipsync_net` | evaluation: shapes against labelled speech ([Evaluation](../evaluation.md)) | the model and the lip sync set (skipped without) | `ctest --test-dir build -L eval` |
 

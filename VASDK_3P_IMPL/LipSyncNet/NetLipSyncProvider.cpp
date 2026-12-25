@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <stdexcept>
 #include <utility>
@@ -19,6 +20,7 @@ using va::audio::VisemeWeights;
 namespace {
 
 constexpr int kSampleRate = 16000;
+constexpr float kQuiet = 0.001f;   // -60 dBFS
 
 } // namespace
 
@@ -102,6 +104,15 @@ std::vector<VisemeWeights> NetLipSyncProvider::process(const float* samples, siz
     for (auto& mouth : shapes) {
         std::copy_n(weights, kVisemeCount, mouth.begin());
         weights += kVisemeCount;
+    }
+    // After a voice that stops dead the net goes on with its last sound for up to 0.4 s: where it is quiet for
+    // the look-ahead before a shape and after it, the mouth is closed. The gap inside a "p" or a "t" is shorter.
+    const size_t around = 2 * static_cast<size_t>(state.lookAheadMs * kSampleRate / 1000) + state.step;
+    for (size_t i = 0; i < count; ++i) {
+        const auto end = state.heard.begin() + static_cast<std::ptrdiff_t>(state.context + i * state.step);
+        if (std::any_of(end - static_cast<std::ptrdiff_t>(std::min(around, state.context)), end, [](float sample) { return std::fabs(sample) > kQuiet; })) continue;
+        shapes[i].fill(0.0f);
+        shapes[i][static_cast<size_t>(va::audio::Viseme::Silence)] = 1.0f;
     }
     state.heard.erase(state.heard.begin(), state.heard.begin() + static_cast<std::ptrdiff_t>(count * state.step));
     return shapes;
