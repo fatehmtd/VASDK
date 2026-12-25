@@ -25,8 +25,8 @@ if(VASDK_DOWNLOAD_LLAMACPP_MODEL)
         vasdk_download_model(${_llamacpp_manifest_model} DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/models" REQUIRED)
     elseif(NOT EXISTS "${VASDK_LLAMACPP_MODEL_DESTINATION}")
         message(STATUS "Downloading llama.cpp GGUF model ${VASDK_LLAMACPP_MODEL_FILENAME} from ${VASDK_LLAMACPP_MODEL_URL}")
-        file(DOWNLOAD "${VASDK_LLAMACPP_MODEL_URL}" "${VASDK_LLAMACPP_MODEL_DESTINATION}.part"
-             STATUS _llamacpp_status SHOW_PROGRESS INACTIVITY_TIMEOUT 120)
+        vasdk_download_file("${VASDK_LLAMACPP_MODEL_URL}" "${VASDK_LLAMACPP_MODEL_DESTINATION}.part"
+                            _llamacpp_status SHOW_PROGRESS INACTIVITY_TIMEOUT 120)
         list(GET _llamacpp_status 0 _llamacpp_code)
         if(NOT _llamacpp_code EQUAL 0)
             file(REMOVE "${VASDK_LLAMACPP_MODEL_DESTINATION}.part")

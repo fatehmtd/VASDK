@@ -14,7 +14,9 @@
 #   into place; a file that doesn't match is deleted.
 # - A gated model sends the Hugging Face token (HF_TOKEN, else the file `hf auth login` writes), and
 #   only to huggingface.co. A model whose license needs reading first prints that license.
-# - A failure warns, or stops the configure with REQUIRED, and sets <variable> to OFF.
+# - A failed download is tried twice more (vasdk_download_file, which the other scripts use for the
+#   files that are in no manifest). After that it warns, or stops the configure with REQUIRED, and
+#   sets <variable> to OFF.
 # - MANIFEST reads that manifest instead of VASDK_MODEL_MANIFEST: the evaluation data has its own
 #   (VASDK_3P_IMPL/Evaluation/data/manifest.json, docs/evaluation.md).
 #
@@ -68,6 +70,27 @@ function(_vasdk_huggingface_token output)
         endif()
     endforeach()
     set(${output} "" PARENT_SCOPE)
+endfunction()
+
+function(_vasdk_wait seconds)   # its own function so that the test can replace it
+    execute_process(COMMAND ${CMAKE_COMMAND} -E sleep ${seconds})
+endfunction()
+
+# file(DOWNLOAD <url> <file> STATUS <status> <options>...), tried again after 5 and 15 seconds when it
+# fails: a server's short outage must not stop a configure. A host name that doesn't resolve (curl's
+# error 6: no network) fails at once.
+function(vasdk_download_file url file status)
+    foreach(wait 5 15 0)
+        file(DOWNLOAD "${url}" "${file}" STATUS download_status ${ARGN})
+        list(GET download_status 0 code)
+        if(code EQUAL 0 OR code EQUAL 6 OR wait EQUAL 0)
+            break()
+        endif()
+        list(GET download_status 1 reason)
+        message(STATUS "Download of ${url} failed (${reason}), trying again in ${wait} s")
+        _vasdk_wait(${wait})
+    endforeach()
+    set(${status} "${download_status}" PARENT_SCOPE)
 endfunction()
 
 function(vasdk_download_model model_id)
@@ -184,7 +207,7 @@ function(vasdk_download_model model_id)
             file(REMOVE "${destination}")
         endif()
 
-        set(options INACTIVITY_TIMEOUT 120 STATUS download_status)
+        set(options INACTIVITY_TIMEOUT 120)
         if(size GREATER 52428800)
             list(APPEND options SHOW_PROGRESS)
         endif()
@@ -201,7 +224,7 @@ function(vasdk_download_model model_id)
         message(STATUS "Model ${model_id}: downloading ${path} (${shown_size})")
         get_filename_component(parent "${destination}" DIRECTORY)
         file(MAKE_DIRECTORY "${parent}")
-        file(DOWNLOAD "${url}" "${destination}.part" ${options})
+        vasdk_download_file("${url}" "${destination}.part" download_status ${options})
         list(GET download_status 0 download_code)
         list(GET download_status 1 download_message)
         if(download_code EQUAL 0)

@@ -118,11 +118,10 @@ function(whistle_download URL DEST SHA256 OUT_OK)
         file(REMOVE "${DEST}")
     endif()
     message(STATUS "[WhistleSTT] Downloading ${_name} ...")
-    file(DOWNLOAD "${URL}" "${DEST}.part"
-         EXPECTED_HASH SHA256=${SHA256}
-         STATUS dl_status
-         SHOW_PROGRESS
-         TIMEOUT 600)
+    vasdk_download_file("${URL}" "${DEST}.part" dl_status
+                        EXPECTED_HASH SHA256=${SHA256}
+                        SHOW_PROGRESS
+                        TIMEOUT 600)
     list(GET dl_status 0 err_code)
     list(GET dl_status 1 err_str)
     if(NOT err_code EQUAL 0)

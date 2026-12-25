@@ -872,16 +872,14 @@ class VasdkEngine private constructor(
     }
 
     /**
-     * Extracts the embedded models into the provided directory.
+     * Extracts the embedded models into the provided directory. Overwrites the file on every call:
+     * an app update can bring another version of a model.
      */
     fun extractEmbeddedModels(resourceId: Int, directory: File): String? {
         try {
             contextWrapper.resources.openRawResource(resourceId).use { inputStream ->
                 val fileName = contextWrapper.resources.getResourceEntryName(resourceId)
                 val targetFile = File(directory, fileName)
-                if(targetFile.exists()) {
-                    return targetFile.absolutePath
-                }
                 Log.d(TAG, "Extracting $fileName to ${targetFile.absolutePath}")
                 FileOutputStream(targetFile).use { outputStream ->
                     inputStream.copyTo(outputStream)

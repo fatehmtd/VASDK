@@ -23,6 +23,7 @@ set(VASDK_BUILD_THIRDPARTY_IMPL ON CACHE BOOL "" FORCE)
 set(VASDK_BUILD_APP             OFF CACHE BOOL "" FORCE)
 set(VASDK_ENABLE_HTTP_TRANSPORT ON CACHE BOOL "" FORCE)
 set(VASDK_BUILD_LLAMACPP        ON CACHE BOOL "" FORCE)
+set(VASDK_DOWNLOAD_MODELS       OFF CACHE BOOL "" FORCE)   # the app bundles its models (res/raw) or pulls them on the phone
 
 #  VASDK 3P  
 set(VASDK_USE_NNAPI           OFF  CACHE BOOL "" FORCE)
