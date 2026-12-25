@@ -4,6 +4,7 @@
 #    replaced when it doesn't, a wrong SHA-256 failing without leaving a file, a failed download
 #    tried again, RESULT.
 # 2. Every model id the Download*.cmake scripts can ask for is in the real manifest.
+# 3. The models the Android app bundles are the manifest's files.
 
 if(NOT WORK)
     message(FATAL_ERROR "pass -DWORK=<scratch directory>")
@@ -180,5 +181,16 @@ foreach(identifier IN LISTS wanted)
         fail("model '${identifier}', which the build can download, is not in manifest.json")
     endif()
 endforeach()
+
+# 3. The Android app's own copies (res/raw) are the files the manifest pins
+file(GLOB bundled "${CMAKE_CURRENT_LIST_DIR}/../../VASDK_ANDROID/app/src/main/res/raw/*.onnx")
+expect_true("${bundled}" "the Android app bundles models")
+foreach(file IN LISTS bundled)
+    file(SHA256 "${file}" hash)
+    if(NOT manifest MATCHES "${hash}")
+        fail("${file} is not the version manifest.json pins: copy the pinned one there")
+    endif()
+endforeach()
+
 list(LENGTH wanted wanted_count)
 message(STATUS "vasdk_model_downloads: passed (${wanted_count} model ids the build uses are in the manifest)")

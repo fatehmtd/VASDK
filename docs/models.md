@@ -142,6 +142,6 @@ To change a model, edit [`generate_manifest.py`](../VASDK_3P_IMPL/models/generat
 | `vasdk_model_store` | `ModelStore` and the C API, offline (`file://` sources): FIPS 180-4 hash vectors, resume, cancel, a wrong hash, the license gate, offline mode, per-CPU files, paths outside the store, configs, the built-in manifest |
 | `vasdk_model_store_network` | Silero VAD from its real host, checked against its pin. Skipped (77) without network |
 | `vasdk_command` | The `vasdk` command against a manifest of its own |
-| `vasdk_model_downloads` | The configure-time downloads (`VASDKModels.cmake`), offline: per-CPU files, files kept or replaced, a wrong hash, a failed download tried again; and every model id the build can ask for is in the manifest |
+| `vasdk_model_downloads` | The configure-time downloads (`VASDKModels.cmake`), offline: per-CPU files, files kept or replaced, a wrong hash, a failed download tried again; every model id the build can ask for is in the manifest; and the models bundled in the Android app are the files it pins |
 | `vasdk_python_models`, `vasdk_kotlin` (`ModelsTest`) | The same from Python and Kotlin |
 | `vasdk_consumer_install`, `vasdk_consumer_build_tree` | `vasdk.hpp` and the installed `bin/vasdk` from another project |
