@@ -9,6 +9,7 @@
 
 #include <VASDK/vasdk_export.h>
 #include "GenericTranscriptionProvider.h"
+#include "LipSyncProvider.h"
 
 namespace va {
     namespace transport {
@@ -35,7 +36,8 @@ namespace va {
             TOOL_RESULT,      // Result returned by a tool handler
             SPEAKER_ENROLLMENT,     // Speaker enrollment request / outcome
             SPEAKER_IDENTIFICATION, // Which enrolled speaker produced an utterance
-            USER_TURN               // One complete user turn, assembled by TurnAssemblerProcessor
+            USER_TURN,              // One complete user turn, assembled by TurnAssemblerProcessor
+            LIP_SYNC                // Mouth shapes for the assistant's speech
         };
 
         inline std::string toString(FrameType type) {
@@ -59,6 +61,7 @@ namespace va {
             case FrameType::SPEAKER_ENROLLMENT:     return "SPEAKER_ENROLLMENT";
             case FrameType::SPEAKER_IDENTIFICATION: return "SPEAKER_IDENTIFICATION";
             case FrameType::USER_TURN:        return "USER_TURN";
+            case FrameType::LIP_SYNC:         return "LIP_SYNC";
             }
             return "UNKNOWN";
         }
@@ -518,6 +521,20 @@ namespace va {
             std::shared_ptr<Frame> clone() const override { return std::make_shared<TurnReplacedFrame>(*this); }
 
             uint64_t turnId = 0;
+            bool playbackStopped = false;   // set by TTSFrameProcessor: the reply was playing, its audio is flushed
+        };
+
+        /**
+         * @brief Sent downstream by TTSFrameProcessor after the last SynthesisFrame it has for now: the
+         *        reply's end, or a sentence still to come. What needs the audio after a sound to judge it
+         *        (LipSyncProcessor) finishes with what it has. The audio is still playing.
+         */
+        class VASDK_EXPORT SynthesisIdleFrame : public Frame {
+            public:
+            FrameType getType() const override { return FrameType::CONTROL; }
+            std::shared_ptr<Frame> clone() const override { return std::make_shared<SynthesisIdleFrame>(*this); }
+
+            int64_t playbackDelayMs = 0;    // until the audio sent so far has played, by the pipeline's playback clock
         };
 
         /**
@@ -536,12 +553,14 @@ namespace va {
                 cloned->text = text;
                 cloned->audioData = audioData;
                 cloned->voice = voice;
+                cloned->playbackDelayMs = playbackDelayMs;
                 return cloned;
             }
 
             std::string text;                // Text that was synthesized
             std::vector<char> audioData;  // Synthesized audio
             std::string voice;               // Voice ID used
+            int64_t playbackDelayMs = 0;     // from when it is sent until it plays: the reply's audio still ahead of it
 
             SynthesisFrame() : voice("default") {}
         };
@@ -908,6 +927,25 @@ namespace va {
             float       confidence{ -1.0f };        // Cosine similarity of the best enrolled match (-1.0 = none enrolled)
             bool        isNewSpeaker{ true };       // Speaker differs from the previously tracked one
             float       trackedSimilarity{ 0.0f };  // Cosine similarity to the previously tracked speaker
+        };
+
+        /**
+         * @brief Lip sync frame - the mouth's shapes for one SynthesisFrame, sent just before it by
+         *        LipSyncProcessor, downstream and upstream.
+         *
+         * Empty shapes close the mouth now and void every shape sent before: the reply ended or was
+         * cut off. Otherwise shape i is due i * stepMs after the first one.
+         */
+        class VASDK_EXPORT LipSyncFrame : public Frame {
+        public:
+            FrameType getType() const override { return FrameType::LIP_SYNC; }
+            std::shared_ptr<Frame> clone() const override { return std::make_shared<LipSyncFrame>(*this); }
+
+            std::string provider;   // which engine made them (LipSyncProvider::getName): a pipeline may run several
+            std::vector<audio::VisemeWeights> shapes;
+            int     stepMs = 0;     // how long each shape lasts
+            int64_t offsetMs = 0;   // when the first shape is due, from the start of the SynthesisFrame's audio; may be negative
+            int64_t delayMs = 0;    // the same from when this frame is sent, by the pipeline's playback clock
         };
 
     } // namespace transport

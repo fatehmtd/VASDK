@@ -49,6 +49,11 @@
 
 - [pyannote speaker embedding](pyannote.md)
 
+## Lip sync
+
+- [LipSyncNet](lipsync-net.md)
+- [HeadAudio](headaudio.md)
+
 ## Audio processing
 
 - [RNNoise](rnnoise.md)

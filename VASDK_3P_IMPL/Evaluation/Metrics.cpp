@@ -121,6 +121,60 @@ float cosine(const std::vector<float>& a, const std::vector<float>& b) {
     return normA > 0 && normB > 0 ? static_cast<float>(dot / std::sqrt(normA * normB)) : 0.0f;
 }
 
+void LipSyncCounts::add(const std::vector<MouthSpan>& labelled, const std::vector<va::audio::VisemeWeights>& shapes, double step, double latency) {
+    using va::audio::Viseme;
+    if (labelled.empty() || shapes.empty()) return;
+    constexpr double kGrid = 0.01, kReach = 0.03;
+    std::vector<Viseme> strongest;
+    for (const auto& shape : shapes) strongest.push_back(static_cast<Viseme>(std::max_element(shape.begin(), shape.end()) - shape.begin()));
+    const auto shownAt = [&](double time) {
+        const double index = std::floor((time + latency) / step + 1e-9);
+        return index >= 0 && index < static_cast<double>(strongest.size()) ? strongest[static_cast<size_t>(index)] : Viseme::Silence;
+    };
+    for (const auto& span : labelled) {
+        for (double time = span.start + kGrid / 2; time < span.end; time += kGrid) {
+            const Viseme shown = shownAt(time);
+            _times[static_cast<size_t>(span.viseme)].labelled += kGrid;
+            _times[static_cast<size_t>(shown)].shown += kGrid;
+            if (shown == span.viseme) _times[static_cast<size_t>(shown)].right += kGrid;
+            if (span.viseme == Viseme::Silence) continue;
+            for (size_t i = 0; i < _agreement.size(); ++i) _agreement[i] += shownAt(time + (static_cast<int>(i) - 20) * kGrid) == span.viseme;
+        }
+    }
+    for (const Viseme closure : {Viseme::PP, Viseme::FF}) {
+        std::vector<Interval> wanted, shown;
+        for (const auto& span : labelled)
+            if (span.viseme == closure) wanted.push_back({span.start, span.end});
+        for (size_t i = 0; i < strongest.size(); ++i)
+            if (strongest[i] == closure) shown.push_back({static_cast<double>(i) * step - latency, static_cast<double>(i + 1) * step - latency});
+        wanted = merged(wanted, 1e-6);
+        shown = merged(shown, 1e-6);
+        const auto meetsOne = [&](const Interval& one, const std::vector<Interval>& others) {
+            return std::any_of(others.begin(), others.end(), [&](const Interval& other) { return one.start < other.end + kReach && other.start < one.end + kReach; });
+        };
+        _labelledClosures += static_cast<int>(wanted.size());
+        _closureRuns += static_cast<int>(shown.size());
+        for (const auto& one : wanted) _shownClosures += meetsOne(one, shown);
+        for (const auto& one : shown) _rightClosureRuns += meetsOne(one, wanted);
+    }
+}
+
+double LipSyncCounts::f1(va::audio::Viseme viseme) const {
+    const Times& times = _times[static_cast<size_t>(viseme)];
+    return times.labelled + times.shown > 0 ? 2 * times.right / (times.labelled + times.shown) : 0.0;
+}
+
+double LipSyncCounts::f1() const {
+    std::vector<double> each;
+    for (size_t i = 0; i < _times.size(); ++i)
+        if (_times[i].labelled > 0) each.push_back(f1(static_cast<va::audio::Viseme>(i)));
+    return mean(each);
+}
+
+double LipSyncCounts::timingOffset() const {
+    return (static_cast<double>(std::max_element(_agreement.begin(), _agreement.end()) - _agreement.begin()) - 20) * 0.01;
+}
+
 double rms(const std::vector<float>& samples) {
     if (samples.empty()) return 0.0;
     double sum = 0;

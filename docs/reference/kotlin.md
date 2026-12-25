@@ -110,7 +110,7 @@ providers.llm("mine") { _, _ -> object : LlmProvider { override fun complete(mes
 // engine.txtpb: providers { vad { id: "loudness" } tts { id: "tone" } llm { id: "mine" } ... }
 ```
 
-Each session makes its own instance from the factory, with its `Sink` (transcripts, speech, errors) and sample rate; `close()` ends it. `VadProvider`, `SttProvider`, `TtsProvider`, `TurnProvider`, `WakeWordProvider`, `AudioDspProvider` (the microphone's audio before anything hears it), `SpeakerEmbeddingProvider` (an utterance's voice print), `SentenceEncoderProvider` and `EntityModelProvider` (one instance for every session of a runtime), `LlmProvider`. An STT with `streaming_transcription` off (the default) gets a whole utterance in `write()`, and gives its final with `sink.text()` before `endOfSpeech()` returns.
+Each session makes its own instance from the factory, with its `Sink` (transcripts, speech, errors) and sample rate; `close()` ends it. `VadProvider`, `SttProvider`, `TtsProvider`, `TurnProvider`, `WakeWordProvider`, `AudioDspProvider` (the microphone's audio before anything hears it), `SpeakerEmbeddingProvider` (an utterance's voice print), `LipSyncProvider` (the mouth's shapes for the assistant's speech), `SentenceEncoderProvider` and `EntityModelProvider` (one instance for every session of a runtime), `LlmProvider`. An STT with `streaming_transcription` off (the default) gets a whole utterance in `write()`, and gives its final with `sink.text()` before `endOfSpeech()` returns.
 
 ## Tests
 

@@ -7,6 +7,7 @@
 #include <VASDK/GenericAudioSource.h>
 #include <VASDK/GenericTranscriptionProvider.h>
 #include <VASDK/GenericVoiceSynthesisProvider.h>
+#include <VASDK/LipSyncProvider.h>
 #include <VASDK/QueuedVoiceSynthesisProvider.h>
 #include <VASDK/engine/ProviderRegistry.h>
 #include <vasdk/providers/options.pb.h>
@@ -206,6 +207,13 @@ int main() {
     miniaudio.set_buffer_seconds(10);
     checkStage<va::audio::GenericAudioSource>(registry, "audio input", {
         {"miniaudio", packed(miniaudio), Any(), "vasdk.providers.MiniAudioOptions"},
+    });
+
+    providers::HeadAudioOptions headAudio;
+    headAudio.set_minimum_hold_ms(60);
+    headAudio.set_strength(1.2f);
+    checkStage<va::audio::LipSyncProvider>(registry, "lip sync", {
+        {"headaudio", packed(headAudio), Any(), "vasdk.providers.HeadAudioOptions"},
     });
 
     if (checked == 0) {

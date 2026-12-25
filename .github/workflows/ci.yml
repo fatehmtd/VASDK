@@ -59,7 +59,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/ci/VASDK_3P_IMPL/eval
-          key: eval-${{ hashFiles('VASDK_3P_IMPL/Evaluation/data/manifest.json') }}
+          key: eval-${{ hashFiles('VASDK_3P_IMPL/Evaluation/data/*.json') }}
 
       - name: Configure
         shell: bash

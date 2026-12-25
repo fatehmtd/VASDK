@@ -67,6 +67,8 @@ set(_vasdk_catalog_providers
     vasdk_llamacpp        LLAMACPP
     vasdk_rnnoise         RNNOISE
     vasdk_pyannote_speaker PYANNOTE_SPEAKER
+    vasdk_headaudio       HEADAUDIO
+    vasdk_lipsync_net     LIPSYNC_NET
 )
 list(LENGTH _vasdk_catalog_providers _count)
 math(EXPR _last "${_count} - 1")
@@ -177,6 +179,14 @@ if(VASDK_BUILD_TESTS AND TARGET vasdk_pyannote_speaker)
     vasdk_label_tests(integration vasdk_dsp_speaker)
     set_tests_properties(vasdk_dsp_speaker PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     vasdk_test_dlls(vasdk_dsp_speaker_test)
+endif()
+
+# lip_sync events of a session with a local voice, for each lip sync engine built.
+if(VASDK_BUILD_TESTS AND (TARGET vasdk_headaudio OR TARGET vasdk_lipsync_net) AND TARGET vasdk_pocket_tts)
+    vasdk_add_gtest(vasdk_lip_sync_session LABEL integration TIMEOUT 120 RUN_SERIAL
+        SOURCES lip_sync_session_test.cpp
+        LIBRARIES vasdk_provider_catalog nlohmann_json::nlohmann_json
+        MODELS_DIR ${CMAKE_CURRENT_BINARY_DIR}/../models)
 endif()
 
 # A spoken conversation over WebRTC, as a browser has it: the config's webrtc peer, called by a

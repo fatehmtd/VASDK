@@ -2,7 +2,7 @@
 // stands for, so a UI can show them as one message; an ordinary final has neither; a private
 // answer's follow-up is masked like its parts. Its user_speech: a false start (the VAD falls quiet
 // before it hears speech) is CANCELLED, so a "you're speaking" indicator goes away; speech that
-// ends is ENDED once.
+// ends is ENDED once. Mouth shapes become lip_sync events, an empty one included.
 
 #include <VASDK/engine/EventTapProcessor.h>
 #include "vasdk/engine/events.pb.h"
@@ -72,11 +72,13 @@ protected:
     std::mutex _mutex;
     std::vector<vasdk::engine::Transcript> _transcripts;
     std::vector<std::string> _userSpeech;
+    std::vector<vasdk::engine::LipSync> _lipSync;
     std::shared_ptr<engine::EventDispatcher> _dispatcher = [this] {
         auto dispatcher = std::make_shared<engine::EventDispatcher>();
         dispatcher->addListener([this](const vasdk::engine::Event& event) {
             std::lock_guard<std::mutex> lock(_mutex);
             if (event.has_transcript()) _transcripts.push_back(event.transcript());
+            if (event.has_lip_sync()) _lipSync.push_back(event.lip_sync());
             if (event.has_user_speech()) _userSpeech.push_back(vasdk::engine::UserSpeech::State_Name(event.user_speech().state()));
         });
         return dispatcher;
@@ -129,6 +131,32 @@ TEST_F(EventTapTest, ConfirmedSpeechFallingQuietEnds) {
 
 TEST_F(EventTapTest, QuietWithoutSpeechPostsNothing) {
     EXPECT_EQ(userSpeechFor({Vad::QUIET, Vad::STARTING, Vad::QUIET, Vad::QUIET}, 2), (States{"STARTED", "CANCELLED"}));
+}
+
+TEST_F(EventTapTest, MouthShapesBecomeEvents) {
+    auto speaking = std::make_shared<transport::LipSyncFrame>();
+    speaking->shapes.resize(2);
+    speaking->shapes[1][static_cast<size_t>(audio::Viseme::PP)] = 0.75f;
+    speaking->stepMs = 20;
+    speaking->provider = "Fake";
+    speaking->delayMs = 130;
+    {
+        engine::EventTapProcessor tap(_dispatcher);
+        tap.processFrame(speaking, pipeline::FlowDirection::UPSTREAM);
+        tap.processFrame(std::make_shared<transport::LipSyncFrame>(), pipeline::FlowDirection::UPSTREAM);
+    }
+    ASSERT_TRUE(va::test::waitUntil([&] {
+        std::lock_guard<std::mutex> lock(_mutex);
+        return _lipSync.size() >= 2;
+    }));
+    std::lock_guard<std::mutex> lock(_mutex);
+    EXPECT_EQ(_lipSync[0].delay_ms(), 130);
+    EXPECT_EQ(_lipSync[0].step_ms(), 20);
+    EXPECT_EQ(_lipSync[0].provider(), "Fake");
+    ASSERT_EQ(_lipSync[0].shapes_size(), 2);
+    ASSERT_EQ(_lipSync[0].shapes(1).weights_size(), static_cast<int>(audio::kVisemeCount));
+    EXPECT_FLOAT_EQ(_lipSync[0].shapes(1).weights(vasdk::engine::LipSync::VISEME_PP), 0.75f) << "the proto's order is the core's";
+    EXPECT_EQ(_lipSync[1].shapes_size(), 0) << "empty closes the mouth";
 }
 
 } // namespace

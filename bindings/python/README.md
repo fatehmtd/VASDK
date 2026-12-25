@@ -105,7 +105,7 @@ class Mine:
 # engine.txtpb: providers { vad { id: "loudness" } llm { id: "mine" } ... }
 ```
 
-`vad`, `stt`, `tts`, `turn`, `wake_word`, `audio_dsp`, `speaker_embedding`, `sentence_encoder`, `entity_model` and `llm`, each with the methods `Providers`' docstring lists; an STT and a TTS give their results through `sink` (`sink.text`, `sink.audio`, `sink.done`). A text `Conversation` has `snapshot`/`resume`, `set_entity_values`, `set_context`, `check_triggers`, `deliver_queued` and the trigger state; a `Turn` has `set_text`, `render`, `reply_text`, `flow`, `page` and `ask`; `vasdk.run_test(agent, case)` plays a `FlowTestCase` from memory. [`tests/test_providers.py`](tests/test_providers.py) uses all of it.
+`vad`, `stt`, `tts`, `turn`, `wake_word`, `audio_dsp`, `speaker_embedding`, `lip_sync`, `sentence_encoder`, `entity_model` and `llm`, each with the methods `Providers`' docstring lists; an STT and a TTS give their results through `sink` (`sink.text`, `sink.audio`, `sink.done`). A text `Conversation` has `snapshot`/`resume`, `set_entity_values`, `set_context`, `check_triggers`, `deliver_queued` and the trigger state; a `Turn` has `set_text`, `render`, `reply_text`, `flow`, `page` and `ask`; `vasdk.run_test(agent, case)` plays a `FlowTestCase` from memory. [`tests/test_providers.py`](tests/test_providers.py) uses all of it.
 
 The binding's tests run with `-DVASDK_BUILD_PYTHON_BINDING=ON` (off by default).
 

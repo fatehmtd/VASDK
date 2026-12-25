@@ -116,18 +116,18 @@ A source build that is the top-level project downloads its enabled providers' mo
 
 ## The evaluation set
 
-The clips the provider evaluation runs on download the same way, from a manifest of their own ([`VASDK_3P_IMPL/Evaluation/data/manifest.json`](../VASDK_3P_IMPL/Evaluation/data/manifest.json), one model `eval_audio_v1`): at configure time with `-DVASDK_DOWNLOAD_EVAL_DATA=ON` (`vasdk_download_model(... MANIFEST <file>)`), or at run time with `vasdk_provider_eval --store <dir>` or `vasdk models pull eval_audio_v1 --manifest <file> --dir <dir>`. Each file's SHA-256 is checked. See [Evaluation](evaluation.md).
+The clips the provider evaluation runs on download the same way, from a manifest of their own ([`VASDK_3P_IMPL/Evaluation/data/manifest.json`](../VASDK_3P_IMPL/Evaluation/data/manifest.json), one model `eval_audio_v1`): at configure time with `-DVASDK_DOWNLOAD_EVAL_DATA=ON` (`vasdk_download_model(... MANIFEST <file>)`), or at run time with `vasdk_provider_eval --store <dir>` or `vasdk models pull eval_audio_v1 --manifest <file> --dir <dir>`. Each file's SHA-256 is checked. The lip sync clips (`eval_lipsync_v1`) have a manifest beside it, `manifest_lipsync.json`. See [Evaluation](evaluation.md).
 
 ## The manifest
 
 ```json
 {"schema": 1, "models": [
   {"id": "silero_vad", "description": "Silero VAD v6 (ONNX), voice activity detection", "providers": ["vad/silero"],
-   "license": "MIT", "license_url": "...", "revision": "v6.2",
-   "files": [{"path": "silero_vad.onnx", "url": "https://...", "sha256": "1a153a22...", "size": 2327524}]}]}
+   "license": "MIT", "license_url": "...", "revision": "v6.3",
+   "files": [{"path": "silero_vad.onnx", "url": "https://...", "sha256": "f6f4407b...", "size": 2204103}]}]}
 ```
 
-- **`providers`:** `<stage>/<provider id>`, the stage as named in the engine config (`vad`, `stt`, `tts`, `turn`, `sentence_encoder`, `entity_model`, `speaker_embedding`, `llm`). A provider's first model is its default (`gliner`, not `gliner_multi`).
+- **`providers`:** `<stage>/<provider id>`, the stage as named in the engine config (`vad`, `stt`, `tts`, `turn`, `sentence_encoder`, `entity_model`, `speaker_embedding`, `lip_sync`, `llm`). A provider's first model is its default (`gliner`, not `gliner_multi`).
 - **`arch`:** a file with this field is for one CPU only (`x86_64`, `arm64`); MiniLM has one per architecture.
 - **`gated`, `requires_acceptance`:** as above.
 - **Variants:** a model that replaces another one writes the same paths (`gliner_multi`, `moonshine_tiny`, `whispercpp_base.en`, `phonon_tts_en`). It is never a provider's default, so `for_config` doesn't pick it; `vasdk models pull <id>` takes it by id.

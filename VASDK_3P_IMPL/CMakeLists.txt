@@ -27,6 +27,10 @@ option(VASDK_BUILD_GLINER_NER "Build the GLiNER entity model (entity_model gline
 # Speaker identification
 option(VASDK_BUILD_PYANNOTE_SPEAKER "Build pyannote speaker embedding provider (speaker enrollment / identification)" ON)
 
+# Lip sync
+option(VASDK_BUILD_HEADAUDIO "Build HeadAudio lip sync provider (mouth shapes from the assistant's speech)" ON)
+option(VASDK_BUILD_LIPSYNC_NET "Build VASDK's lip sync net (mouth shapes from the assistant's speech, any language)" ON)
+
 # Transcription
 option(VASDK_BUILD_GLADIAPP "Build Gladiapp transcription provider" OFF)
 option(VASDK_BUILD_SONIOXPP_STT "Build SonioxPP transcription provider" OFF)
@@ -74,7 +78,7 @@ endif()
 
 # Check if ONNX Runtime is needed by any enabled module
 set(VASDK_NEEDS_ONNXRUNTIME OFF)
-if(VASDK_BUILD_SILERO_VAD OR VASDK_BUILD_PARAKEET OR VASDK_BUILD_MOONSHINE_STT OR VASDK_BUILD_SUPERTONIC_TTS OR VASDK_BUILD_SMART_TURN_V3 OR VASDK_BUILD_TURN1MINI OR VASDK_BUILD_POCKET_TTS OR VASDK_BUILD_MOSS_TTS OR VASDK_BUILD_PYANNOTE_SPEAKER OR VASDK_BUILD_MINILM_NLU OR VASDK_BUILD_GLINER_NER)
+if(VASDK_BUILD_SILERO_VAD OR VASDK_BUILD_PARAKEET OR VASDK_BUILD_MOONSHINE_STT OR VASDK_BUILD_SUPERTONIC_TTS OR VASDK_BUILD_SMART_TURN_V3 OR VASDK_BUILD_TURN1MINI OR VASDK_BUILD_POCKET_TTS OR VASDK_BUILD_MOSS_TTS OR VASDK_BUILD_PYANNOTE_SPEAKER OR VASDK_BUILD_LIPSYNC_NET OR VASDK_BUILD_MINILM_NLU OR VASDK_BUILD_GLINER_NER)
     set(VASDK_NEEDS_ONNXRUNTIME ON)
 endif()
 
@@ -90,7 +94,8 @@ set(_vasdk_fetch_models ON)
 if(DEFINED VASDK_DOWNLOAD_MODELS AND NOT VASDK_DOWNLOAD_MODELS)
     set(_vasdk_fetch_models OFF)
     foreach(_switch LLAMACPP_MODEL MOONSHINE_MODEL MOSS_TTS_MODELS NEUTTS_MODELS PARAKEET_MODEL PHONON_TTS_MODEL
-                    POCKET_TTS_MODELS SUPERTONIC_MODELS WHISPERCPP_MODEL WHISTLE_STT_MODEL SMARTTURN_V3_MODEL TURN1MINI_MODEL)
+                    POCKET_TTS_MODELS SUPERTONIC_MODELS WHISPERCPP_MODEL WHISTLE_STT_MODEL SMARTTURN_V3_MODEL TURN1MINI_MODEL
+                    LIPSYNC_NET_MODEL)
         set(VASDK_DOWNLOAD_${_switch} OFF)
     endforeach()
     message(STATUS "VASDK: VASDK_DOWNLOAD_MODELS is off: no model is downloaded at configure time")
@@ -203,6 +208,11 @@ endif()
 if(VASDK_BUILD_TURN1MINI AND NOT ANDROID AND _vasdk_fetch_models)
     set(VASDK_DOWNLOAD_TURN1MINI_MODEL ON CACHE BOOL "Download the turn-1-mini ONNX model file")
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadTurn1MiniModel.cmake)
+endif()
+
+if(VASDK_BUILD_LIPSYNC_NET AND NOT ANDROID AND _vasdk_fetch_models)
+    set(VASDK_DOWNLOAD_LIPSYNC_NET_MODEL ON CACHE BOOL "Download the LipSyncNet ONNX model file")
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadLipSyncNetModel.cmake)
 endif()
 
 if(VASDK_BUILD_PYANNOTE_SPEAKER AND NOT ANDROID AND _vasdk_fetch_models)
@@ -594,6 +604,14 @@ endif()
 
 if(VASDK_BUILD_PYANNOTE_SPEAKER)
     add_subdirectory(PyannoteSpeaker)
+endif()
+
+if(VASDK_BUILD_HEADAUDIO)
+    add_subdirectory(HeadAudio)
+endif()
+
+if(VASDK_BUILD_LIPSYNC_NET)
+    add_subdirectory(LipSyncNet)
 endif()
 
 if(VASDK_BUILD_LLAMACPP)

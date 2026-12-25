@@ -3,7 +3,8 @@ models. Typed words go to the Python LLM, its reply through a Python text proces
 TTS and out of on_audio; pushed audio goes through the Python VAD to the Python STT, whose turn
 the Python turn model ends. The app's context, the new commands and queries, a runtime with a
 Python sentence encoder and entity model; a Python audio DSP (every stage hears its output) and
-speaker embedding (enrollment, then the speaker named in an event); and a text conversation's
+speaker embedding (enrollment, then the speaker named in an event); a Python lip sync, whose
+shapes come as events; and a text conversation's
 snapshot, resume, entity values, context and triggers, a page type's turn, a test case from memory.
 
     VASDK_LIBRARY=build/VASDK/libVASDK.dylib python3 bindings/python/tests/test_providers.py
@@ -208,6 +209,42 @@ def test_runtime(folder):
     runtime.close()
 
 
+def test_lip_sync(folder):
+    providers = vasdk.Providers(built_in=False)
+    register(providers)
+    resets = []
+
+    @providers.lip_sync("mouth", step_ms=20)
+    class LipsClosed:
+        def __init__(self, sink, sample_rate):
+            self.step = sample_rate * 20 // 1000
+
+        def process(self, pcm):
+            shape = [0.0] * len(vasdk.LipSync.Viseme.values())
+            shape[vasdk.LipSync.VISEME_PP] = 0.5
+            return [shape] * (len(pcm) // 2 // self.step)
+
+        def reset(self):
+            resets.append(True)
+
+    config = folder / "lip_sync.txtpb"
+    config.write_text('providers { vad { id: "python" } stt { id: "python" } tts { id: "python" } lip_sync { id: "mouth" } }\n')
+    events = []
+    session = vasdk.Session(config, providers)
+    session.on_event(events.append)
+    session.start()
+    session.say("Hello.")
+
+    def mouths():
+        return [event.lip_sync for event in list(events) if event.WhichOneof("kind") == "lip_sync"]
+    assert wait_for(lambda: any(not mouth.shapes for mouth in mouths())), "the mouth closes at the end"
+    speaking = mouths()[0]
+    assert speaking.step_ms == 20 and len(speaking.shapes) == 5, speaking   # 100 ms of speech
+    assert speaking.shapes[0].weights[vasdk.LipSync.VISEME_PP] == 0.5, speaking
+    assert resets
+    session.close()
+
+
 AGENT = """
 start_flow: "main"
 session_params { name: "tier" }
@@ -370,6 +407,7 @@ def main():
         test_session(Path(folder))
         test_runtime(Path(folder))
         test_speakers_and_dsp(Path(folder))
+        test_lip_sync(Path(folder))
     test_conversation()
     print("test_providers: all passed")
     return 0

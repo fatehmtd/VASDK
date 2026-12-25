@@ -2,6 +2,7 @@
 
 #include "AudioDSPProcessor.h"
 #include "AudioRingBuffer.h"
+#include "LipSyncProcessor.h"
 #include "Pipeline.h"
 #include "SpeakerIdentificationProcessor.h"
 #include "TTSFrameProcessor.h"
@@ -259,6 +260,7 @@ struct Session::State {
     std::shared_ptr<FrameInjector> speech;
     std::shared_ptr<EventTapProcessor> eventTap;
     std::shared_ptr<pipeline::TTSFrameProcessor> tts;
+    std::shared_ptr<pipeline::LipSyncProcessor> lipSync;   // only with providers.lip_sync
     std::shared_ptr<pipeline::TransportOutputProcessor> transportOutput;
 
     std::map<Slot, std::vector<std::shared_ptr<FrameProcessor>>> slots;
@@ -305,6 +307,7 @@ struct Session::State {
         addSlot(Slot::BeforeSynthesis);
         processors.insert(processors.end(), {speech, eventTap, tts});
         addSlot(Slot::BeforeOutput);
+        if (lipSync) processors.push_back(lipSync);   // hears what is played
         processors.push_back(transportOutput);
         return processors;
     }
@@ -469,6 +472,8 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
 
     state->tts = std::make_shared<pipeline::TTSFrameProcessor>(providers.tts);
     if (options.agent) state->tts->setLanguage(options.agent->languages().all().front());   // dates and numbers said in it
+    if (providers.lipSync)
+        state->lipSync = std::make_shared<pipeline::LipSyncProcessor>(providers.lipSync, audioOptions.outputAudio);
     state->tts->setPlaybackFlush([transport = options.transport] { transport->flushOutputAudio(); });
     state->tts->setPlaybackHold([transport = options.transport](transport::PendingPlaybackMode mode, bool held,
                                                                float duckGainDecibels) {

@@ -21,6 +21,7 @@ class TurnDetectionProvider;
 class WakeWordProvider;
 class GenericAudioDSPProvider;
 class SpeakerEmbeddingProvider;
+class LipSyncProvider;
 }
 namespace nlu { class SentenceEncoder; class EntityExtractor; }
 namespace llm { class Completion; class LLMTransport; }
@@ -75,6 +76,7 @@ public:
         std::shared_ptr<audio::WakeWordProvider> wakeWord;    ///< only in the WAKE_WORD and HYBRID modes
         std::shared_ptr<audio::GenericAudioDSPProvider> audioDsp;           ///< null without providers.audio_dsp
         std::shared_ptr<audio::SpeakerEmbeddingProvider> speakerEmbedding;  ///< null without providers.speaker_embedding
+        std::shared_ptr<audio::LipSyncProvider> lipSync;                    ///< null without providers.lip_sync
         /// What every stage hears: audioDsp's output, written in step with ringBuffer (which the
         /// transport fills); ringBuffer itself without an audioDsp.
         std::shared_ptr<AudioRingBuffer> processedRingBuffer;

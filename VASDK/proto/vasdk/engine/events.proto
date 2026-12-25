@@ -28,7 +28,40 @@ message Event {
     AgentTurn agent_turn = 26;
     SpeakerIdentified speaker_identified = 27;
     SpeakerEnrollment speaker_enrollment = 28;
+    LipSync lip_sync = 29;
   }
+}
+
+// How the assistant's mouth moves (providers.lip_sync), sent ahead of the audio it belongs to.
+// Blend from one shape to the next. No shapes: the reply ended or was cut off, so close the mouth
+// and drop every shape not yet shown.
+message LipSync {
+  // The mouth shapes avatars are commonly rigged for, each with sounds it is seen in. The index of
+  // its weight in MouthShape.weights.
+  enum Viseme {
+    VISEME_SILENCE = 0;   // at rest
+    VISEME_PP = 1;        // p b m: lips closed
+    VISEME_FF = 2;        // f v: lower lip on the teeth
+    VISEME_TH = 3;        // th
+    VISEME_DD = 4;        // t d
+    VISEME_KK = 5;        // k g
+    VISEME_CH = 6;        // ch j sh
+    VISEME_SS = 7;        // s z
+    VISEME_NN = 8;        // n l
+    VISEME_RR = 9;        // r
+    VISEME_AA = 10;       // ah: jaw dropped
+    VISEME_E = 11;        // eh
+    VISEME_I = 12;        // ee: lips spread
+    VISEME_O = 13;        // oh: lips round
+    VISEME_U = 14;        // oo: lips round and narrow
+  }
+  message MouthShape {
+    repeated float weights = 1;   // 15, one per Viseme, 0 to 1; several at once blend
+  }
+  int64 delay_ms = 1;   // from this event until the first shape is due, if the audio plays as it comes
+  int32 step_ms = 2;    // shape i is due i * step_ms after the first
+  repeated MouthShape shapes = 3;
+  string provider = 4;  // the engine that made them, by its name (LipSyncNet): a session may run several
 }
 
 // Who said the utterance that just ended (providers.speaker_embedding), once its words are

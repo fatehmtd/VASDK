@@ -113,6 +113,7 @@ add_library(VASDK ${VASDK_LIBRARY_TYPE}
     ./src/Masking.cpp
     ./src/WakeWordProcessor.cpp
     ./src/SpeakerIdentificationProcessor.cpp
+    ./src/LipSyncProcessor.cpp
     ./src/AgentStateProcessor.cpp
     # Goal-oriented call center framework (va::goal namespace)
     ./src/goal/GoalState.cpp
@@ -450,6 +451,7 @@ if(VASDK_BUILD_TESTS)
     add_test(NAME vasdk_streaming_reply_extractor COMMAND vasdk_streaming_reply_extractor_test)
     vasdk_label_tests(unit vasdk_streaming_reply_extractor)
 
+    vasdk_add_gtest(vasdk_lip_sync LABEL unit SOURCES tests/lip_sync_test.cpp LIBRARIES VASDK)
     vasdk_add_gtest(vasdk_tts_turn LABEL timing RUN_SERIAL SOURCES tests/tts_turn_test.cpp LIBRARIES VASDK)
 
     add_executable(vasdk_llm_stream_speech_test tests/llm_stream_speech_test.cpp)

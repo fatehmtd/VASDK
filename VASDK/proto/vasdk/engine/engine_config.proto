@@ -68,6 +68,12 @@ message Providers {
   //   pyannote: WeSpeaker ResNet34 on the device, 16 kHz (VASDK_BUILD_PYANNOTE_SPEAKER; options PyannoteOptions)
   // Unset: no speaker identification.
   ProviderSpec speaker_embedding = 14;
+  // Mouth movement for the assistant's speech, for an avatar: lip_sync events with the mouth's
+  // shapes and when each is due. Made from the audio, so it works with every tts and language.
+  //   lipsync-net: a small neural net for any language (VASDK_BUILD_LIPSYNC_NET; options LipSyncNetOptions)
+  //   headaudio: a small classifier trained on English voices (VASDK_BUILD_HEADAUDIO; options HeadAudioOptions)
+  // Unset: no lip sync.
+  ProviderSpec lip_sync = 15;
 }
 
 // How providers.speaker_embedding's voice prints are matched.

@@ -56,7 +56,7 @@ baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language:
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: SMOKE }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0193 margin: 0.03 tier: SMOKE }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.0286 margin: 0.05 tier: SMOKE }
-baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9098 margin: 0.05 higher_is_better: true tier: SMOKE }
+baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9053 margin: 0.05 higher_is_better: true tier: SMOKE }
 baselines { stage: "vad" provider: "silero" metric: "false_alarm" margin: 0.05 tier: SMOKE }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "accuracy" value: 0.6 margin: 0.1 higher_is_better: true tier: SMOKE }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "false_end_500ms" value: 0.4 margin: 0.1 tier: SMOKE }
@@ -72,6 +72,18 @@ baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language:
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_10db" value: 0.267 margin: 0.05 tier: SMOKE }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_5db" value: 0.5795 margin: 0.05 tier: SMOKE }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_clean" value: 0.0739 margin: 0.05 tier: SMOKE }
+baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_precision" value: 0.1667 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_recall" value: 0.1667 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "f1" value: 0.1055 margin: 0.05 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "en-US" metric: "closure_precision" value: 0.5254 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "en-US" metric: "closure_recall" value: 0.8333 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "en-US" metric: "f1" value: 0.5176 margin: 0.05 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "ja-JP" metric: "closure_precision" value: 0.3455 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "ja-JP" metric: "closure_recall" value: 0.6333 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "ja-JP" metric: "f1" value: 0.6293 margin: 0.05 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "closure_precision" value: 0.451 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "closure_recall" value: 1 margin: 0.1 higher_is_better: true tier: SMOKE }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "f1" value: 0.6381 margin: 0.05 higher_is_better: true tier: SMOKE }
 baselines { stage: "stt" provider: "moonshine" mode: "oneshot" language: "en-US" metric: "cer" value: 0.014 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "moonshine" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0392 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "moonshine" mode: "streaming" language: "en-US" metric: "cer" value: 0.0135 margin: 0.03 tier: FULL }
@@ -124,8 +136,8 @@ baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language:
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: FULL }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0043 margin: 0.03 tier: FULL }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.0124 margin: 0.05 tier: FULL }
-baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9169 margin: 0.05 higher_is_better: true tier: FULL }
-baselines { stage: "vad" provider: "silero" metric: "false_alarm" value: 0.0083 margin: 0.05 tier: FULL }
+baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9091 margin: 0.05 higher_is_better: true tier: FULL }
+baselines { stage: "vad" provider: "silero" metric: "false_alarm" margin: 0.05 tier: FULL }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "accuracy" value: 0.625 margin: 0.1 higher_is_better: true tier: FULL }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "false_end_500ms" value: 0.3 margin: 0.1 tier: FULL }
 baselines { stage: "turn" provider: "turn-1-mini" language: "en-US" metric: "accuracy" value: 0.85 margin: 0.1 higher_is_better: true tier: FULL }
@@ -140,3 +152,15 @@ baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language:
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_10db" value: 0.3383 margin: 0.05 tier: FULL }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_5db" value: 0.5533 margin: 0.05 tier: FULL }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_clean" value: 0.095 margin: 0.05 tier: FULL }
+baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_precision" value: 0.1379 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_recall" value: 0.0845 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "f1" value: 0.1208 margin: 0.05 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "en-US" metric: "closure_precision" value: 0.4938 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "en-US" metric: "closure_recall" value: 0.7887 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "en-US" metric: "f1" value: 0.5036 margin: 0.05 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "ja-JP" metric: "closure_precision" value: 0.2965 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "ja-JP" metric: "closure_recall" value: 0.6344 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "ja-JP" metric: "f1" value: 0.5222 margin: 0.05 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "closure_precision" value: 0.4074 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "closure_recall" value: 0.8833 margin: 0.1 higher_is_better: true tier: FULL }
+baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "f1" value: 0.6002 margin: 0.05 higher_is_better: true tier: FULL }

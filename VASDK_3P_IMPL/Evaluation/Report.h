@@ -14,7 +14,7 @@ namespace va::thirdparty::evaluation {
 enum class Unit { Rate, Seconds, Ratio, Count };   // Rate shows as a percentage
 
 struct Score {
-    std::string stage;          // "stt", "tts", "vad", "turn", "speaker", "denoise"
+    std::string stage;          // "stt", "tts", "vad", "turn", "speaker", "denoise", "lipsync"
     std::string provider;
     std::string mode;           // stt: "oneshot" or "streaming"
     std::string language;

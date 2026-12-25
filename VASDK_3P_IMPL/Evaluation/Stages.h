@@ -42,6 +42,7 @@ StageResult evaluateVad(const StageContext& stage, const std::string& provider, 
 StageResult evaluateTurn(const StageContext& stage, const std::string& provider, Report& report);
 StageResult evaluateSpeaker(const StageContext& stage, const std::string& provider, Report& report);
 StageResult evaluateDenoise(const StageContext& stage, const std::string& provider, Report& report);
+StageResult evaluateLipSync(const StageContext& stage, const std::string& provider, Report& report);
 
 /// The local providers of a stage this build has, in the catalog's order: cloud ones are left out
 std::vector<std::string> localProviders(const va::engine::ProviderRegistry& registry, const std::string& stage);

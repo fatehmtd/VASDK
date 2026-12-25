@@ -101,9 +101,10 @@ def phonon_voices(revision, names):
 
 def main():
     # Pinned revisions. To move one: change it here, run this script, commit the manifest.
-    silero = "https://raw.githubusercontent.com/snakers4/silero-vad/v6.2/src/silero_vad/data/silero_vad.onnx"
+    silero = "https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/silero_vad.onnx"
     smart_turn = "f766f81d3cfdf7737ac64aad813d91bbfd56bf93"
     turn_1_mini = "41e98810a30e9bfc09ef752d7120fb41561006f1"
+    lipsync_net = "9cca7f3e266f7fc11f1c3176313c848c30289cdc"
     # Repositories the build used to follow on main: pinned to the commit the manifest already
     # names, or main's current commit the first time (--refresh moves them all to main's).
     manifest_path = HERE / "manifest.json"
@@ -161,7 +162,7 @@ def main():
     models = [
         model("silero_vad", "Silero VAD v6 (ONNX), voice activity detection", ["vad/silero"], "MIT",
               "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
-              url_files([(silero, "silero_vad.onnx")]), revision="v6.2"),
+              url_files([(silero, "silero_vad.onnx")]), revision="v6.3"),
         model("smart_turn_v3", "Smart Turn v3.2 (ONNX, CPU), end-of-turn detection", ["turn/smartturn-v3"], "BSD-2-Clause",
               f"{HF}/pipecat-ai/smart-turn-v3",
               hf_files("pipecat-ai/smart-turn-v3", smart_turn, [("smart-turn-v3.2-cpu.onnx", "smart_turn_v3.onnx")]),
@@ -174,6 +175,10 @@ def main():
               "CC-BY-4.0", f"{HF}/pyannote/wespeaker-voxceleb-resnet34-LM",
               url_files([("https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/"
                           "wespeaker_en_voxceleb_resnet34_LM.onnx", "pyannote_embedding.onnx")])),
+        model("lipsync_net", "LipSyncNet (ONNX), mouth shapes from speech", ["lip_sync/lipsync-net"], "Apache-2.0",
+              f"{HF}/fatehbmz/vasdk-lipsync-net",
+              hf_files("fatehbmz/vasdk-lipsync-net", lipsync_net, [("lipsync_net.onnx", "lipsync_net.onnx")]),
+              revision=lipsync_net),
         model("minilm", "all-MiniLM-L6-v2 (ONNX, int8), sentence encoder for intents", ["sentence_encoder/minilm"],
               "Apache-2.0", f"{HF}/sentence-transformers/all-MiniLM-L6-v2",
               hf_files("sentence-transformers/all-MiniLM-L6-v2", minilm, [("onnx/model_qint8_arm64.onnx", "minilm/model.onnx")], arch="arm64")

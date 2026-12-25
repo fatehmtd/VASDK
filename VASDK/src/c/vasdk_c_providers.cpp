@@ -10,6 +10,7 @@
 #include "GenericAudioDSPProvider.h"
 #include "GenericTranscriptionProvider.h"
 #include "GenericVoiceSynthesisProvider.h"
+#include "LipSyncProvider.h"
 #include "SpeakerEmbeddingProvider.h"
 #include "TurnDetectionProvider.h"
 #include "VADProvider.h"
@@ -29,6 +30,7 @@
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -82,6 +84,13 @@ bool sixteenBitMono(const va::audio::AudioConfig& config, const std::string& id)
 }
 
 const short* samplesOf(const char* bytes) { return reinterpret_cast<const short*>(bytes); }
+
+// Audio a processor gives as [-1, 1]; the C API's is 16-bit.
+std::vector<short> toPcm16(const float* samples, size_t numSamples) {
+    std::vector<short> pcm(numSamples);
+    for (size_t i = 0; i < numSamples; ++i) pcm[i] = static_cast<short>(std::lround(std::clamp(samples[i], -1.0f, 1.0f) * 32767.0f));
+    return pcm;
+}
 
 //  VAD
 
@@ -304,7 +313,7 @@ private:
     vasdk_wake_word_fn _process;
 };
 
-//  Audio DSP and speaker embedding
+//  Audio DSP, speaker embedding and lip sync
 
 class AppAudioDsp : public va::audio::GenericAudioDSPProvider {
 public:
@@ -338,9 +347,7 @@ public:
     std::string getName() const override { return _id; }
     bool started() const { return _instance.started(); }
     std::vector<float> computeEmbedding(const float* samples, size_t numSamples) override {
-        std::vector<short> pcm(numSamples);   // the processor gives [-1, 1]; the C API's audio is 16-bit
-        for (size_t i = 0; i < numSamples; ++i)
-            pcm[i] = static_cast<short>(std::lround(std::clamp(samples[i], -1.0f, 1.0f) * 32767.0f));
+        const auto pcm = toPcm16(samples, numSamples);
         vasdk_result voicePrint;
         _embed(_instance.get(), pcm.data(), pcm.size(), &voicePrint);
         return voicePrint.hasFloats && !voicePrint.failed ? voicePrint.floats : std::vector<float>();
@@ -351,6 +358,41 @@ private:
     Instance _instance;
     vasdk_speaker_embedding_fn _embed;
 };
+
+class AppLipSync : public va::audio::LipSyncProvider {
+public:
+    AppLipSync(std::string id, const Callbacks& callbacks, int sampleRate, vasdk_lip_sync_fn process, vasdk_lip_sync_reset_fn reset,
+               int stepMs, int latencyMs)
+        : _id(std::move(id)), _instance(callbacks, sampleRate), _process(process), _reset(reset), _stepMs(stepMs), _latencyMs(latencyMs) {}
+    std::string getName() const override { return _id; }
+    bool started() const { return _instance.started(); }
+    bool initialize(const va::audio::AudioConfig& config) override { return sixteenBitMono(config, _id); }
+    std::vector<va::audio::VisemeWeights> process(const float* samples, size_t numSamples) override {
+        const auto pcm = toPcm16(samples, numSamples);
+        vasdk_result result;
+        _process(_instance.get(), pcm.data(), pcm.size(), &result);
+        if (!result.hasFloats || result.failed) return {};
+        if (result.floats.size() % VASDK_VISEME_COUNT != 0)
+            throw std::runtime_error(std::to_string(result.floats.size()) + " weights, not a multiple of " + std::to_string(VASDK_VISEME_COUNT));
+        std::vector<va::audio::VisemeWeights> shapes(result.floats.size() / VASDK_VISEME_COUNT);
+        for (size_t i = 0; i < result.floats.size(); ++i) shapes[i / VASDK_VISEME_COUNT][i % VASDK_VISEME_COUNT] = result.floats[i];
+        return shapes;
+    }
+    int frameStepMs() const override { return _stepMs; }
+    int latencyMs() const override { return _latencyMs; }
+    void reset() override {
+        if (_reset) _reset(_instance.get());
+    }
+
+private:
+    std::string _id;
+    Instance _instance;
+    vasdk_lip_sync_fn _process;
+    vasdk_lip_sync_reset_fn _reset;
+    int _stepMs, _latencyMs;
+};
+static_assert(VASDK_VISEME_COUNT == va::audio::kVisemeCount && VASDK_VISEME_U == static_cast<int>(va::audio::Viseme::U),
+              "vasdk_viseme is va::audio::Viseme");
 
 //  Sentence encoder and entity model: one instance, shared by every session of a runtime
 
@@ -668,6 +710,17 @@ int vasdk_providers_add_speaker_embedding(vasdk_providers* providers, const char
     const std::string name = id ? id : "";
     return add<va::audio::SpeakerEmbeddingProvider>(providers, id, create, [=](const ProviderContext& context) {
         return std::make_shared<AppSpeakerEmbedding>(name, callbacks, context, embed);
+    });
+}
+
+int vasdk_providers_add_lip_sync(vasdk_providers* providers, const char* id, vasdk_provider_create_fn create,
+                                 vasdk_provider_destroy_fn destroy, vasdk_lip_sync_fn process,
+                                 vasdk_lip_sync_reset_fn reset, int step_ms, int latency_ms, void* user) {
+    if (!process || step_ms <= 0 || latency_ms < 0) return 0;
+    const Callbacks callbacks{create, destroy, user};
+    const std::string name = id ? id : "";
+    return add<va::audio::LipSyncProvider>(providers, id, create, [=](const ProviderContext& context) {
+        return std::make_shared<AppLipSync>(name, callbacks, rateOf(context), process, reset, step_ms, latency_ms);
     });
 }
 

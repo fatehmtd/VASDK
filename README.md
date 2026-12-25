@@ -149,6 +149,7 @@ Swapping a provider never touches processor or pipeline code. Read the reference
 | VAD | [Silero](docs/providers/silero.md) (ONNX), [Energy+ZCR](docs/providers/energy-zcr-vad.md) | - |
 | Turn detection | [turn-1-mini](docs/providers/turn-1-mini.md) (English), [SmartTurn v3](docs/providers/smartturn-v3.md) | - |
 | Speaker identification | [pyannote](docs/providers/pyannote.md) (WeSpeaker ResNet34-LM, ONNX) | - |
+| Lip sync (mouth shapes for an avatar) | [LipSyncNet](docs/providers/lipsync-net.md) (ONNX, any language), [HeadAudio](docs/providers/headaudio.md) (no model file, English) | - |
 | Noise suppression | [RNNoise](docs/providers/rnnoise.md) (not on Android) | - |
 | Intent understanding | [all-MiniLM-L6-v2](docs/providers/minilm.md) sentence encoder (ONNX) | - |
 | Entity finding | [GLiNER](docs/providers/gliner.md) (ONNX, opt-in), a tagger on MiniLM's word vectors | the agent's LLM |
@@ -158,7 +159,7 @@ Swapping a provider never touches processor or pipeline code. Read the reference
 | File / batch audio | [FFmpeg-backed file transport](docs/providers/ffmpeg.md) (not on Android) | - |
 | WebRTC (browser calls) | [libdatachannel + Opus](docs/providers/webrtc.md) | - |
 
-On by default: MiniAudio, Silero VAD, turn-1-mini, SmartTurn v3, pyannote, MiniLM, Whistle, PocketTTS, Phonon, RNNoise and VizAnim. Each name links to the provider's own page. The [provider catalog](docs/provider-catalog.md) covers how apps pick between them, each provider's options and models, and every source and license. To write one, follow the [provider checklist](docs/reference/providers.md#writing-a-new-provider-the-checklist).
+On by default: MiniAudio, Silero VAD, turn-1-mini, SmartTurn v3, pyannote, LipSyncNet, HeadAudio, MiniLM, Whistle, PocketTTS, Phonon, RNNoise and VizAnim. Each name links to the provider's own page. The [provider catalog](docs/provider-catalog.md) covers how apps pick between them, each provider's options and models, and every source and license. To write one, follow the [provider checklist](docs/reference/providers.md#writing-a-new-provider-the-checklist).
 
 ## Documentation
 

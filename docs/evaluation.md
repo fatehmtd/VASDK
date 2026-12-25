@@ -1,6 +1,6 @@
 # Evaluation
 
-*How well the local providers do on real speech: speech-to-text against what was said, text-to-speech as a recognizer hears it, voice activity and end of turn against where the speech is, speaker embeddings, noise suppression. Harness [`VASDK_3P_IMPL/Evaluation/`](../VASDK_3P_IMPL/Evaluation/) (`vasdk_provider_eval`); scores [`VASDK/include/VASDK/metrics/TranscriptScore.h`](../VASDK/include/VASDK/metrics/TranscriptScore.h); data schema [`eval_set.proto`](../VASDK_3P_IMPL/Evaluation/proto/vasdk/eval/eval_set.proto); data builder [`tools/eval-data/build_eval_set.py`](../tools/eval-data/build_eval_set.py).*
+*How well the local providers do on real speech: speech-to-text against what was said, text-to-speech as a recognizer hears it, voice activity and end of turn against where the speech is, speaker embeddings, noise suppression, mouth shapes against the sounds being said. Harness [`VASDK_3P_IMPL/Evaluation/`](../VASDK_3P_IMPL/Evaluation/) (`vasdk_provider_eval`); scores [`VASDK/include/VASDK/metrics/TranscriptScore.h`](../VASDK/include/VASDK/metrics/TranscriptScore.h); data schema [`eval_set.proto`](../VASDK_3P_IMPL/Evaluation/proto/vasdk/eval/eval_set.proto); data builder [`tools/eval-data/build_eval_set.py`](../tools/eval-data/build_eval_set.py).*
 
 The provider tests check that a model loads and answers. The evaluation checks how well it answers, on recordings of people reading, and keeps each provider at least as good as it was:
 
@@ -40,7 +40,7 @@ Turn on the providers that are off by default to measure them too: `-DVASDK_BUIL
 
 | Option | Default | What |
 | --- | --- | --- |
-| `<stage>` | | `stt`, `tts`, `vad`, `turn`, `speaker`, `denoise` or `all` |
+| `<stage>` | | `stt`, `tts`, `vad`, `turn`, `speaker`, `denoise`, `lipsync` or `all` |
 | `--provider <id>` | every local one built | One provider of the stage, by its catalog id |
 | `--mode` | `both` | STT: `oneshot`, `streaming` or `both` |
 | `--tier` | `full` | `smoke` (43 clips, what ctest runs) or `full` (all 133) |
@@ -82,6 +82,27 @@ cp ~/eval-out/manifest.json VASDK_3P_IMPL/Evaluation/data/manifest.json
 
 A set that changes is a new set: bump `vasdk_eval_v1` and the model id `eval_audio_v1`, and write the baselines again.
 
+### The lip sync set
+
+Lip sync is scored on a set of its own, `vasdk_eval_lipsync_v1` (60 clips, 18 of them smoke, about 18 MB), so the other stages' set and baselines don't move: 20 FLEURS test sentences each in English, Mandarin and Japanese, half read by women. Each clip lists the mouth shape of each of its sounds and when it ends (`mouth { viseme end_ms }`). The [Montreal Forced Aligner](https://montreal-forced-aligner.readthedocs.io) placed the sounds, good to about 20 ms, and [`visemes.py`](../tools/lipsync-training/visemes.py) gave them their shapes. The recordings are brought to the level of synthesized speech, since some of them are nearly silent.
+
+It downloads with the other set (`VASDK_DOWNLOAD_EVAL_DATA`), from the prerelease [`eval-lipsync-v1`](https://github.com/fatehmtd/VASDK/releases/tag/eval-lipsync-v1), pinned by [`manifest_lipsync.json`](../VASDK_3P_IMPL/Evaluation/data/manifest_lipsync.json). `vasdk_provider_eval --store` downloads only the main set, so give this one with `--data`:
+
+```bash
+./build/dev/VASDK_3P_IMPL/Evaluation/vasdk_provider_eval lipsync --data build/dev/VASDK_3P_IMPL/eval/vasdk_eval_lipsync_v1 --models build/dev/VASDK_3P_IMPL/models
+```
+
+To rebuild it (a changed set is a new set, with a new name and release):
+
+```bash
+python3 -I tools/lipsync-training/align.py --fleurs ~/fleurs --mfa <mfa> --out ~/aligned --language en-US --split test   # and zh-CN, ja-JP
+python3 tools/eval-data/build_lipsync_set.py --aligned ~/aligned --out ~/lipsync-out
+python3 tools/eval-data/build_lipsync_set.py --out ~/lipsync-out --github-release fatehmtd/VASDK:eval-lipsync-v2
+cp ~/lipsync-out/manifest_lipsync.json VASDK_3P_IMPL/Evaluation/data/
+```
+
+`VASDK_EVAL_LIPSYNC_DATA_DIR` names another folder for the tests.
+
 ## What each stage measures
 
 | Stage | How it runs | Scores (gated in bold) |
@@ -93,6 +114,7 @@ A set that changes is a new set: bump `vasdk_eval_v1` and the model id `eval_aud
 | **Turn** | Audio frames through the ring buffer, with the VAD's states where `VADFrameProcessor` puts them for the labelled speech: PAUSED on the first quiet frame, ENDING after `maxSpeechPauseDurationMs`, ENDED after `maxSpeechEndDurationMs` more. The model's call is whether to end the turn in that silence, before the VAD's end | **accuracy** (finished sentences end it, stopped ones don't), **false_end_500ms** (stopped sentences ended within half a second: a hesitation cut off); recall, false_end, precision, end_latency (median seconds from the speech's end to the turn's) |
 | **Speaker** | `computeEmbedding` per clip of speakers with two clips or more; cosine over every pair | **eer**; eer_threshold, same_accepted and different_rejected at `SpeakerIdentificationProcessor`'s 0.3 |
 | **Denoise** | English speech clean and mixed with pink noise or babble at 0, 5 and 10 dB SNR, through `processAudio` in 100 ms frames, then the judge, before and after | **wer_denoised_clean**, **wer_denoised_*db**, **noise_attenuation_db**; wer_clean, wer_noisy_*db; three denoised clean clips in `denoise/<provider>/` |
+| **Lip sync** | `process` in 100 ms frames; the strongest shape at each moment, moved earlier by `latencyMs()`, against the sound being said, on a 10 ms grid | per language, **f1** (mean over the shapes), **closure_recall** (closed lips and lip on teeth that are shown at some moment of their sound, within 30 ms), **closure_precision** (those shown that belong there); timing_offset (how late the shapes still are), rtf. HeadAudio is gated on English only |
 
 - **Word error rate** is (substitutions + deletions + insertions) / reference words, summed over the clips before dividing. Both texts are normalized first: lower case, punctuation as spaces, apostrophes kept inside words, accents kept (`va::metrics::normalizeTranscript`).
 - **The judge** decides TTS and denoise scores, so its own WER on real speech (its STT row) is their floor, and a baseline names the judge it was measured with (`mode: "judge parakeet"`).
@@ -111,11 +133,13 @@ The full tier on Windows x64, every local provider built (`-DVASDK_BUILD_PARAKEE
 | STT | moonshine | WER 3.9% English (one-shot and streaming); English only |
 | STT | whistle | WER 7.4% English, 20.6% French one-shot; 7.2% and 22.5% streaming |
 | TTS | moss, phonon, pocket, supertonic | Parakeet mishears 0.5% (MOSS) and 1.2% (the others) of the words; no silent, clipped or badly paced clip. First audio after 0.11 s (Phonon), 0.21 s (MOSS), 0.27 s (Pocket), 1.26 s (Supertonic, which synthesizes a sentence whole) |
-| VAD | silero | F1 91.7% (precision 94.0%, recall 89.5%), 0.8% of noise taken for speech, onset 40 ms late |
+| VAD | silero | v6.3: F1 90.9% (precision 92.7%, recall 89.2%), no noise taken for speech, onset 31 ms late |
 | Turn | turn-1-mini | 85% of finished sentences end the turn at the pause, a median 0.10 s after the speech; 10% of sentences stopped mid-phrase end it before the VAD would, 5% within half a second ([its page](providers/turn-1-mini.md#evaluation): accuracy 87.5% against SmartTurn's 62.5%) |
 | Turn | smartturn-v3 | Every finished sentence ends the turn, a median 80 ms after the speech; 75% of sentences stopped mid-phrase end it too before the VAD would, 30% within half a second |
 | Speaker | pyannote | EER 0% on 10 LibriSpeech speakers; at the processor's threshold of 0.3, 97.6% of different-speaker pairs are told apart |
 | Denoise | rnnoise | 24 dB off noise alone, but recognition does worse on what it leaves: Parakeet's WER 10.1% → 32.3% at 10 dB SNR, 26.7% → 48.1% at 5 dB, 3.0% → 4.1% on clean speech (Whistle's likewise) |
+| Lip sync | lipsync-net | F1 50% English, 60% Mandarin, 52% Japanese; 79%, 88% and 63% of lip closures shown; about 120x faster than speech (measured on macOS arm64) |
+| Lip sync | headaudio | F1 12% English, 14% Mandarin, 13% Japanese; 9%, 12% and 12% of lip closures shown (measured on macOS arm64) |
 
 Not measured: Whisper.cpp and the energy/ZCR VAD build but aren't in the provider catalog, so the harness can't create them by id; GLiNER, MiniLM and llama.cpp aren't speech providers (their own tests run).
 
@@ -133,14 +157,14 @@ baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "en-US" m
 ```
 
 - **The check is one-sided:** a better score passes. Rates are absolute: a WER margin of 0.03 is 3 points.
-- **Default margins:** 3 points of WER for STT and 5 for TTS and denoising, 5 points of F1, false alarms and EER, 10 points of turn accuracy and early ends (a smoke tier of 10 turns moves in steps of 10), 3 dB of noise attenuation. Edit a margin in the file; `--write-baselines` keeps it.
+- **Default margins:** 3 points of WER for STT and 5 for TTS and denoising, 5 points of F1, false alarms and EER, 10 points of turn accuracy and early ends (a smoke tier of 10 turns moves in steps of 10) and of lip closures, 3 dB of noise attenuation. Edit a margin in the file; `--write-baselines` keeps it.
 - **Updating:** a change that makes a provider better, or a new model, runs the provider's stage with `--tier smoke --write-baselines VASDK_3P_IMPL/Evaluation/baselines.txtpb` (and `--tier full` for the full-tier rows), and the diff goes in the same pull request.
 - **A new local provider** adds its id to the harness's local list (`Stages.cpp`), its languages (`SttEval.cpp`, `TtsEval.cpp`), its run to `Evaluation/CMakeLists.txt`, and its baselines ([vasdk-provider](../skills/vasdk-provider/SKILL.md)).
-- The margins absorb small differences between machines (ONNX Runtime and ggml on another CPU); the baselines are written on Windows x64.
+- The margins absorb small differences between machines (ONNX Runtime and ggml on another CPU); the baselines are written on Windows x64, lip sync's on macOS arm64.
 
 ## Tests
 
-- `vasdk_eval_metrics` (`Evaluation/tests/eval_metrics_test.cpp`): detection on a grid with a collar, delays, the equal error rate, mixing at a SNR, and the baseline check, on made-up numbers.
+- `vasdk_eval_metrics` (`Evaluation/tests/eval_metrics_test.cpp`): detection on a grid with a collar, delays, the equal error rate, mixing at a SNR, mouth shapes and closures, and the baseline check, on made-up numbers.
 - `vasdk_transcript_score` and `vasdk_wav_file` (`VASDK/tests/`): normalization, word and character edits, the corpus total; WAV files in and out.
 - `vasdk_c`, `vasdk_python_score` and the Kotlin `ScoreTest`: the score through the C API and the bindings.
 - `vasdk_eval_<stage>_<provider>[_<mode>]` (label `eval`): each local provider built, on the smoke tier, against its baselines.

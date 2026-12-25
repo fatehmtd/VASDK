@@ -3,6 +3,7 @@
 #include <spdlog/spdlog.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 
 #ifdef VASDK_HAS_JSON
 #include <nlohmann/json.hpp>
@@ -69,6 +70,17 @@ std::string toEventJson(const std::shared_ptr<Frame>& frame) {
         if (auto f = std::dynamic_pointer_cast<SpeakerIdentificationFrame>(frame))
             j = {{"type", "speaker"}, {"speaker_id", f->speakerId}, {"enrolled_similarity", f->confidence},
                  {"new", f->isNewSpeaker}, {"similarity", f->trackedSimilarity}};
+        break;
+    case FrameType::LIP_SYNC:   // due delay_ms (added when sent) + offset_ms from its arrival
+        if (auto f = std::dynamic_pointer_cast<LipSyncFrame>(frame)) {
+            auto shapes = nlohmann::json::array();
+            for (const auto& shape : f->shapes) {
+                auto weights = nlohmann::json::array();
+                for (const float weight : shape) weights.push_back(std::lround(weight * 100.0f));   // percent, to stay small
+                shapes.push_back(std::move(weights));
+            }
+            j = {{"type", "lip_sync"}, {"provider", f->provider}, {"offset_ms", f->offsetMs}, {"step_ms", f->stepMs}, {"shapes", std::move(shapes)}};
+        }
         break;
     case FrameType::SPEAKER_ENROLLMENT:
         if (auto f = std::dynamic_pointer_cast<SpeakerEnrollmentFrame>(frame))
@@ -231,6 +243,7 @@ void WebRtcTransport::flushOutputAudio() {
         // Already silent: a faded tail would only play as a blip once the hold is released.
         _outputQueue.clear();
         _playbackHoldEnvelope.reset();
+        tellPlaybackPaused(false);
         return;
     }
     // Keep ~50 ms ramped down to zero so the cut doesn't click, drop the rest.
@@ -245,6 +258,12 @@ void WebRtcTransport::flushOutputAudio() {
 
 void WebRtcTransport::holdOutputAudio(PendingPlaybackMode pendingPlaybackMode, bool held, float duckGainDecibels) {
     _playbackHoldEnvelope.setHold(pendingPlaybackMode, held, duckGainDecibels);
+    tellPlaybackPaused(held && pendingPlaybackMode == PendingPlaybackMode::Pause);
+}
+
+void WebRtcTransport::tellPlaybackPaused(bool paused) {
+    if (_playbackPaused.exchange(paused) == paused) return;
+    _peer->sendEvent(paused ? R"({"type":"playback_paused","paused":true})" : R"({"type":"playback_paused","paused":false})");
 }
 
 void WebRtcTransport::onPeerAudio(const int16_t* pcm, size_t samples) {
@@ -281,6 +300,7 @@ void WebRtcTransport::onPeerDisconnected() {
         std::lock_guard<std::mutex> lock(_outputMutex);
         _outputQueue.clear();
         _playbackHoldEnvelope.reset();
+        _playbackPaused = false;   // no one left to tell
     }
     {
         std::lock_guard<std::mutex> lock(_inputMutex);
