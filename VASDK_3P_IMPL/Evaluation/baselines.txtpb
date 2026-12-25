@@ -56,7 +56,7 @@ baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language:
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: SMOKE }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0193 margin: 0.03 tier: SMOKE }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.0286 margin: 0.05 tier: SMOKE }
-baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9098 margin: 0.05 higher_is_better: true tier: SMOKE }
+baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9053 margin: 0.05 higher_is_better: true tier: SMOKE }
 baselines { stage: "vad" provider: "silero" metric: "false_alarm" margin: 0.05 tier: SMOKE }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "accuracy" value: 0.6 margin: 0.1 higher_is_better: true tier: SMOKE }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "false_end_500ms" value: 0.4 margin: 0.1 tier: SMOKE }
@@ -136,8 +136,8 @@ baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language:
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "clipped" margin: 0.001 tier: FULL }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_cer" value: 0.0043 margin: 0.03 tier: FULL }
 baselines { stage: "tts" provider: "supertonic" mode: "judge parakeet" language: "en-US" metric: "judge_wer" value: 0.0124 margin: 0.05 tier: FULL }
-baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9169 margin: 0.05 higher_is_better: true tier: FULL }
-baselines { stage: "vad" provider: "silero" metric: "false_alarm" value: 0.0083 margin: 0.05 tier: FULL }
+baselines { stage: "vad" provider: "silero" metric: "f1" value: 0.9091 margin: 0.05 higher_is_better: true tier: FULL }
+baselines { stage: "vad" provider: "silero" metric: "false_alarm" margin: 0.05 tier: FULL }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "accuracy" value: 0.625 margin: 0.1 higher_is_better: true tier: FULL }
 baselines { stage: "turn" provider: "smartturn-v3" language: "en-US" metric: "false_end_500ms" value: 0.3 margin: 0.1 tier: FULL }
 baselines { stage: "turn" provider: "turn-1-mini" language: "en-US" metric: "accuracy" value: 0.85 margin: 0.1 higher_is_better: true tier: FULL }

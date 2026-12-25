@@ -10,13 +10,13 @@
       ],
       "license": "MIT",
       "license_url": "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
-      "revision": "v6.2",
+      "revision": "v6.3",
       "files": [
         {
           "path": "silero_vad.onnx",
-          "url": "https://raw.githubusercontent.com/snakers4/silero-vad/v6.2/src/silero_vad/data/silero_vad.onnx",
-          "size": 2327524,
-          "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+          "url": "https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/silero_vad.onnx",
+          "size": 2204103,
+          "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31"
         }
       ]
     },

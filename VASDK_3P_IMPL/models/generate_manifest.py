@@ -101,7 +101,7 @@ def phonon_voices(revision, names):
 
 def main():
     # Pinned revisions. To move one: change it here, run this script, commit the manifest.
-    silero = "https://raw.githubusercontent.com/snakers4/silero-vad/v6.2/src/silero_vad/data/silero_vad.onnx"
+    silero = "https://raw.githubusercontent.com/snakers4/silero-vad/v6.3/src/silero_vad/data/silero_vad.onnx"
     smart_turn = "f766f81d3cfdf7737ac64aad813d91bbfd56bf93"
     turn_1_mini = "41e98810a30e9bfc09ef752d7120fb41561006f1"
     lipsync_net = "9cca7f3e266f7fc11f1c3176313c848c30289cdc"
@@ -162,7 +162,7 @@ def main():
     models = [
         model("silero_vad", "Silero VAD v6 (ONNX), voice activity detection", ["vad/silero"], "MIT",
               "https://github.com/snakers4/silero-vad/blob/master/LICENSE",
-              url_files([(silero, "silero_vad.onnx")]), revision="v6.2"),
+              url_files([(silero, "silero_vad.onnx")]), revision="v6.3"),
         model("smart_turn_v3", "Smart Turn v3.2 (ONNX, CPU), end-of-turn detection", ["turn/smartturn-v3"], "BSD-2-Clause",
               f"{HF}/pipecat-ai/smart-turn-v3",
               hf_files("pipecat-ai/smart-turn-v3", smart_turn, [("smart-turn-v3.2-cpu.onnx", "smart_turn_v3.onnx")]),

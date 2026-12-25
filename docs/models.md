@@ -123,8 +123,8 @@ The clips the provider evaluation runs on download the same way, from a manifest
 ```json
 {"schema": 1, "models": [
   {"id": "silero_vad", "description": "Silero VAD v6 (ONNX), voice activity detection", "providers": ["vad/silero"],
-   "license": "MIT", "license_url": "...", "revision": "v6.2",
-   "files": [{"path": "silero_vad.onnx", "url": "https://...", "sha256": "1a153a22...", "size": 2327524}]}]}
+   "license": "MIT", "license_url": "...", "revision": "v6.3",
+   "files": [{"path": "silero_vad.onnx", "url": "https://...", "sha256": "f6f4407b...", "size": 2204103}]}]}
 ```
 
 - **`providers`:** `<stage>/<provider id>`, the stage as named in the engine config (`vad`, `stt`, `tts`, `turn`, `sentence_encoder`, `entity_model`, `speaker_embedding`, `lip_sync`, `llm`). A provider's first model is its default (`gliner`, not `gliner_multi`).
