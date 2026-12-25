@@ -25,7 +25,7 @@ A C++17 framework for building voice assistants that listen, think, and talk bac
 
 ![Lip sync demo: the character's mouth follows the assistant's voice](assets/videos/vasdk-lip-sync-demo.gif)
 
-[Full video, with sound](https://github.com/fatehmtd/VASDK/raw/master/assets/videos/vasdk-lip-sync-demo.mp4). The mouth follows the voice, here in the WebRTC demo page: first with [HeadAudio](docs/providers/headaudio.md), then, from the fifth second, with [LipSyncNet](docs/providers/lipsync-net.md), our own 306 KB net. The voice is [NeuTTS Mini 1](docs/providers/neutts.md).
+[Full video, with sound](https://github.com/fatehmtd/VASDK/raw/master/assets/videos/vasdk-lip-sync-demo.mp4). The mouth follows the voice, here in the WebRTC demo page: first with [HeadAudio](docs/providers/headaudio.md), then, from the fifth second, with [LipSyncNet](docs/providers/lipsync-net.md), our own 306 KB net. The voice is [Phonon](docs/providers/phonon.md), its English model.
 
 ### Browser calls over WebRTC
 
