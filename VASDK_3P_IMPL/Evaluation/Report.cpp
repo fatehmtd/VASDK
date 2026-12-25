@@ -37,7 +37,7 @@ const char* unitName(Unit unit) {
 }
 
 // The stages in the order the report shows them
-constexpr const char* kStageOrder[] = {"stt", "tts", "vad", "turn", "speaker", "denoise"};
+constexpr const char* kStageOrder[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "lipsync"};
 
 int stageRank(const std::string& stage) {
     for (size_t i = 0; i < std::size(kStageOrder); ++i)
@@ -137,6 +137,7 @@ double defaultMargin(const std::string& stage, const std::string& metric) {
     if (metric == "false_alarm") return 0.05;
     if (metric == "accuracy" || metric == "false_end_500ms") return 0.10;
     if (metric == "eer") return 0.05;
+    if (metric == "closure_recall" || metric == "closure_precision") return 0.10;   // a dozen closures in the smoke tier
     if (metric == "clipped") return 0.001;
     if (metric == "bad_clips") return 0.10;
     if (metric == "noise_attenuation_db") return 3.0;

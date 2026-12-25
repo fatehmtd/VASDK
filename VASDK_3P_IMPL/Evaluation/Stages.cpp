@@ -3,6 +3,7 @@
 #include <VASDK/GenericAudioDSPProvider.h>
 #include <VASDK/GenericTranscriptionProvider.h>
 #include <VASDK/GenericVoiceSynthesisProvider.h>
+#include <VASDK/LipSyncProvider.h>
 #include <VASDK/SpeakerEmbeddingProvider.h>
 #include <VASDK/TurnDetectionProvider.h>
 #include <VASDK/VADProvider.h>
@@ -27,6 +28,7 @@ constexpr LocalIds kLocal[] = {
     {"turn", {"turn-1-mini", "smartturn-v3", nullptr, nullptr}},
     {"speaker", {"pyannote", nullptr, nullptr, nullptr}},
     {"denoise", {"rnnoise", nullptr, nullptr, nullptr}},
+    {"lipsync", {"lipsync-net", "headaudio", nullptr, nullptr}},
 };
 
 // Judges, most accurate first
@@ -52,6 +54,7 @@ std::vector<std::string> localProviders(const va::engine::ProviderRegistry& regi
     if (stage == "turn") return builtLocal<va::audio::TurnDetectionProvider>(registry, stage);
     if (stage == "speaker") return builtLocal<va::audio::SpeakerEmbeddingProvider>(registry, stage);
     if (stage == "denoise") return builtLocal<va::audio::GenericAudioDSPProvider>(registry, stage);
+    if (stage == "lipsync") return builtLocal<va::audio::LipSyncProvider>(registry, stage);
     return {};
 }
 

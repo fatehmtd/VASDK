@@ -1,9 +1,12 @@
 #pragma once
 
 // The measures the evaluation computes besides word error rates (va::metrics::TranscriptScore):
-// speech detection against labelled segments, equal error rate, mixing at a signal-to-noise
+// speech detection against labelled segments, mouth shapes against labelled sounds, equal error rate, mixing at a signal-to-noise
 // ratio. Plain functions over plain data, tested by tests/eval_metrics_test.cpp.
 
+#include <VASDK/LipSyncProvider.h>
+
+#include <array>
 #include <cstddef>
 #include <vector>
 
@@ -53,6 +56,37 @@ double accuracyAt(const std::vector<float>& same, const std::vector<float>& diff
 
 /// Cosine similarity; 0 when either is empty or silent
 float cosine(const std::vector<float>& a, const std::vector<float>& b);
+
+/// A sound and its main mouth shape, in seconds
+struct MouthSpan {
+    va::audio::Viseme viseme = va::audio::Viseme::Silence;
+    double start = 0, end = 0;
+};
+
+/// Mouth shapes against labels, on a 10 ms grid, the strongest shape of a step counting as its shape.
+/// Add clips one by one.
+class LipSyncCounts {
+public:
+    /// `shapes`: one per `step` seconds from the clip's start, already moved earlier by the provider's latency
+    void add(const std::vector<MouthSpan>& labelled, const std::vector<va::audio::VisemeWeights>& shapes, double step, double latency);
+
+    /// The mean F1 of the visemes the labels have: a rare one counts as much as a common one
+    double f1() const;
+    double f1(va::audio::Viseme viseme) const;
+    /// Closed lips (p b m) and lip on teeth (f v), which viewers notice first: how many of the labelled
+    /// ones show their shape within 30 ms, and how many of those shown belong to one
+    double closureRecall() const { return _labelledClosures ? static_cast<double>(_shownClosures) / _labelledClosures : 0.0; }
+    double closurePrecision() const { return _closureRuns ? static_cast<double>(_rightClosureRuns) / _closureRuns : 0.0; }
+    int closures() const { return _labelledClosures; }
+    /// How late the shapes are, in seconds: the shift, up to 200 ms, at which most of the speech agrees
+    double timingOffset() const;
+
+private:
+    struct Times { double right = 0, labelled = 0, shown = 0; };
+    std::array<Times, va::audio::kVisemeCount> _times{};
+    std::array<int, 41> _agreement{};   // at -200, -190, ... 200 ms
+    int _labelledClosures = 0, _shownClosures = 0, _closureRuns = 0, _rightClosureRuns = 0;
+};
 
 double rms(const std::vector<float>& samples);
 /// speech + noise scaled so the ratio of their powers is snrDb; noise repeats when shorter

@@ -104,6 +104,27 @@ int main() {
         check(kept, "a new value keeps the margin edited by hand");
     }
 
+    // Lip sync: "ma", 100 ms each, then silence, in 20 ms shapes; shown 40 ms late, then with that known as latency
+    {
+        using va::audio::Viseme;
+        const std::vector<MouthSpan> labelled = {{Viseme::PP, 0.0, 0.1}, {Viseme::AA, 0.1, 0.2}, {Viseme::Silence, 0.2, 0.3}};
+        std::vector<va::audio::VisemeWeights> shapes(17, va::audio::VisemeWeights{});
+        for (size_t i = 0; i < shapes.size(); ++i)
+            shapes[i][static_cast<size_t>(i < 2 || i >= 12 ? Viseme::Silence : i < 7 ? Viseme::PP : Viseme::AA)] = 0.6f;
+        LipSyncCounts late;
+        late.add(labelled, shapes, 0.02, 0.0);
+        check(near(late.f1(Viseme::PP), 0.6) && near(late.f1(Viseme::AA), 0.6) && near(late.f1(Viseme::Silence), 0.6), "viseme F1");
+        check(near(late.f1(), 0.6), "the mean over the labelled visemes");
+        check(near(late.timingOffset(), 0.04), "40 ms late");
+        LipSyncCounts right;
+        right.add(labelled, shapes, 0.02, 0.04);
+        check(near(right.f1(), 1.0) && near(right.timingOffset(), 0.0), "its latency taken off, all right");
+        check(right.closures() == 1 && right.closureRecall() == 1.0 && right.closurePrecision() == 1.0, "the closed lips are seen");
+        LipSyncCounts lips;
+        lips.add({{Viseme::FF, 0.0, 0.1}, {Viseme::AA, 0.1, 0.3}}, shapes, 0.02, 0.04);
+        check(lips.closureRecall() == 0.0 && lips.closurePrecision() == 0.0, "closed lips aren't a lip on the teeth");
+    }
+
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

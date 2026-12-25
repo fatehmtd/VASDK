@@ -40,6 +40,7 @@ Local providers are also measured on real speech (`-DVASDK_DOWNLOAD_EVAL_DATA=ON
 | Intents and entities (sentence encoder, entity model) | [vasdk-nlu](skills/vasdk-nlu/SKILL.md) |
 | Mic, speaker, audio DSP | [vasdk-audio-io](skills/vasdk-audio-io/SKILL.md) |
 | Speaker identification | [vasdk-speaker-id](skills/vasdk-speaker-id/SKILL.md) |
+| Lip sync (an avatar's mouth from the assistant's speech) | [vasdk-lip-sync](skills/vasdk-lip-sync/SKILL.md) |
 | Transports (local, WebSocket, HTTP, WebRTC, mock) | [vasdk-transport](skills/vasdk-transport/SKILL.md) |
 | A new core component (stage, processor, frame) | [vasdk-core-component](skills/vasdk-core-component/SKILL.md) |
 | A scripted conversation (agent file, goals, entities) | [vasdk-agent](skills/vasdk-agent/SKILL.md) |
@@ -60,7 +61,7 @@ Local providers are also measured on real speech (`-DVASDK_DOWNLOAD_EVAL_DATA=ON
 
 ### Third-party integrations
 
-1. **Namespace `va::thirdparty::<category>`**, the category of its stage: `vad`, `stt`, `tts`, `turn`, `wakeword`, `llm`, `nlu`, `speaker`, `audio`, `transport` ([table](skills/vasdk-provider/SKILL.md#code-rules)); an in-tree port's internals one level down (`va::thirdparty::tts::phonon`). Since `audio`, `transport`, `llm` and `nlu` are also core namespaces, 3P code writes the core's names in full (`va::audio::AudioConfig`). Only the catalog sits in `va::thirdparty` itself.
+1. **Namespace `va::thirdparty::<category>`**, the category of its stage: `vad`, `stt`, `tts`, `turn`, `wakeword`, `llm`, `nlu`, `speaker`, `lipsync`, `audio`, `transport` ([table](skills/vasdk-provider/SKILL.md#code-rules)); an in-tree port's internals one level down (`va::thirdparty::tts::phonon`). Since `audio`, `transport`, `llm` and `nlu` are also core namespaces, 3P code writes the core's names in full (`va::audio::AudioConfig`). Only the catalog sits in `va::thirdparty` itself.
 2. **No `static` variables in source files**, at file scope or inside functions. State lives in the instance, so several instances and sessions run side by side; fixed tables are `constexpr`, helpers go in an anonymous namespace. `ctest` checks rules 1 and 2 (`vasdk_thirdparty_rules`, `VASDK_3P_IMPL/check_rules.py`); its one exemption wraps a library that is itself process-global (Whistle's needle engine).
 3. **Config and parameters are an options struct with a default for every field** (`<Name>Options`, next to the class), mirrored by an options message in `VASDK_3P_IMPL/ProviderCatalog/proto/vasdk/providers/options.proto` (shared ones such as `CloudOptions` where they fit). Resolution: config field, then the provider's environment variable, then the struct's default; the catalog never repeats a default.
 4. **Cross-platform: macOS, Linux, Windows, Android.** Where a backend can't run on one, CMake turns it off there with `message(WARNING "<Name>: not supported on <platform>: <why>")`, selecting it at run time logs a warning, and the gap is written in its doc page, `docs/provider-catalog.md` and the README provider table.

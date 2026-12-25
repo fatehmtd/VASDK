@@ -9,12 +9,15 @@ syntax = "proto3";
 
 package vasdk.eval;
 
+import "vasdk/engine/events.proto";   // LipSync.Viseme
+
 enum ClipKind {
   CLIP_KIND_UNSPECIFIED = 0;
   SPEECH = 1;   // one utterance: text, speaker (STT, TTS sentences, speaker identification, denoising)
   VAD = 2;      // silence or noise around utterances: speech says where they are
   TURN = 3;     // ends after a pause, the sentence finished (turn_complete) or cut off at a pause inside it
   NOISE = 4;    // no speech: false alarms, noise to mix
+  LIP_SYNC = 5; // one utterance: mouth says which shape each sound has (lip sync; a set of its own, eval_lipsync_v1)
 }
 
 enum Tier {
@@ -25,6 +28,12 @@ enum Tier {
 
 message Segment {
   int32 start_ms = 1;
+  int32 end_ms = 2;
+}
+
+// A sound's main mouth shape, from where the one before it ends.
+message Mouth {
+  vasdk.engine.LipSync.Viseme viseme = 1;
   int32 end_ms = 2;
 }
 
@@ -41,6 +50,7 @@ message Clip {
   Tier tier = 10;
   string source = 11;            // corpus and utterance: "LibriSpeech test-clean 1089-134686-0000"
   string noise = 12;             // NOISE: "white", "pink", "brown", "hum" or "babble" (talkers: not a VAD false alarm)
+  repeated Mouth mouth = 13;     // LIP_SYNC: the clip's sounds in order, silences included
 }
 
 message EvalSet {
@@ -52,7 +62,7 @@ message EvalSet {
 
 // A score a provider must keep: no worse than value by more than margin.
 message Baseline {
-  string stage = 1;              // "stt", "tts", "vad", "turn", "speaker", "denoise"
+  string stage = 1;              // "stt", "tts", "vad", "turn", "speaker", "denoise", "lipsync"
   string provider = 2;           // the catalog id: "whistle", "silero"
   string mode = 3;               // stt: "oneshot" or "streaming"; empty for the others
   string language = 4;           // "en-US"; empty when the metric isn't per language
