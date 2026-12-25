@@ -116,6 +116,22 @@ TEST_F(LipSyncNet, SilenceKeepsTheMouthClosed) {
     for (const auto& shape : shapes) EXPECT_GT(shape[static_cast<size_t>(Viseme::Silence)], 0.8f);
 }
 
+// The net alone goes on with the last sound for up to 0.4 s of it.
+TEST_F(LipSyncNet, TheMouthClosesWhenTheVoiceStopsDead) {
+    NetLipSyncProvider provider(options);
+    ASSERT_TRUE(provider.initialize({kRate, va::audio::AudioFormat::SHORT, 1}));
+    const int step = provider.frameStepMs(), latency = provider.latencyMs();
+    for (int stopMs = 300; stopMs <= 800; stopMs += 50) {
+        auto samples = buzz();
+        std::fill(samples.begin() + stopMs * kRate / 1000, samples.end(), 0.0f);
+        const auto shapes = shapesOf(provider, samples, 1600);
+        for (size_t i = static_cast<size_t>((stopMs + 2 * latency) / step) + 1; i < shapes.size(); ++i)
+            ASSERT_GT(shapes[i][static_cast<size_t>(Viseme::Silence)], 0.99f)
+                << static_cast<int>(i) * step - latency - stopMs << " ms after a stop at " << stopMs;
+        provider.reset();
+    }
+}
+
 TEST(LipSyncNetFile, RefusesWhatIsntTheModel) {
     NetLipSyncProvider none({"no/such/lipsync_net.onnx"});
     EXPECT_FALSE(none.initialize({kRate, va::audio::AudioFormat::SHORT, 1}));
