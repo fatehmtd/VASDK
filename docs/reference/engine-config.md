@@ -74,6 +74,8 @@ Each `ProviderSpec` has:
   | `vasdk.providers.AAudioOptions` | `aaudio` (`audio_input`, `audio_output`) | `buffer_bytes` |
   | `vasdk.providers.RNNoiseOptions` | `rnnoise` (`audio_dsp`) | `model_path`, `vad_threshold`, `normalize_output`, `normalization_multiplier` ([RNNoise](../providers/rnnoise.md#options)) |
   | `vasdk.providers.PyannoteOptions` | `pyannote` (`speaker_embedding`) | `model_path` |
+  | `vasdk.providers.LipSyncNetOptions` | `lipsync-net` (`lip_sync`) | `model_path`, `threads` |
+  | `vasdk.providers.HeadAudioOptions` | `headaudio` (`lip_sync`) | `silence_sensitivity`, `gate_open_db`, `gate_close_db`, `minimum_hold_ms`, `ramp_ms`, `strength` ([HeadAudio](../providers/headaudio.md#options)) |
   | `vasdk.providers.LlamaCppOptions` | `llamacpp` (`llm`) | `model_path`, `chat_format`, `context_tokens`, `max_tokens`, sampling (`temperature`, `top_p`, `top_k`, `min_p`, `repetition_penalty`), `threads`, `gpu_layers`, `batch_tokens`, `chunker`, `chunker_min_bytes`, `native_library_dir` (Android), `answer_agent` ([llama.cpp](../providers/llamacpp.md#options)) |
 
   Each provider's page lists what every field does. The shared messages of configs written before each provider had its own, `CloudOptions` (cloud STT/TTS), `LocalSttOptions` (`whistle`, `moonshine`, `parakeet`) and `LocalTtsOptions` (`supertonic`, `moss`, `phonon`, `pocket`, `neutts`), are still accepted. A config built in code (C++, [C](c-api.md), Python, Kotlin) packs the same messages.
@@ -85,6 +87,7 @@ Each `ProviderSpec` has:
 - `llm` (a stage of its own): the conversation's LLM from a provider instead of the [`llm`](#llm) endpoint: [`llamacpp`](../providers/llamacpp.md) on the device, or one an app wrote (the C API's `vasdk_providers_add_llm`, Python's `Providers.llm`, Kotlin's `Providers.llm`). Each session gets its own. When the provider also answers one-shot asks (llamacpp with `answer_agent`, every app-written one), it answers the agent's too. The `llm` block's other settings (`history`, `tool_filler_phrases`, `failure_replies`) still apply.
 - `audio_dsp` (a stage of its own): processes the microphone's audio before anything hears it: noise suppression, echo cancellation. Every stage after it (wake word, VAD, turn model, STT, speaker identification) and the `AfterInput` processors hear its output. [`rnnoise`](../providers/rnnoise.md) (not on Android), or one an app wrote (the C API's `vasdk_providers_add_audio_dsp`, Python's `Providers.audio_dsp`, Kotlin's `Providers.audioDsp`). Each session gets its own. Unset: the audio as it comes.
 - `speaker_embedding` (a stage of its own): who is speaking. Each utterance's voice print is matched against the enrolled speakers, and the result is a `speaker_identified` event ([Speaker identification](#speaker-identification)). [`pyannote`](../providers/pyannote.md), or one an app wrote (`vasdk_providers_add_speaker_embedding`, `Providers.speaker_embedding`, `Providers.speakerEmbedding`). Unset: no speaker identification.
+- `lip_sync` (a stage of its own): mouth movement for an avatar, as `lip_sync` events ([Lip sync](#lip-sync)). [`lipsync-net`](../providers/lipsync-net.md) or [`headaudio`](../providers/headaudio.md), or one an app wrote (`vasdk_providers_add_lip_sync`, `Providers.lip_sync`, `Providers.lipSync`). Unset: no lip sync.
 - `fallback`: ids to try, in order, when `id` is not built into the binary or fails to start (a missing model file, or a cloud provider with no API key, for example), and to switch to when the network drops ([When the network drops](engine.md#when-the-network-drops)). `options` apply to `id`; a fallback gets its `fallback_options` entry (`fallback_options { key: "parakeet" value { [type.googleapis.com/vasdk.providers.ParakeetOptions] { model_dir: "models/parakeet" } } }`), or starts with its defaults. The log shows which provider was used and why the others were skipped.
 
 ## Activation
@@ -120,6 +123,33 @@ With a `speaker_embedding`, the session embeds each utterance once its words are
 | --- | --- | --- |
 | `threshold` | cosine similarity, 0 to 1, a voice print needs to match an enrolled speaker or the voice before | 0.3 (pyannote 3.1's clustering threshold) |
 | `min_speech_seconds` | shorter utterances get no event | 1 |
+
+## Lip sync
+
+```textproto
+providers { lip_sync { id: "lipsync-net" } }
+```
+
+With a `lip_sync`, the session posts a `lip_sync` event for each piece of the assistant's speech, before that piece plays. It is made from the audio, so it works with every `tts`, local or cloud, and every language. The app draws the mouth:
+
+- `shapes[i]` is due `delay_ms + i * step_ms` after the event. Its 15 `weights` are the mouth's shapes, 0 to 1, indexed by `LipSync.Viseme`: morph targets of the same names on most avatars.
+- Blend from one shape to the next. Let `VISEME_PP` (lips closed) and `VISEME_FF` (lip on teeth) win over their neighbours: a mouth that doesn't close for "b" is what people notice.
+- An event with no `shapes` means the reply ended or was cut off: close the mouth and drop every shape not yet shown.
+- `provider` names the engine that made the shapes, for a session that runs several (VASDK_Pipeline does for its WebRTC page).
+
+```python
+def on_event(event):
+    if event.WhichOneof("kind") == "lip_sync":
+        mouth = event.lip_sync
+        if not mouth.shapes:
+            avatar.close_mouth()          # and forget what is scheduled
+        for i, shape in enumerate(mouth.shapes):
+            avatar.schedule(mouth.delay_ms + i * mouth.step_ms, shape.weights)
+```
+
+The WebRTC demo page's character view is an example of all three (`mouthShape` in [`index.html`](../../assets/webrtc/index.html)).
+
+Limits: `delay_ms` assumes the audio plays as it comes. While speech over the agent is being judged with playback paused (`PendingPlaybackMode::Pause`), shapes already sent run ahead of the paused audio; the WebRTC page is told (`playback_paused`) and waits. Output at 8 kHz lacks the high frequencies that tell s, f and th apart.
 
 ## Understanding
 

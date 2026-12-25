@@ -74,6 +74,24 @@
       ]
     },
     {
+      "id": "lipsync_net",
+      "description": "LipSyncNet (ONNX), mouth shapes from speech",
+      "providers": [
+        "lip_sync/lipsync-net"
+      ],
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/fatehbmz/vasdk-lipsync-net",
+      "revision": "9cca7f3e266f7fc11f1c3176313c848c30289cdc",
+      "files": [
+        {
+          "path": "lipsync_net.onnx",
+          "url": "https://huggingface.co/fatehbmz/vasdk-lipsync-net/resolve/9cca7f3e266f7fc11f1c3176313c848c30289cdc/lipsync_net.onnx",
+          "size": 305963,
+          "sha256": "cb2c465f44d78439301051472274c525adfe5e8d027744a1dab15a644f888d7a"
+        }
+      ]
+    },
+    {
       "id": "minilm",
       "description": "all-MiniLM-L6-v2 (ONNX, int8), sentence encoder for intents",
       "providers": [

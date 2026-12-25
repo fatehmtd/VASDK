@@ -1,6 +1,6 @@
 ---
 name: vasdk-provider
-description: Add a new VASDK provider (VAD, STT, TTS, turn detection, wake word, sentence encoder, entity model, audio DSP, speaker embedding) under VASDK_3P_IMPL. The full list of files a provider touches (CMake option, model download, ProviderCatalog registration, options.proto, .env, Android, docs, licenses), the code rules for third-party code, its doc page and its tests. Use together with the stage skill (vasdk-tts, vasdk-stt, vasdk-vad, ...).
+description: Add a new VASDK provider (VAD, STT, TTS, turn detection, wake word, sentence encoder, entity model, audio DSP, speaker embedding, lip sync) under VASDK_3P_IMPL. The full list of files a provider touches (CMake option, model download, ProviderCatalog registration, options.proto, .env, Android, docs, licenses), the code rules for third-party code, its doc page and its tests. Use together with the stage skill (vasdk-tts, vasdk-stt, vasdk-vad, ...).
 ---
 
 # Adding a provider
@@ -26,6 +26,7 @@ A provider is the swappable engine behind one pipeline stage. It implements one 
 | `llm` | [vasdk-llm](../vasdk-llm/SKILL.md) | LlamaCpp |
 | `nlu` | [vasdk-nlu](../vasdk-nlu/SKILL.md) | MiniLmNlu, GlinerNer |
 | `speaker` | [vasdk-speaker-id](../vasdk-speaker-id/SKILL.md) | PyannoteSpeaker |
+| `lipsync` | [vasdk-lip-sync](../vasdk-lip-sync/SKILL.md) | HeadAudio, LipSyncNet |
 | `audio` | [vasdk-audio-io](../vasdk-audio-io/SKILL.md) | MiniAudio, SDL, FFmpegAudioSource, RNNoise, VizAnim |
 | `transport` | [vasdk-transport](../vasdk-transport/SKILL.md) | LibDataChannelWebRtc, FileTransport (in FFmpegAudio) |
 

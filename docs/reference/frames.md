@@ -64,12 +64,14 @@ Every `FrameType`, its concrete class, and what carries it:
 | `SYNTHESIS_STATE` | `SynthesisStateFrame` | `STARTED` / `COMPLETED` / `INTERRUPTED` / `ERROR` - flows **upstream** | `TTSFrameProcessor` → agent state, turn detection |
 | `TRIGGER` | `TriggerFrame` | `WAKE_WORD` / `BUTTON_PRESS` / `APP_COMMAND` / `SCHEDULED` + data + confidence | `TriggerProcessor` → `AgentStateProcessor` |
 | `CONTROL` | `ControlFrame` | `START` / `STOP` / `PAUSE` / `RESUME` / `RESET` / `INTERRUPT` + optional `targetId` | any → any |
+| `CONTROL` | `SynthesisIdleFrame` | the voice has nothing more to say for now; `playbackDelayMs` until what it said has played | `TTSFrameProcessor` → `LipSyncProcessor` |
 | `METADATA` | `MetadataFrame` | key/value string pair | app-specific |
 | `ERROR` | `ErrorFrame` | severity (`WARNING`/`ERROR`/`FATAL`) + code + message - flows **upstream** | any failing stage → `RecoveryProcessor`, app |
 | `SYSTEM` | *(reserved)* | high-priority control category | - |
 | `AUDIO_FEATURES` | *(VizAnim provider)* | extracted feature vector for UI visualization | VizAnim processors → TUI, `WebRtcTransport` (as `audio_features` events) |
 | `SPEAKER_ENROLLMENT` | `SpeakerEnrollmentFrame` | speaker id + `REQUESTED` / `ENROLLED` / `FAILED` + error message | app/tool → `SpeakerIdentificationProcessor` (`REQUESTED`), which answers downstream |
 | `SPEAKER_IDENTIFICATION` | `SpeakerIdentificationFrame` | best-matching enrolled speaker id (empty = unknown) + cosine similarity, new-vs-same flag, similarity to the tracked voice | `SpeakerIdentificationProcessor` → app, `WebRtcTransport` (as `speaker` events) |
+| `LIP_SYNC` | `LipSyncFrame` | the mouth's shapes for one `SynthesisFrame`: 15 [viseme](providers.md#lipsyncprovider) weights per `stepMs`, from which `provider`, `offsetMs` from the start of that audio, `delayMs` from now; no shapes: close the mouth and drop what was scheduled | `LipSyncProcessor` → output transports (downstream, just before its audio), `WebRtcTransport` (as `lip_sync` events), `EventTapProcessor` (upstream) |
 
 Note the asymmetry that trips people up: **`AudioFrame` (mic side) carries no audio; `SynthesisFrame` (TTS side) does.** Mic audio is a continuous firehose shared by several consumers, so it lives once in a ring buffer and frames carry offsets. Synthesized audio is bursty and single-consumer, so it rides in the frame. [The audio ring buffer](#the-audio-ring-buffer) below explains the design in depth.
 

@@ -99,9 +99,8 @@ namespace va {
                     pushDownstream(frame);
                     return;
                 }
-                if (auto replaced = dynamic_cast<const transport::TurnReplacedFrame*>(frame.get())) {
-                    dropReplacedTurn(replaced->turnId);
-                    pushDownstream(frame);
+                if (auto replaced = std::dynamic_pointer_cast<transport::TurnReplacedFrame>(frame)) {
+                    dropReplacedTurn(replaced);
                     return;
                 }
                 if (frame->getType() == transport::FrameType::TEXT) {
@@ -383,6 +382,7 @@ namespace va {
         }
 
         void TTSFrameProcessor::onSynthesisCompleted() {
+            std::shared_ptr<transport::SynthesisIdleFrame> idle;
             {
                 std::lock_guard<std::mutex> lock(_turnMutex);
                 if (_cancelPending) {
@@ -397,7 +397,12 @@ namespace va {
                     part.endsAt = _playbackEndTime;
                     break;
                 }
+                if (_pendingSentences.empty()) {
+                    idle = std::make_shared<transport::SynthesisIdleFrame>();
+                    idle->playbackDelayMs = untilPlayed(std::chrono::steady_clock::now()).count() / 1000;
+                }
             }
+            if (idle) pushDownstream(idle);
             pumpSentences();
             maybeStartDrain();
         }
@@ -574,6 +579,11 @@ namespace va {
             emitSynthesisState(transport::SynthesisState::COMPLETED);
         }
 
+        std::chrono::microseconds TTSFrameProcessor::untilPlayed(std::chrono::steady_clock::time_point now) const {
+            if (_playbackPaused) return _playbackRemainingWhilePaused;
+            return std::max(std::chrono::microseconds(0), std::chrono::duration_cast<std::chrono::microseconds>(_playbackEndTime - now));
+        }
+
         void TTSFrameProcessor::onAudioDataReceived(const char* data, size_t size) {
             if (_cancelPending) return; // Barge-in in progress - discard incoming audio
 
@@ -583,6 +593,7 @@ namespace va {
             int channels = audioConfig.channels;
             int sampleRate = audioConfig.sampleRate;
             int64_t chunkUs = 0;
+            std::chrono::microseconds delay{0};
             if (bytesPerSample > 0 && channels > 0 && sampleRate > 0) {
                 chunkUs = (static_cast<int64_t>(size) / (bytesPerSample * channels)) * 1000000 / sampleRate;
             }
@@ -596,6 +607,7 @@ namespace va {
                 }
                 _metrics.chunk.observe(std::chrono::duration<double, std::milli>(
                     now - _synthesisStartTime).count());
+                delay = untilPlayed(now);
                 // Playback-end model for the drain wait (see _playbackEndTime).
                 if (_playbackPaused)
                     _playbackRemainingWhilePaused += std::chrono::microseconds(chunkUs);
@@ -609,6 +621,7 @@ namespace va {
             audioFrame->audioData.insert(audioFrame->audioData.end(), data, data + size);
             audioFrame->timestamp = transport::Frame::getCurrentTimestamp();
             audioFrame->sourceId = getName();
+            audioFrame->playbackDelayMs = delay.count() / 1000;
             pushDownstream(audioFrame);
         }
 
@@ -621,8 +634,12 @@ namespace va {
                 || dynamic_cast<const transport::TurnReplacedFrame*>(frame.get()) != nullptr;
         }
 
-        void TTSFrameProcessor::dropReplacedTurn(uint64_t turnId) {
-            if (turnId == 0) return;
+        void TTSFrameProcessor::dropReplacedTurn(const std::shared_ptr<transport::TurnReplacedFrame>& replaced) {
+            const uint64_t turnId = replaced->turnId;
+            if (turnId == 0) {
+                pushDownstream(replaced);
+                return;
+            }
             _replacedTurns.push_back(turnId);
             if (_replacedTurns.size() > 16) _replacedTurns.pop_front();
             bool playing = false;
@@ -641,6 +658,7 @@ namespace va {
                                       [&](const SentPart& part) { return stale(part.sentence); });
             }
             if (!playing) {
+                pushDownstream(replaced);
                 if (dropped) spdlog::info("[TTSFrameProcessor] Dropped {} queued sentence(s) of replaced turn {}", dropped, turnId);
                 maybeStartDrain();   // what's left of the reply may already have played
                 return;
@@ -664,6 +682,8 @@ namespace va {
             // shortcut: a provider that reports the cancelled sentence's completion later (not from
             // cancelSynthesis) can mark the next queued part done early; fine while queues hold one reply.
             _cancelPending = false;
+            replaced->playbackStopped = true;
+            pushDownstream(replaced);
             pumpSentences();
             maybeStartDrain();   // nothing else to say: COMPLETED once the margin passes
         }

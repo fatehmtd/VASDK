@@ -183,8 +183,10 @@ private:
         std::string logged;             // the text as logs show it: sensitive values masked
         uint64_t turnId = 0;            // TextFrame::turnId: the user turn it answers
     };
-    // A TurnReplacedFrame: that turn's sentences go, and its audio if it's playing. On the pipeline thread.
-    void dropReplacedTurn(uint64_t turnId);
+    // That turn's sentences go, and its audio if it's playing. Passes the frame on, before any speech that
+    // follows. On the pipeline thread.
+    void dropReplacedTurn(const std::shared_ptr<transport::TurnReplacedFrame>& replaced);
+    std::chrono::microseconds untilPlayed(std::chrono::steady_clock::time_point now) const;   // with _turnMutex held
     std::deque<uint64_t>    _replacedTurns;     // newest last; their TextFrames still to come are dropped (pipeline thread)
     uint64_t                _openTurnId{ 0 };   // the turn whose text isn't final yet; guarded by _turnMutex
     std::deque<Sentence>    _pendingSentences;  // not yet handed to the provider

@@ -56,6 +56,7 @@ internal fun interface TurnFn : Callback { fun invoke(instance: Pointer?, pcm: P
 internal fun interface WakeWordFn : Callback { fun invoke(instance: Pointer?, pcm: Pointer?, samples: SizeT, phrase: Pointer): Float }
 internal fun interface AudioDspFn : Callback { fun invoke(instance: Pointer?, input: Pointer?, output: Pointer?, samples: SizeT) }
 internal fun interface SpeakerEmbeddingFn : Callback { fun invoke(instance: Pointer?, pcm: Pointer?, samples: SizeT, voicePrint: Pointer) }
+internal fun interface LipSyncFn : Callback { fun invoke(instance: Pointer?, pcm: Pointer?, samples: SizeT, shapes: Pointer) }
 internal fun interface InstanceTextFn : Callback { fun invoke(instance: Pointer?, text: Pointer, result: Pointer) }
 internal fun interface ModelProgressFn : Callback { fun invoke(model: Pointer, file: Pointer, done: Long, total: Long, user: Pointer?): Int }
 
@@ -151,6 +152,8 @@ internal interface VasdkLibrary : Library {
                                       user: Pointer?): Int
     fun vasdk_providers_add_speaker_embedding(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?,
                                               embed: SpeakerEmbeddingFn, user: Pointer?): Int
+    fun vasdk_providers_add_lip_sync(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?, process: LipSyncFn,
+                                     reset: InstanceFn?, stepMs: Int, latencyMs: Int, user: Pointer?): Int
     fun vasdk_providers_add_sentence_encoder(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?, encode: InstanceTextFn,
                                              user: Pointer?): Int
     fun vasdk_providers_add_entity_model(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?, extract: InstanceTextFn,

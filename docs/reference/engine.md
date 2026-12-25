@@ -98,6 +98,7 @@ Processors that read the mic audio directly use `inputRingBuffer()`.
 | `session_ended` | With an agent: an `end` step or `END_SESSION` ended the conversation; the next one starts over at the start page. |
 | `speaker_identified` | With a `providers.speaker_embedding`: who said the utterance that just ended, after its transcript: the enrolled `speaker_id` it matches best (empty: none), its `similarity`, and whether it's a `new_speaker` compared with the utterance before ([Speaker identification](engine-config.md#speaker-identification)). |
 | `speaker_enrollment` | An `enroll_speaker` command's outcome: `ENROLLED` or `FAILED` (with the `error`). |
+| `lip_sync` | With a `providers.lip_sync`: how the mouth moves for the next piece of speech, ahead of its audio: `shapes` of 15 weights (`LipSync.Viseme`), the first due in `delay_ms`, one per `step_ms`. No shapes: close the mouth and drop every shape not yet shown ([Lip sync](engine-config.md#lip-sync)). |
 | `provider_switched` | STT, TTS or the LLM changed because the network dropped or came back, or a provider failed: `kind` (`stt`, `tts`, `llm`), `from` → `to`, and the reason. |
 
 ```cpp

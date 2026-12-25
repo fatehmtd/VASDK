@@ -82,6 +82,7 @@ private:
     void onPeerConnected();
     void onPeerDisconnected();
     void senderThreadFunc();
+    void tellPlaybackPaused(bool paused);   // the peer, when it changes: what it timed to the audio waits too
 
     std::shared_ptr<va::network::WebRtcInterface> _peer;
     audio::AudioConfig _inputAudioConfig;
@@ -101,6 +102,7 @@ private:
     mutable std::mutex _outputMutex;
     std::thread _senderThread;
     std::atomic<bool> _running{false};
+    std::atomic<bool> _playbackPaused{false};
     bool _opened{false};
 
     std::map<FrameType, EventEncoder> _eventEncoders;

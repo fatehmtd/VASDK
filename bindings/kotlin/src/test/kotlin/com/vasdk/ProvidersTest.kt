@@ -20,6 +20,7 @@ import vasdk.flow.TestCase.FlowTestCase
 import vasdk.flow.TestCase.TestTurn
 import vasdk.flow.TestCase.TurnExpectation
 import vasdk.nlu.Entity.EntityValue
+import vasdk.engine.Events.LipSync
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -211,6 +212,34 @@ class ProvidersTest {
             }
         }
         assertTrue(embedded.get() >= 2, "the speaker embedding was asked for each utterance")
+    }
+
+    @Test
+    fun aKotlinLipSync() {
+        val resets = AtomicInteger()
+        val seen = CopyOnWriteArrayList<LipSync>()
+        Providers(builtIn = false).use { providers ->
+            register(providers)
+            providers.lipSync("mouth", stepMs = 20) { _, sampleRate ->
+                object : LipSyncProvider {
+                    override fun process(pcm: ShortArray) = List(pcm.size / (sampleRate / 50)) {
+                        FloatArray(15).also { it[LipSync.Viseme.VISEME_PP_VALUE] = 0.5f }
+                    }
+                    override fun reset() { resets.incrementAndGet() }
+                }
+            }
+            val path = config("""providers { vad { id: "kotlin" } stt { id: "kotlin" } tts { id: "kotlin" } lip_sync { id: "mouth" } }""")
+            Session(path, providers).use { session ->
+                session.onEvent { if (it.hasLipSync()) seen += it.lipSync }
+                session.start()
+                session.say("Hello.")
+                assertTrue(waitFor { seen.any { it.shapesCount == 0 } }, "the mouth closes at the end")
+            }
+        }
+        assertEquals(20, seen[0].stepMs)
+        assertEquals(5, seen[0].shapesCount, "100 ms of speech")
+        assertEquals(0.5f, seen[0].getShapes(0).getWeights(LipSync.Viseme.VISEME_PP_VALUE))
+        assertTrue(resets.get() > 0)
     }
 
     @Test

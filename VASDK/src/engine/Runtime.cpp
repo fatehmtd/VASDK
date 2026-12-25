@@ -7,6 +7,7 @@
 
 #include "AudioRingBuffer.h"
 #include "GenericAudioDSPProvider.h"
+#include "LipSyncProvider.h"
 #include "SpeakerEmbeddingProvider.h"
 #include "GenericAudioSink.h"
 #include "GenericAudioSource.h"
@@ -227,6 +228,11 @@ std::shared_ptr<Runtime::ProviderSet> Runtime::createProviderSet(std::string* er
     if (!providers.speaker_embedding().id().empty()) {
         set->speakerEmbedding = _registry.create<audio::SpeakerEmbeddingProvider>(providers.speaker_embedding(), input, &reason);
         if (!set->speakerEmbedding) return fail("Speaker embedding: " + reason);
+    }
+    if (!providers.lip_sync().id().empty()) {
+        set->lipSync = _registry.create<audio::LipSyncProvider>(providers.lip_sync(), output, &reason);
+        if (!set->lipSync) return fail("Lip sync: " + reason);
+        if (!set->lipSync->initialize(_options.outputAudio)) return fail("Lip sync: " + set->lipSync->getName() + " failed to start");
     }
     return set;
 }

@@ -129,8 +129,11 @@ class Recorder : public pipeline::FrameProcessor {
 public:
     std::string getName() const override { return "Recorder"; }
     void processFrame(std::shared_ptr<transport::Frame> f, pipeline::FlowDirection) override {
-        if (f->getType() != transport::FrameType::SYNTHESIS_STATE) return;
         std::lock_guard<std::mutex> l(m);
+        if (f->getType() == transport::FrameType::SYNTHESIS) speech += "audio ";
+        if (dynamic_cast<const transport::SynthesisIdleFrame*>(f.get())) speech += "idle ";
+        if (auto replaced = dynamic_cast<const transport::TurnReplacedFrame*>(f.get())) speech += replaced->playbackStopped ? "stopped " : "replaced ";
+        if (f->getType() != transport::FrameType::SYNTHESIS_STATE) return;
         states.push_back(std::static_pointer_cast<transport::SynthesisStateFrame>(f)->state);
         times.push_back(std::chrono::steady_clock::now());
     }
@@ -140,6 +143,7 @@ public:
     }
     std::mutex m;
     States states;
+    std::string speech;   // the audio and what is said about it, in order
     std::vector<std::chrono::steady_clock::time_point> times;
 };
 
@@ -461,6 +465,22 @@ TEST(TtsTurn, ReplacedTurnStopsThePlayingReply) {
     EXPECT_EQ(rig.recorder->snapshot(), (States{SynthesisState::STARTED, SynthesisState::COMPLETED,
                                                 SynthesisState::STARTED, SynthesisState::COMPLETED}))
         << "stopped turn completes, then a clean new one";
+}
+
+// Whoever follows the audio (lip sync) hears that the reply was stopped before the speech that comes after it,
+// and that the voice has run out while the last of it still plays.
+TEST(TtsTurn, SpeechAfterAReplacedTurnComesAfterTheWordOfIt) {
+    Rig rig(false, false);   // one sentence at a time: the notice waits in the queue
+    rig.send(reply("Alpha. ", false, 3));
+    rig.send(text("Notice.", true));
+    ASSERT_TRUE(waitUntil([&] {
+        std::lock_guard<std::mutex> lock(rig.recorder->m);
+        return !rig.recorder->speech.empty();
+    }));
+    rig.send(replaced(3));
+    ASSERT_TRUE(waitUntil([&] { return rig.recorder->snapshot().size() >= 2; }, 5s));
+    std::lock_guard<std::mutex> lock(rig.recorder->m);
+    EXPECT_EQ(rig.recorder->speech, "audio stopped audio idle ");
 }
 
 } // namespace

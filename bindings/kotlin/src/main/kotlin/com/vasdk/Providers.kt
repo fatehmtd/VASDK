@@ -87,6 +87,15 @@ interface SpeakerEmbeddingProvider : Closeable {
     override fun close() {}
 }
 
+/** Lip sync: the assistant's speech, in order, in pieces of any size; the mouth for each step of audio this completed,
+ *  each 15 weights, 0 to 1, indexed by LipSync.Viseme's numbers. */
+interface LipSyncProvider : Closeable {
+    fun process(pcm: ShortArray): List<FloatArray>
+    /** A new reply starts, or this one was cut off. */
+    fun reset() {}
+    override fun close() {}
+}
+
 /** A sentence's vector, normalized to length 1; null when it can't be encoded. One instance for every session, called from several threads. */
 interface SentenceEncoderProvider : Closeable {
     fun encode(sentence: String): FloatArray?
@@ -229,6 +238,20 @@ class Providers(builtIn: Boolean = true) : Closeable {
             if (values != null && values.isNotEmpty()) Lib.vasdk.vasdk_result_set_floats(voicePrint, values, SizeT(values.size.toLong()))
         })
         added(Lib.vasdk.vasdk_providers_add_speaker_embedding(live, id, create, destroy, embed, null), id)
+    }
+
+    /** stepMs: the audio each shape covers; latencyMs: how late the shapes are against their sounds. */
+    fun lipSync(id: String, stepMs: Int, latencyMs: Int = 0, make: (sink: Sink, sampleRate: Int) -> LipSyncProvider) {
+        val (create, destroy) = lifecycle(id, make)
+        val process = keep(LipSyncFn { instance, pcm, samples, shapes ->
+            val steps = guarded<List<FloatArray>?>("lip sync $id", null) { of<LipSyncProvider>(instance)?.process(pcmAt(pcm, samples)) }
+            if (!steps.isNullOrEmpty()) {
+                val weights = steps.flatMap { it.asList() }.toFloatArray()
+                Lib.vasdk.vasdk_result_set_floats(shapes, weights, SizeT(weights.size.toLong()))
+            }
+        })
+        val reset = keep(InstanceFn { instance -> guarded("lip sync $id", Unit) { of<LipSyncProvider>(instance)?.reset() } })
+        added(Lib.vasdk.vasdk_providers_add_lip_sync(live, id, create, destroy, process, reset, stepMs, latencyMs, null), id)
     }
 
     fun sentenceEncoder(id: String, make: (sink: Sink, sampleRate: Int) -> SentenceEncoderProvider) {

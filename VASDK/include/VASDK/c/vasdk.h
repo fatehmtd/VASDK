@@ -481,6 +481,22 @@ VASDK_C_API int vasdk_providers_add_speaker_embedding(vasdk_providers* providers
                                                        vasdk_provider_destroy_fn destroy, vasdk_speaker_embedding_fn embed,
                                                        void* user);
 
+/* Lip sync (providers.lip_sync): the assistant's speech, in order, in pieces of any size; the callback
+ * sets the mouth for each `step_ms` of audio completed by it with vasdk_result_set_floats:
+ * VASDK_VISEME_COUNT weights, 0 to 1, per step, in vasdk_viseme's order; nothing set: none yet.
+ * `latency_ms`: how late the shapes are against their sounds. `reset` (may be NULL): a new reply
+ * starts, or this one was cut off. */
+typedef enum {
+    VASDK_VISEME_SILENCE, VASDK_VISEME_PP, VASDK_VISEME_FF, VASDK_VISEME_TH, VASDK_VISEME_DD, VASDK_VISEME_KK,
+    VASDK_VISEME_CH, VASDK_VISEME_SS, VASDK_VISEME_NN, VASDK_VISEME_RR, VASDK_VISEME_AA, VASDK_VISEME_E,
+    VASDK_VISEME_I, VASDK_VISEME_O, VASDK_VISEME_U, VASDK_VISEME_COUNT
+} vasdk_viseme;
+typedef void (*vasdk_lip_sync_fn)(void* instance, const short* pcm, size_t samples, vasdk_result* shapes);
+typedef void (*vasdk_lip_sync_reset_fn)(void* instance);
+VASDK_C_API int vasdk_providers_add_lip_sync(vasdk_providers* providers, const char* id, vasdk_provider_create_fn create,
+                                              vasdk_provider_destroy_fn destroy, vasdk_lip_sync_fn process,
+                                              vasdk_lip_sync_reset_fn reset, int step_ms, int latency_ms, void* user);
+
 /* Sentence encoder (providers.sentence_encoder; one instance, shared by every session of a
  * runtime, called from several threads): the sentence's vector, normalized to length 1, with
  * vasdk_result_set_floats; nothing set: it can't be encoded. */

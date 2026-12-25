@@ -187,6 +187,10 @@ TEST_F(WebRtcTransportTest, PauseKeepsTheQueueAndSendsSilence) {
     webRtc.holdOutputAudio(transport::PendingPlaybackMode::Pause, false, -12.0f);
     EXPECT_TRUE(waitUntil([&] { return webRtc.getPendingOutputAudioBytes() == 0; }))
         << "released: the paused audio plays out";
+    webRtc.holdOutputAudio(transport::PendingPlaybackMode::Duck, true, -12.0f);
+    webRtc.holdOutputAudio(transport::PendingPlaybackMode::Duck, false, -12.0f);
+    EXPECT_EQ(peer->sentEvents(), (std::vector<std::string>{R"({"type":"playback_paused","paused":true})", R"({"type":"playback_paused","paused":false})"}))
+        << "the page is told, so the mouth waits too; a duck plays on";
 }
 
 // Duck plays the audio at -12 dB after a 20 ms ramp.
@@ -234,6 +238,23 @@ TEST_F(WebRtcTransportTest, SendsStateFramesAsEvents) {
     EXPECT_NE(events[1].find("\"text\":\"say \\\"hi\\\"\""), std::string::npos) << "transcript event, text JSON-escaped: " << events[1];
     EXPECT_NE(events[2].find("\"type\":\"speaker\""), std::string::npos) << "speaker event: " << events[2];
     EXPECT_NE(events[2].find("\"new\":false"), std::string::npos) << "speaker event: " << events[2];
+}
+
+// Mouth shapes go out as whole percents, due delay_ms + offset_ms after the event arrives.
+TEST_F(WebRtcTransportTest, SendsMouthShapes) {
+    auto mouth = std::make_shared<transport::LipSyncFrame>();
+    mouth->provider = "Fake";
+    mouth->stepMs = 16;
+    mouth->offsetMs = -8;
+    mouth->shapes.resize(1);
+    mouth->shapes[0][static_cast<size_t>(audio::Viseme::PP)] = 0.654f;
+    webRtc.sendFrame(mouth);
+    const auto events = peer->sentEvents();
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0].rfind("{\"delay_ms\":", 0), 0u) << events[0];
+    for (const char* part : {"\"type\":\"lip_sync\"", "\"provider\":\"Fake\"", "\"offset_ms\":-8", "\"step_ms\":16", "\"shapes\":[[0,65,0,0,0,0,0,0,0,0,0,0,0,0,0]]"}) {
+        EXPECT_NE(events[0].find(part), std::string::npos) << part << " in " << events[0];
+    }
 }
 
 // A custom encoder handles a type the transport doesn't know; every event carries delay_ms.

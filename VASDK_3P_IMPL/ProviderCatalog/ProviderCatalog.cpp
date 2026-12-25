@@ -6,6 +6,7 @@
 
 #include <VASDK/GenericAudioDSPProvider.h>
 #include <VASDK/GenericTranscriptionProvider.h>
+#include <VASDK/LipSyncProvider.h>
 #include <VASDK/SpeakerEmbeddingProvider.h>
 #include <VASDK/GenericVoiceSynthesisProvider.h>
 #include <VASDK/TurnDetectionProvider.h>
@@ -110,6 +111,12 @@
 #endif
 #ifdef VASDK_HAS_PYANNOTE_SPEAKER
 #include "PyannoteSpeaker/PyannoteEmbeddingProvider.h"
+#endif
+#ifdef VASDK_HAS_HEADAUDIO
+#include "HeadAudio/HeadAudioLipSyncProvider.h"
+#endif
+#ifdef VASDK_HAS_LIPSYNC_NET
+#include "LipSyncNet/NetLipSyncProvider.h"
 #endif
 
 namespace va {
@@ -647,6 +654,34 @@ void registerSpeakerEmbedding([[maybe_unused]] engine::ProviderRegistry& registr
 #endif
 }
 
+void registerLipSync([[maybe_unused]] engine::ProviderRegistry& registry) {
+#ifdef VASDK_HAS_HEADAUDIO
+    // The runtime initializes it with the session's output format.
+    registry.add<va::audio::LipSyncProvider, providers::HeadAudioOptions>("headaudio",
+        [](const providers::HeadAudioOptions& options, const ProviderContext&) -> std::shared_ptr<va::audio::LipSyncProvider> {
+            lipsync::HeadAudioOptions headAudio;
+            if (options.has_silence_sensitivity()) headAudio.silenceSensitivity = options.silence_sensitivity();
+            if (options.has_gate_open_db()) headAudio.gateOpenDb = options.gate_open_db();
+            if (options.has_gate_close_db()) headAudio.gateCloseDb = options.gate_close_db();
+            if (options.has_minimum_hold_ms()) headAudio.minimumHoldMs = options.minimum_hold_ms();
+            if (options.has_ramp_ms()) headAudio.rampMs = options.ramp_ms();
+            if (options.has_strength()) headAudio.strength = options.strength();
+            return std::make_shared<lipsync::HeadAudioLipSyncProvider>(headAudio);
+        });
+#endif
+#ifdef VASDK_HAS_LIPSYNC_NET
+    registry.add<va::audio::LipSyncProvider, providers::LipSyncNetOptions>("lipsync-net",
+        [](const providers::LipSyncNetOptions& options, const ProviderContext& context) -> std::shared_ptr<va::audio::LipSyncProvider> {
+            lipsync::LipSyncNetOptions net;
+            net.modelPath = options.model_path().empty() ? context.modelsDir + "/lipsync_net.onnx" : options.model_path();
+            if (options.has_threads()) net.threads = options.threads();
+            auto provider = std::make_shared<lipsync::NetLipSyncProvider>(net);
+            if (!provider->initialize(context.audio)) return nullptr;   // no model file: the config's fallback
+            return provider;
+        });
+#endif
+}
+
 void registerWebRtc([[maybe_unused]] engine::ProviderRegistry& registry) {
 #ifdef VASDK_HAS_LIBDATACHANNEL_WEBRTC
     registry.add<va::network::WebRtcInterface, providers::LibDataChannelWebRtcOptions>("libdatachannel",
@@ -761,6 +796,7 @@ void registerAllProviders(engine::ProviderRegistry& registry) {
     registerTurn(registry);
     registerAudioDsp(registry);
     registerSpeakerEmbedding(registry);
+    registerLipSync(registry);
     registerWebRtc(registry);
     registerAudioDevices(registry);
     registerLlm(registry);

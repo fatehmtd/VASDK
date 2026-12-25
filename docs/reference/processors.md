@@ -157,6 +157,27 @@ On the [WebRTC demo page](transports.md#webrtctransport), the merged turn replac
 
 ([`SpeakerIdentificationProcessor.h`](../../VASDK/include/VASDK/SpeakerIdentificationProcessor.h)) Enrolls users by voice and tags each utterance with who said it. On VAD `ENDED` it reads the utterance from the ring buffer and embeds it with a [`SpeakerEmbeddingProvider`](providers.md#speakerembeddingprovider). It tracks the current speaker's voice print: an utterance scoring below `threshold` against it is a new speaker and replaces it, otherwise it is averaged into it (logged as SAME/NEW speaker, and carried in the frame as `isNewSpeaker` / `trackedSimilarity`). If an enrollment is pending (`requestEnrollment(id)` or a `SpeakerEnrollmentFrame` with `REQUESTED`), the voice print is stored and a `SpeakerEnrollmentFrame` (`ENROLLED`/`FAILED`) is emitted; otherwise it emits a `SpeakerIdentificationFrame` with the tracking result and the best enrolled cosine match above `threshold` (default 0.3, pyannote 3.1's clustering threshold). Utterances shorter than `minSpeechSec` (default 1 s) are skipped. `getSpeakers()` / `addSpeaker()` save and restore voice prints (`setThreshold()` and `setMinSpeechSeconds()` before the pipeline starts). A `Session` adds it after transcription when the config names `providers.speaker_embedding`, and turns its frames into `speaker_identified` and `speaker_enrollment` events ([Speaker identification](engine-config.md#speaker-identification)). Place it after VAD; the showcase apps put it after transcription, since embedding the whole utterance would otherwise delay the transcript. Needs `setRingBuffer()`.
 
+### LipSyncProcessor
+
+([`LipSyncProcessor.h`](../../VASDK/include/VASDK/LipSyncProcessor.h)) Mouth movement for an avatar. For each `SynthesisFrame` it asks a [`LipSyncProvider`](providers.md#lipsyncprovider) for the mouth's shapes and sends them as a `LipSyncFrame`: downstream just before that audio, and upstream, where the engine makes it a `lip_sync` event. `delayMs` says when the first shape is due, from `SynthesisFrame::playbackDelayMs` (the speech still queued ahead) less the provider's latency; shapes whose time has passed are skipped. When the voice has nothing more to say for now (`SynthesisIdleFrame`), silence stands in for the audio the provider would wait for, so the last sounds get their shapes. When a reply ends, fails or is cut off, an empty frame closes the mouth and voids what was scheduled.
+
+It never changes or holds back the audio, and if the provider fails, it logs that once and the reply plays on. A `Session` adds it right before the transport's output, after the `BeforeOutput` processors, when the config names `providers.lip_sync` ([Lip sync](engine-config.md#lip-sync)).
+
+```mermaid
+sequenceDiagram
+    participant TTS as TTSFrameProcessor
+    participant Lip as LipSyncProcessor
+    participant Out as transport output
+    participant App as app (lip_sync events)
+    TTS->>Lip: SynthesisFrame (audio, playbackDelayMs)
+    Lip->>App: LipSyncFrame (upstream)
+    Lip->>Out: LipSyncFrame, then the SynthesisFrame
+    TTS->>Lip: SynthesisIdleFrame: no more audio for now
+    Lip->>App: LipSyncFrame, the last sounds
+    TTS->>Lip: SynthesisStateFrame COMPLETED or INTERRUPTED
+    Lip->>App: empty LipSyncFrame: close the mouth
+```
+
 ### TranscriptionFrameProcessor
 
 ([`TranscriptionProcessor.h`](../../VASDK/include/VASDK/TranscriptionProcessor.h) - note the class is `TranscriptionFrameProcessor`) Feeds speech audio to a `GenericTranscriptionProvider` and emits `TranscriptionFrame`s. It is VAD-gated: it reads from the ring buffer starting at the `speechStartOffset` a `VADStateFrame` gives it, in **streaming mode** (audio pushed continuously while speech is ongoing - for providers with their own endpointing, like cloud STT) or **non-streaming mode** (whole segment submitted at once on VAD `ENDED`, via the provider's `writeFullAudioData`). `configSilenceBehavior()` can pad the segment with silence at either end - some models need trailing silence to emit a final result. It also caches the latest partial transcription (`getLatestPartialText()`), which `LLMProcessor` uses to fire the LLM before the final transcript lands. Needs `setRingBuffer()`.

@@ -29,6 +29,7 @@ Rules for a row:
 | `VASDK/include/VASDK/WakeWordProvider.h` | `WakeWordProvider` | class |
 | `VASDK/include/VASDK/GenericAudioDSPProvider.h` | `GenericAudioDSPProvider` | class |
 | `VASDK/include/VASDK/SpeakerEmbeddingProvider.h` | `SpeakerEmbeddingProvider` | class |
+| `VASDK/include/VASDK/LipSyncProvider.h` | `LipSyncProvider` | class |
 | `VASDK/include/VASDK/nlu/EmbeddingNluProvider.h` | `SentenceEncoder` | class |
 | `VASDK/include/VASDK/nlu/EntityExtractor.h` | `EntityExtractor` | class |
 | `VASDK/include/VASDK/llm/LLMTransport.h` | `LLMTransport` | class |
@@ -99,6 +100,7 @@ Rules for a row:
 | `WakeWordProvider` | `vasdk_providers_add_wake_word` | `Providers.wake_word` | `Providers.wakeWord` | |
 | `GenericAudioDSPProvider` | `vasdk_providers_add_audio_dsp` | `Providers.audio_dsp` | `Providers.audioDsp` | |
 | `SpeakerEmbeddingProvider` | `vasdk_providers_add_speaker_embedding` | `Providers.speaker_embedding` | `Providers.speakerEmbedding` | |
+| `LipSyncProvider` | `vasdk_providers_add_lip_sync` | `Providers.lip_sync` | `Providers.lipSync` | |
 | `SentenceEncoder` | `vasdk_providers_add_sentence_encoder` | `Providers.sentence_encoder` | `Providers.sentenceEncoder` | |
 | `EntityExtractor` | `vasdk_providers_add_entity_model`, `vasdk_registry_add_entity_extractor` | `Providers.entity_model`, `Registry.entity_extractor` | `Providers.entityModel`, `Registry.entityExtractor` | the config's entity_model; an agent's code entities |
 | `LLMTransport`, `Completion` | `vasdk_providers_add_llm` | `Providers.llm` | `Providers.llm` | the same callback answers the conversation and the agent |

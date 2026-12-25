@@ -103,6 +103,7 @@ bool EventTapProcessor::shouldProcess(std::shared_ptr<transport::Frame> frame) c
     case transport::FrameType::VAD_STATE:
     case transport::FrameType::SPEAKER_IDENTIFICATION:
     case transport::FrameType::SPEAKER_ENROLLMENT:
+    case transport::FrameType::LIP_SYNC:
         return true;
     default:
         return false;
@@ -210,6 +211,16 @@ void EventTapProcessor::processFrame(std::shared_ptr<transport::Frame> frame, pi
                                 ? vasdk::engine::SpeakerEnrollment::ENROLLED : vasdk::engine::SpeakerEnrollment::FAILED);
         outcome->set_error(enrollment->errorMessage);
         break;
+    }
+    case transport::FrameType::LIP_SYNC: {   // comes upstream: its processor sits after TTS
+        auto lipSync = std::static_pointer_cast<transport::LipSyncFrame>(frame);
+        auto* mouth = event.mutable_lip_sync();
+        mouth->set_delay_ms(lipSync->delayMs);
+        mouth->set_step_ms(lipSync->stepMs);
+        mouth->set_provider(lipSync->provider);
+        for (const auto& shape : lipSync->shapes) mouth->add_shapes()->mutable_weights()->Add(shape.begin(), shape.end());
+        _dispatcher->post(std::move(event));
+        return;   // no one further up needs it
     }
     case transport::FrameType::ERROR: {
         auto errorFrame = std::static_pointer_cast<transport::ErrorFrame>(frame);

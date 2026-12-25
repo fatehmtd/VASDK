@@ -365,6 +365,43 @@ void testSpeakerAndDsp(App& app) {
     check(embedded >= 2, "the app's speaker embedding was asked for each utterance");
 }
 
+// Lip sync: one shape per 20 ms, lips closed.
+std::atomic<int> mouthResets{0};
+void lipsClosed(void*, const short*, size_t samples, vasdk_result* shapes) {
+    std::vector<float> weights(samples / 320 * VASDK_VISEME_COUNT, 0.0f);
+    for (size_t at = VASDK_VISEME_PP; at < weights.size(); at += VASDK_VISEME_COUNT) weights[at] = 0.5f;
+    if (!weights.empty()) vasdk_result_set_floats(shapes, weights.data(), weights.size());
+}
+void mouthReset(void*) { ++mouthResets; }
+
+void testLipSync(App& app) {
+    vasdk_providers* providers = vasdk_providers_create();
+    check(vasdk_providers_add_vad(providers, "app", create, destroy, detect, &app), "add vad");
+    check(vasdk_providers_add_stt(providers, "app", create, destroy, nullptr, sttWrite, sttEnd, nullptr, &app), "add stt");
+    check(vasdk_providers_add_tts(providers, "app", create, destroy, synthesize, nullptr, &app), "add tts");
+    check(vasdk_providers_add_lip_sync(providers, "mouth", create, destroy, lipsClosed, mouthReset, 20, 0, &app), "add lip sync");
+    check(!vasdk_providers_add_lip_sync(providers, "none", create, destroy, nullptr, nullptr, 20, 0, &app), "lip sync without its callback is refused");
+    check(!vasdk_providers_add_lip_sync(providers, "none", create, destroy, lipsClosed, nullptr, 0, 0, &app), "lip sync without a step is refused");
+
+    const auto config = configFile(R"(vad { id: "app" } stt { id: "app" } tts { id: "app" } lip_sync { id: "mouth" })");
+    char* error = nullptr;
+    vasdk_session* session = vasdk_session_create(config.c_str(), providers, nullptr, nullptr, &error);
+    check(session != nullptr, std::string("a session with the app's lip sync: ") + (error ? error : ""));
+    vasdk_free(error);
+    if (session) {
+        vasdk_session_on_event(session, onEvent, &app);
+        check(vasdk_session_start(session, nullptr), "the session starts");
+        const std::string described = take(vasdk_session_describe(session));
+        check(described.find("LipSyncProcessor (mouth)") != std::string::npos, "describe names it: " + described);
+        vasdk_session_say(session, "Hello.");
+        check(waitFor([&] { return app.sawEvent("lipSync") && app.sawEvent("\"weights\":[0,0.5,0"); }), "the reply's shapes come as events");
+        check(mouthResets > 0, "it is told where a reply starts");
+        vasdk_session_free(session);
+    }
+    vasdk_providers_free(providers);
+    std::filesystem::remove(config);
+}
+
 void testNoSpeakerEmbedding(App& app) {
     vasdk_providers* providers = vasdk_providers_create();
     vasdk_providers_add_vad(providers, "app", create, destroy, detect, &app);
@@ -399,6 +436,8 @@ int main() {
     App speakers;
     testSpeakerAndDsp(speakers);
     testNoSpeakerEmbedding(speakers);
+    App mouth;
+    testLipSync(mouth);
     if (failures) {
         std::fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

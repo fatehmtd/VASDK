@@ -102,7 +102,7 @@ Everything a C++ `Session` does, a C session does too ([binding parity](../../sk
 
 ## Providers written in the app
 
-A VAD, an STT, a TTS, a turn model, a wake word, an audio DSP, a speaker embedding, a sentence encoder, an entity model or an LLM written in C (or in Python or Kotlin, which wrap these) is added to a `vasdk_providers` by id, and an engine config names it like a built-in one. Each session gets its own instance from `create`, and gives results back through the `vasdk_sink` it was made with: `vasdk_sink_text` (transcripts), `vasdk_sink_audio` and `vasdk_sink_done` (speech), `vasdk_sink_error`.
+A VAD, an STT, a TTS, a turn model, a wake word, an audio DSP, a speaker embedding, a lip sync engine, a sentence encoder, an entity model or an LLM written in C (or in Python or Kotlin, which wrap these) is added to a `vasdk_providers` by id, and an engine config names it like a built-in one. Each session gets its own instance from `create`, and gives results back through the `vasdk_sink` it was made with: `vasdk_sink_text` (transcripts), `vasdk_sink_audio` and `vasdk_sink_done` (speech), `vasdk_sink_error`.
 
 ```c
 static void* create(vasdk_sink* sink, int sample_rate, void* user) { return sink; }   /* the instance */
@@ -130,6 +130,7 @@ vasdk_providers_add_llm(providers, "mine", create, NULL, complete, NULL, NULL);
 | `vasdk_providers_add_wake_word` | each microphone frame; the phrase and its confidence when it's heard |
 | `vasdk_providers_add_audio_dsp` | each microphone frame, processed into `output` (a copy of the input to start with) before anything hears it |
 | `vasdk_providers_add_speaker_embedding` | one utterance's voice print (`vasdk_result_set_floats`, the same length each time); the session matches it to the enrolled speakers |
+| `vasdk_providers_add_lip_sync` | the assistant's speech in pieces of any size; the mouth for each `step_ms` completed, `VASDK_VISEME_COUNT` weights in `vasdk_viseme`'s order (`vasdk_result_set_floats`); `reset` when a new reply starts |
 | `vasdk_providers_add_sentence_encoder` | a sentence's vector (`vasdk_result_set_floats`); one instance for every session of a runtime |
 | `vasdk_providers_add_entity_model` | where entities are in the words, as JSON spans; one instance |
 | `vasdk_providers_add_llm` | the reply to the messages, for the conversation and the agent's one-shot asks; `cancel` |

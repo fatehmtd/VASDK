@@ -36,7 +36,7 @@ STATIC_EXEMPT = {
 }
 
 # One per stage skill (skills/vasdk-<stage>); a new kind of integration adds its category here and in AGENTS.md.
-CATEGORIES = ("vad", "stt", "tts", "turn", "wakeword", "llm", "nlu", "speaker", "audio", "transport")
+CATEGORIES = ("vad", "stt", "tts", "turn", "wakeword", "llm", "nlu", "speaker", "lipsync", "audio", "transport")
 CATALOG_FOLDER = "ProviderCatalog/"
 EVALUATION_FOLDER = "Evaluation/"
 NAMESPACE = re.compile(r"namespace\s+(?:va::thirdparty|va\s*\{\s*namespace\s+thirdparty)(?:::(\w+)(?:::\w+)*)?\s*\{")

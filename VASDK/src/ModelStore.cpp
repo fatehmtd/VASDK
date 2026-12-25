@@ -424,6 +424,7 @@ std::vector<std::string> ModelStore::modelsFor(const vasdk::engine::EngineConfig
         {"llm", &providers.llm()},
         {"audio_dsp", &providers.audio_dsp()},
         {"speaker_embedding", &providers.speaker_embedding()},
+        {"lip_sync", &providers.lip_sync()},
     };
     for (const auto& [stage, spec] : stages) {
         std::vector<std::string> names;

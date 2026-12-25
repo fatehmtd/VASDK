@@ -348,7 +348,7 @@ message LlamaCppOptions {
   optional int32 chunker_min_bytes = 16;   // PUNCTUATION: the shortest piece cut off; unset: 8
 }
 
-// ---------------------------------------------------------------- Audio DSP, speaker
+// ---------------------------------------------------------------- Audio DSP, speaker, lip sync
 
 // Audio DSP: rnnoise (providers.audio_dsp), noise suppression at any input rate.
 message RNNoiseOptions {
@@ -361,4 +361,20 @@ message RNNoiseOptions {
 // Speaker embedding: pyannote (providers.speaker_embedding), 16 kHz input.
 message PyannoteOptions {
   string model_path = 1;   // unset: <models_dir>/pyannote_embedding.onnx
+}
+
+// Lip sync: headaudio (providers.lip_sync), any output rate.
+message HeadAudioOptions {
+  optional float silence_sensitivity = 1;   // above 1, a sound near silence counts as silence sooner; unset: 1.2
+  optional float gate_open_db = 2;          // the mouth may move once the speech is louder than this; unset: -40
+  optional float gate_close_db = 3;         // and closes when it falls under this; unset: -50
+  optional int32 minimum_hold_ms = 4;       // a shape stays at least this long; unset: 120
+  optional int32 ramp_ms = 5;               // how long a shape takes to come or go; unset: 100
+  optional float strength = 6;              // scales every shape; unset: 1
+}
+
+// Lip sync: lipsync-net (providers.lip_sync), any output rate and language.
+message LipSyncNetOptions {
+  string model_path = 1;        // unset: <models_dir>/lipsync_net.onnx
+  optional int32 threads = 2;   // of ONNX Runtime; unset: 1
 }

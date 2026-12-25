@@ -191,6 +191,7 @@ Language = language_pb2.Language   # a language pack: Registry.add_language(), b
 FlowTestCase = test_case_pb2.FlowTestCase   # run_test()
 EntityValue = entity_pb2.EntityValue   # a dynamic entity's value: set_entity_values()
 EntityValuesCommand = events_pb2.EntityValuesCommand
+LipSync = events_pb2.LipSync   # an event's mouth shapes; LipSync.VISEME_PP indexes a shape's weights
 Backchannel = engine_config_pb2.Backchannel   # Session.set_backchannel()
 BargeInDecision = engine_config_pb2.Backchannel.BargeInDecision   # Backchannel(barge_in_decision=BargeInDecision.MODEL_WHEN_RULES_UNSURE)
 VoicePrint = events_pb2.VoicePrint   # Session.add_speaker()
@@ -261,6 +262,7 @@ _TURN = ctypes.CFUNCTYPE(_f, _p, _pcm, _n)
 _WAKE_WORD = ctypes.CFUNCTYPE(_f, _p, _pcm, _n, _p)
 _AUDIO_DSP = ctypes.CFUNCTYPE(None, _p, _pcm, _pcm, _n)
 _SPEAKER_EMBEDDING = ctypes.CFUNCTYPE(None, _p, _pcm, _n, _p)
+_LIP_SYNC = ctypes.CFUNCTYPE(None, _p, _pcm, _n, _p)
 _INSTANCE_TEXT = ctypes.CFUNCTYPE(None, _p, _s, _p)   # encode, extract, complete
 _FORMATS = {"text": 0, "json": 1, "binary": 2}
 _BINARY = _FORMATS["binary"]
@@ -367,6 +369,7 @@ _add_turn = _declare("vasdk_providers_add_turn", _i, _p, _s, _CREATE, _DESTROY, 
 _add_wake_word = _declare("vasdk_providers_add_wake_word", _i, _p, _s, _CREATE, _DESTROY, _WAKE_WORD, _p)
 _add_audio_dsp = _declare("vasdk_providers_add_audio_dsp", _i, _p, _s, _CREATE, _DESTROY, _AUDIO_DSP, _p)
 _add_speaker_embedding = _declare("vasdk_providers_add_speaker_embedding", _i, _p, _s, _CREATE, _DESTROY, _SPEAKER_EMBEDDING, _p)
+_add_lip_sync = _declare("vasdk_providers_add_lip_sync", _i, _p, _s, _CREATE, _DESTROY, _LIP_SYNC, _INSTANCE, _i, _i, _p)
 _add_sentence_encoder = _declare("vasdk_providers_add_sentence_encoder", _i, _p, _s, _CREATE, _DESTROY, _INSTANCE_TEXT, _p)
 _add_entity_model = _declare("vasdk_providers_add_entity_model", _i, _p, _s, _CREATE, _DESTROY, _INSTANCE_TEXT, _p)
 _add_llm = _declare("vasdk_providers_add_llm", _i, _p, _s, _CREATE, _DESTROY, _INSTANCE_TEXT, _INSTANCE, _p)
@@ -986,6 +989,8 @@ class Providers:
       wake_word:        process(pcm) -> (phrase, confidence) when it completes the phrase, else None
       audio_dsp:        process(pcm) -> bytes of the same length (the microphone's audio, cleaned), or None to pass it on
       speaker_embedding: embed(pcm) -> list of floats, one utterance's voice print (the same length each time)
+      lip_sync:         process(pcm) -> the mouth for each step_ms of the assistant's speech this completed, each 15
+                        weights, 0 to 1, indexed by LipSync.Viseme; reset() optional: a new reply, or this one cut off
       sentence_encoder: encode(sentence) -> list of floats, normalized; one instance for every session
       entity_model:     extract(words, labels, sensitive) -> [{"entity", "start", "length", "score"}]; one instance
       llm:              complete(messages) -> reply text, messages [{"role", "content"}]; cancel() optional
@@ -1132,6 +1137,21 @@ class Providers:
                 if values:
                     _result_set_floats(voice_print, (_f * len(values))(*values), len(values))
             self._register(_add_speaker_embedding, id, create, destroy, self._keep(_SPEAKER_EMBEDDING(embed)))
+            return cls
+        return register
+
+    def lip_sync(self, id, step_ms, latency_ms=0):
+        """latency_ms: how late the shapes are against their sounds."""
+        def register(cls):
+            create, destroy = self._lifecycle(cls)
+
+            def process(instance, pcm, samples, shapes):
+                weights = [float(weight) for shape in self._call(instance, "process", _pcm_bytes(pcm, samples)) or () for weight in shape]
+                if weights:
+                    _result_set_floats(shapes, (_f * len(weights))(*weights), len(weights))
+
+            reset = self._keep(_INSTANCE(lambda instance: self._call(instance, "reset")))
+            self._register(_add_lip_sync, id, create, destroy, self._keep(_LIP_SYNC(process)), reset, step_ms, latency_ms)
             return cls
         return register
 

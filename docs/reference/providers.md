@@ -15,6 +15,7 @@ flowchart LR
         DSPP["AudioDSPProcessor"]
         TDP["TurnDetectionProcessor"]
         SIP["SpeakerIdentificationProcessor"]
+        LSP["LipSyncProcessor"]
         LT["LocalTransport"]
     end
     subgraph Providers["provider interfaces (this page)"]
@@ -24,6 +25,7 @@ flowchart LR
         DSP["GenericAudioDSPProvider"]
         TD["TurnDetectionProvider"]
         SE["SpeakerEmbeddingProvider"]
+        LS["LipSyncProvider"]
         SRC["GenericAudioSource"]
         SNK["GenericAudioSink"]
     end
@@ -34,6 +36,7 @@ flowchart LR
         I4["RNNoise"]
         I5["turn-1-mini · SmartTurn v3"]
         I7["pyannote (WeSpeaker ResNet34)"]
+        I8["LipSyncNet · HeadAudio"]
         I6["MiniAudio · SDL3 · FFmpeg"]
     end
     VADP --> VAD --> I1
@@ -42,6 +45,7 @@ flowchart LR
     DSPP --> DSP --> I4
     TDP --> TD --> I5
     SIP --> SE --> I7
+    LSP --> LS --> I8
     LT --> SRC & SNK --> I6
 ```
 
@@ -209,6 +213,20 @@ AudioConfig getAudioConfig() const;  // format of the pipeline audio, set by the
 ```
 
 Return an empty vector on failure. The `PyannoteSpeaker` implementation in `VASDK_3P_IMPL` (`-DVASDK_BUILD_PYANNOTE_SPEAKER=ON`) runs the embedding model of [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) (WeSpeaker ResNet34-LM, ONNX export downloaded at configure time) with a Kaldi fbank front end matched to torchaudio; it needs 16 kHz mono.
+
+## LipSyncProvider
+
+([`LipSyncProvider.h`](../../VASDK/include/VASDK/LipSyncProvider.h)) Turns the assistant's speech into mouth shapes. It hears audio and never sees the text, so it works with every voice, local or cloud, and every script. `LipSyncProcessor` owns the frames, the timing against playback and interrupts.
+
+```cpp
+virtual bool initialize(const AudioConfig& audioConfig) = 0;                                 // the speech's sample rate
+virtual std::vector<VisemeWeights> process(const float* samples, size_t numSamples) = 0;     // mono, [-1, 1], pieces of any size
+virtual int frameStepMs() const = 0;                                                         // the audio each shape covers
+virtual int latencyMs() const { return 0; }                                                  // how late a shape is against its sound
+virtual void reset() = 0;                                                                    // a new reply, or this one was cut off
+```
+
+A `VisemeWeights` is 15 numbers, 0 to 1, indexed by `Viseme`: the shapes avatars are commonly rigged for (`Silence PP FF TH DD KK CH SS NN RR AA E I O U`). They are mouth shapes, not letters or one language's sounds, and they blend: Mandarin's "ü" is `U` and `I` at once. `process()` returns one per completed step and keeps the rest of the audio for the next call. Report smoothing or look-ahead in `latencyMs()`: the processor shows the shapes that much earlier. One instance per session, called from one thread; throwing ends the mouth movement, never the reply. Implementations: [LipSyncNet](../providers/lipsync-net.md) (`lipsync-net`) and [HeadAudio](../providers/headaudio.md) (`headaudio`).
 
 ## Understanding: SentenceEncoder and EntityExtractor
 
