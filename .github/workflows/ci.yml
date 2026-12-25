@@ -112,6 +112,14 @@ jobs:
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: android-${{ matrix.abi }}
+      - name: Gradle downloads cache   # Gradle and the libraries: a repository's outage fails no build that has them
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches/modules-2
+          key: gradle-${{ hashFiles('VASDK_ANDROID/**/*.gradle', 'VASDK_ANDROID/**/gradle-wrapper.properties', 'VASDK_ANDROID/**/*.toml') }}
+          restore-keys: gradle-
       - name: Android SDK licenses   # Gradle then installs the NDK that app/build.gradle names
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
       - name: Build and unit tests
