@@ -44,11 +44,11 @@ if(NOT TARGET rnnoise_lib)
         message(STATUS "[RNNoise] Downloading model weights...")
         message(STATUS "[RNNoise]   URL: ${RNNOISE_MODEL_URL}")
 
-        file(DOWNLOAD
+        vasdk_download_file(
             "${RNNOISE_MODEL_URL}"
             "${RNNOISE_MODEL_ARCHIVE}"
+            RNNOISE_DL_STATUS
             SHOW_PROGRESS
-            STATUS RNNOISE_DL_STATUS
             TIMEOUT 120
         )
         list(GET RNNOISE_DL_STATUS 0 RNNOISE_DL_CODE)

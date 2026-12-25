@@ -110,6 +110,7 @@ To serve the files from your own server, copy the manifest, change the URLs and 
 A source build that is the top-level project downloads its enabled providers' models while it configures, into `build/VASDK_3P_IMPL/models/` ([Building](building.md#model-files)). Each `VASDK_3P_IMPL/cmake/Download*.cmake` script calls `vasdk_download_model(<id> ...)` from [`VASDKModels.cmake`](../VASDK_3P_IMPL/cmake/VASDKModels.cmake), which reads the same manifest:
 
 - **Same files, same checks:** a file downloads to `<file>.part` and is renamed only once its SHA-256 matches. A file already on disk stays when its size matches and, under 32 MB, its SHA-256 too.
+- **Short outages:** a download that fails is tried again after 5 and 15 seconds. Then it warns, or stops the configure where the build needs the file.
 - **Variants share paths:** switching `-DVASDK_GLINER_MODEL=multi`, `-DMOONSHINE_MODEL_ARCH=tiny`, `-DWHISPERCPP_MODEL=ggml-base.en.bin` or `-DPHONON_TTS_MODEL=phonon_tts_en` replaces the files of the previous choice.
 - **Gated and licensed models:** the token comes from `HF_TOKEN` or `hf auth login`. A model whose license needs reading first prints that license when it downloads; enabling its provider in the build is the acceptance.
 - **Another manifest:** `-DVASDK_MODEL_MANIFEST=<file>`, as `--manifest` at run time.
@@ -141,6 +142,6 @@ To change a model, edit [`generate_manifest.py`](../VASDK_3P_IMPL/models/generat
 | `vasdk_model_store` | `ModelStore` and the C API, offline (`file://` sources): FIPS 180-4 hash vectors, resume, cancel, a wrong hash, the license gate, offline mode, per-CPU files, paths outside the store, configs, the built-in manifest |
 | `vasdk_model_store_network` | Silero VAD from its real host, checked against its pin. Skipped (77) without network |
 | `vasdk_command` | The `vasdk` command against a manifest of its own |
-| `vasdk_model_downloads` | The configure-time downloads (`VASDKModels.cmake`), offline: per-CPU files, files kept or replaced, a wrong hash; and every model id the build can ask for is in the manifest |
+| `vasdk_model_downloads` | The configure-time downloads (`VASDKModels.cmake`), offline: per-CPU files, files kept or replaced, a wrong hash, a failed download tried again; and every model id the build can ask for is in the manifest |
 | `vasdk_python_models`, `vasdk_kotlin` (`ModelsTest`) | The same from Python and Kotlin |
 | `vasdk_consumer_install`, `vasdk_consumer_build_tree` | `vasdk.hpp` and the installed `bin/vasdk` from another project |

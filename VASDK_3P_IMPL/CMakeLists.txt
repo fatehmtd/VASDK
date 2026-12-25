@@ -230,11 +230,17 @@ if(VASDK_BUILD_MINIAUDIO)
     if(NOT EXISTS "${_miniaudio_header}")
         message(STATUS "Downloading miniaudio.h 0.11.21")
         file(MAKE_DIRECTORY "${VASDK_ROOT_BINARY_DIR}/_deps/miniaudio-src")
-        file(DOWNLOAD
+        vasdk_download_file(
             "https://raw.githubusercontent.com/mackron/miniaudio/0.11.21/miniaudio.h"
             "${_miniaudio_header}"
+            _miniaudio_status
             SHOW_PROGRESS
         )
+        list(GET _miniaudio_status 0 _miniaudio_code)
+        if(NOT _miniaudio_code EQUAL 0)
+            file(REMOVE "${_miniaudio_header}")   # else the next configure takes it for the header
+            message(FATAL_ERROR "miniaudio.h not downloaded: ${_miniaudio_status}")
+        endif()
     endif()
     set(miniaudio_SOURCE_DIR "${VASDK_ROOT_BINARY_DIR}/_deps/miniaudio-src" CACHE PATH "" FORCE)
 endif()

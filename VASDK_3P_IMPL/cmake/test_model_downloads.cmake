@@ -1,7 +1,8 @@
 # vasdk_model_downloads: VASDKModels.cmake, offline. cmake -DWORK=<dir> -P test_model_downloads.cmake
 #
 # 1. Against a manifest of file:// sources: per-CPU files, STRIP, a file kept when it matches, one
-#    replaced when it doesn't, a wrong SHA-256 failing without leaving a file, RESULT.
+#    replaced when it doesn't, a wrong SHA-256 failing without leaving a file, a failed download
+#    tried again, RESULT.
 # 2. Every model id the Download*.cmake scripts can ask for is in the real manifest.
 
 if(NOT WORK)
@@ -124,6 +125,30 @@ expect_missing("${WORK}/large" "a model over the limit is not downloaded")
 vasdk_download_model(demo DIRECTORY "${WORK}/small" STRIP demo/ RESULT ok)
 expect_true("${ok}" "a model under the limit downloads")
 unset(VASDK_DOWNLOAD_MODELS_MAX_MB)
+
+# 1g. A failed download is tried again: the file appears during the second wait. Without it, three tries
+file(WRITE "${WORK}/late.json" "{\"schema\": 1, \"models\": [
+  {\"id\": \"late\", \"license\": \"MIT\", \"files\": [
+    {\"path\": \"late.txt\", \"url\": \"${source}/late.txt\", \"sha256\": \"${hash_common}\", \"size\": ${size_common}}]}]}")
+set_property(GLOBAL PROPERTY waits "")
+function(_vasdk_wait seconds)   # in place of the real wait
+    set_property(GLOBAL APPEND PROPERTY waits ${seconds})
+    get_property(waits GLOBAL PROPERTY waits)
+    if(waits STREQUAL "5;15")
+        file(COPY_FILE "${WORK}/source/common.txt" "${WORK}/source/late.txt")
+    endif()
+endfunction()
+vasdk_download_model(late DIRECTORY "${WORK}/late" MANIFEST "${WORK}/late.json" RESULT ok)
+expect_true("${ok}" "a download that fails twice succeeds at the third try")
+expect_content("${WORK}/late/late.txt" "common to every CPU" "the third try's file lands at its path")
+file(REMOVE "${WORK}/source/late.txt")
+vasdk_download_model(late DIRECTORY "${WORK}/never" MANIFEST "${WORK}/late.json" RESULT ok)
+expect_false("${ok}" "a download that keeps failing reports failure")
+expect_missing("${WORK}/never/late.txt.part" "no .part is left behind after the last try")
+get_property(waits GLOBAL PROPERTY waits)
+if(NOT waits STREQUAL "5;15;5;15")
+    fail("a download is tried three times, waiting 5 and 15 s (waited '${waits}')")
+endif()
 
 # 2. Every id the build asks for is in the real manifest
 file(READ "${CMAKE_CURRENT_LIST_DIR}/../models/manifest.json" manifest)
