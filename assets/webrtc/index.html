@@ -78,6 +78,7 @@
   /* Character view: a flat paper cut-out of the assistant, posed from VizAnim frames */
   .head-tools { display: flex; align-items: center; gap: 1rem; }
   .view-switch { display: inline-flex; border: 1px solid var(--frame); border-radius: var(--radius); overflow: hidden; }
+  .view-switch[hidden] { display: none; }
   .view-switch button { background: transparent; color: var(--ink-2); font-weight: 550; font-size: .8rem; padding: .2rem .7rem; border-radius: 0; }
   .view-switch button + button { border-left: 1px solid var(--frame); }
   .view-switch button[aria-pressed="true"] { background: var(--sunken); color: var(--ink); }
@@ -235,7 +236,8 @@
     <div class="panel-head">
       <h2 id="lanes-h">Live</h2>
       <div class="head-tools">
-        <div class="view-switch" role="group" aria-label="Live view">
+        <div class="view-switch" id="lip-sync-switch" role="group" aria-label="Lip sync engine" hidden></div>
+        <div class="view-switch" id="view-switch" role="group" aria-label="Live view">
           <button type="button" data-view="ring" aria-pressed="true">Ring</button>
           <button type="button" data-view="character" aria-pressed="false">Character</button>
         </div>
@@ -714,6 +716,18 @@ function onEvent(e) {
   case 'audio_features':
     onFeatures(e);
     break;
+  case 'lip_sync': {  // no shapes: what's scheduled won't play, close the mouth
+    lips.picked ??= e.provider;  // a server that doesn't describe its pipeline
+    const mouth = mouthOf(e.provider);
+    if (!e.shapes.length) { mouth.queue.length = 0; mouth.now = REST; }
+    e.shapes.forEach((weights, i) => mouth.queue.push({ at: lipClock() + (e.delay_ms || 0) + e.offset_ms + i * e.step_ms, weights }));
+    lips.heard = true;
+    break;
+  }
+  case 'playback_paused':  // speech over the assistant is being judged: its voice waits, and the mouth with it
+    if (lips.pausedAt != null) lips.waited += now() - lips.pausedAt;
+    lips.pausedAt = e.paused ? now() : null;
+    break;
   }
 }
 
@@ -739,7 +753,7 @@ function level(a) {
 const BANDS = ['Bass 20-250 Hz', 'Low mid 250-500 Hz', 'Mid 0.5-2 kHz', 'High mid 2-4 kHz', 'Treble 4 kHz+'];
 // Same dB windows as the TUI: RMS -60..-10 dB, band magnitudes -90..-30 dB.
 const dbScale = (v, lo, hi) => v > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(v) - lo) / (hi - lo))) : 0;
-const blank = () => ({ rms: 0, bands: [0, 0, 0, 0, 0], share: [0, 0, 0, 0, 0], zcr: 0, pitch: 0, voiced: 0, chroma: new Array(12).fill(0), onset: false });
+const blank = () => ({ rms: 0, bands: [0, 0, 0, 0, 0], pitch: 0, voiced: 0, chroma: new Array(12).fill(0), onset: false });
 const viz = {};
 for (const src of ['mic', 'tts']) {
   const box = $(`v-${src}`);
@@ -763,9 +777,7 @@ function onFeatures(e) {
 
 function normalize(f) {
   const peak = Math.max(...f.chroma, 1e-6);
-  const bandSum = f.bands.reduce((a, b) => a + b, 0) || 1;
   return { rms: dbScale(f.rms, -60, -10), bands: f.bands.map(b => dbScale(b, -90, -30)),
-           share: f.bands.map(b => b / bandSum), zcr: f.zcr || 0,
            pitch: f.voiced > 0.5 ? f.pitch : 0, voiced: f.voiced, chroma: f.chroma.map(c => c / peak), onset: !!f.onset };
 }
 
@@ -906,9 +918,8 @@ function updateLiveLabel() {
 }
 
 //  Character view: a flat cut-out character, stepped at ~15 fps like cut-out animation.
-//  Lip sync: each assistant VizAnim frame (128 ms) picks the mouth shape from its spectrum, and the played
-//  audio's level opens and closes it every animation step, so syllables and pauses land on time.
-//  Other VizAnim features drive the brows (pitch against its running mean) and bobs and gestures (onsets).
+//  The mouth follows the "lip_sync" events (providers.lip_sync in the engine config), each shape due as its audio plays.
+//  VizAnim features drive the brows (pitch against its running mean) and bobs and gestures (onsets).
 let liveView = localStorage.getItem('liveView') === 'character' ? 'character' : 'ring';
 const part = id => document.getElementById(id);
 const character = { body: part('c-body'), head: part('c-head'), mouth: part('c-mouth'), mouthLine: part('c-mouth-line'),
@@ -917,36 +928,77 @@ const character = { body: part('c-body'), head: part('c-head'), mouth: part('c-m
   armLeft: part('c-arm-l'), armRight: part('c-arm-r'), led: part('c-led'), bubble: part('c-bubble'),
   dots: [...document.querySelectorAll('.c-dot')] };
 const pose = { pending: 0, lastTts: -1, lastMic: -1, pitchMean: 0, bobAt: -1e9, bobSize: 0, nodAt: -1e9,
-               gestureAt: -1e9, gestureArm: 0, blinkAt: 3000, boil: 0, boilStep: 0, viseme: 'SMALL' };
+               gestureAt: -1e9, gestureArm: 0, blinkAt: 3000, boil: 0, boilStep: 0 };
 const clamp01 = x => Math.min(1, Math.max(0, x));
 function setView(view) {
   liveView = view;
   localStorage.setItem('liveView', view);
   document.querySelector('.ring').dataset.view = view;
-  document.querySelectorAll('.view-switch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  document.querySelectorAll('#view-switch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+  $('lip-sync-switch').hidden = view !== 'character' || $('lip-sync-switch').children.length < 2;
 }
-document.querySelectorAll('.view-switch button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+document.querySelectorAll('#view-switch button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 setView(liveView);
 
-//  Mouth shapes: width, deepest opening, how far the top lip lifts (share of the opening), teeth height, tongue
-const VISEMES = {
-  AH:    { width: 26, depth: 20, lift: 0.15, teeth: 0, tongue: true },   // "ah", "a": jaw dropped
-  OH:    { width: 16, depth: 16, lift: 0.7,  teeth: 0, tongue: false },  // "oh", "aw": round
-  OO:    { width: 10, depth: 10, lift: 0.8,  teeth: 0, tongue: false },  // "oo", "w": small and round
-  EE:    { width: 30, depth: 9,  lift: 0,    teeth: 4, tongue: false },  // "ee", "i": wide, teeth showing
-  SS:    { width: 24, depth: 6,  lift: 0,    teeth: 6, tongue: false },  // "s", "f", "t": teeth together
-  SMALL: { width: 18, depth: 9,  lift: 0.1,  teeth: 0, tongue: false },  // nasals, hums, everything else
-};
-//  Thresholds from VizAnim band shares (average magnitude per band over their sum) of spoken vowels at 16 kHz:
-//  "ah" puts 0.33-0.44 in mid (500-2000 Hz, first formant ~700 Hz); "ee" and "oo" put 0.42-0.62 in low mid
-//  with almost no mid, and "ee" keeps more high mid (second formant ~2.3 kHz); hiss has zero crossings > 0.15.
-function visemeOf(f) {
-  const [, lowMid, mid, highMid] = f.share;
-  if (f.voiced < 0.4 && f.zcr > 0.15) return 'SS';
-  if (mid >= 0.25) return 'AH';
-  if (lowMid >= 0.35 && mid < 0.15) return highMid >= 0.035 ? 'EE' : 'OO';
-  if (lowMid >= 0.3) return 'OH';
-  return 'SMALL';
+//  Mouth shapes in the lip_sync events' order (LipSync.Viseme): width, opening, how far the top lip lifts (share
+//  of the opening), teeth height, tongue (share of the width). A frame blends them by weight.
+const VISEMES = [
+  { width: 20, depth: 0,  lift: 0,   teeth: 0, tongue: 0 },     // silence: closed, at rest
+  { width: 16, depth: 0,  lift: 0,   teeth: 0, tongue: 0 },     // p b m: lips pressed together
+  { width: 22, depth: 7,  lift: 0.6, teeth: 8, tongue: 0 },     // f v: teeth down on the lower lip
+  { width: 22, depth: 9,  lift: 0.2, teeth: 3, tongue: 0.28 },  // th: tongue at the teeth
+  { width: 22, depth: 9,  lift: 0.1, teeth: 4, tongue: 0.2 },   // t d
+  { width: 22, depth: 12, lift: 0.1, teeth: 2, tongue: 0 },     // k g
+  { width: 15, depth: 12, lift: 0.6, teeth: 5, tongue: 0 },     // ch j sh: pushed forward, teeth showing
+  { width: 26, depth: 7,  lift: 0,   teeth: 7, tongue: 0 },     // s z: teeth together
+  { width: 22, depth: 9,  lift: 0.1, teeth: 2, tongue: 0.25 },  // n l
+  { width: 16, depth: 11, lift: 0.5, teeth: 0, tongue: 0 },     // r
+  { width: 26, depth: 28, lift: 0.15, teeth: 0, tongue: 0.3 },  // a: jaw dropped
+  { width: 28, depth: 18, lift: 0.1, teeth: 3, tongue: 0.2 },   // e
+  { width: 32, depth: 12, lift: 0,   teeth: 5, tongue: 0 },     // i: wide, teeth showing
+  { width: 15, depth: 22, lift: 0.6, teeth: 0, tongue: 0 },     // o: round
+  { width: 9,  depth: 14, lift: 0.8, teeth: 0, tongue: 0 },     // u: small and round
+];
+const REST = VISEMES.map((_, i) => i ? 0 : 100), OPEN = VISEMES.map((_, i) => i === 10 ? 100 : 0);
+//  Every lip sync engine the server runs sends its own shapes, and all are kept on time, so picking another shows at once.
+const lips = { engines: {}, picked: null, heard: false, waited: 0, pausedAt: null };
+//  Time as the assistant's audio has it: it stands still while playback is paused
+const lipClock = () => (lips.pausedAt ?? now()) - lips.waited;
+//  An engine's shapes to come: weights in percent, each due at its time
+const mouthOf = engine => lips.engines[engine] ??= { queue: [], now: REST };
+function pickLipSync(engine) {
+  lips.picked = engine;
+  document.querySelectorAll('#lip-sync-switch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.engine === engine)));
+}
+//  engines: in chain order, the engine config's own last
+function showLipSyncEngines(engines) {
+  $('lip-sync-switch').replaceChildren(...engines.map(engine => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.dataset.engine = engine; button.textContent = engine;
+    button.addEventListener('click', () => { localStorage.setItem('lipSync', engine); pickLipSync(engine); });
+    return button;
+  }));
+  const saved = localStorage.getItem('lipSync');
+  pickLipSync(engines.includes(saved) ? saved : engines.at(-1));
+  setView(liveView);
+}
+const pressed = weights => weights[1] + weights[2];
+//  The mouth from the shapes that came due since the last step. Lips close for less than a step: that shape wins.
+function mouthShape() {
+  const t = lipClock();
+  for (const mouth of Object.values(lips.engines)) {
+    const due = [];
+    while (mouth.queue.length && mouth.queue[0].at <= t) due.push(mouth.queue.shift().weights);
+    if (due.length) mouth.now = due.reduce((best, w) => pressed(best) > 50 && pressed(best) > pressed(w) ? best : w);
+  }
+  let weights = lips.pausedAt == null ? mouthOf(lips.picked).now : REST;
+  if (!lips.heard) {  // no providers.lip_sync in the engine config: the mouth opens with the level
+    const open = 100 * clamp01(((outAnalyser ? level(outAnalyser) : viz.tts.target.rms) - 0.15) / 0.55);
+    weights = REST.map((rest, i) => (rest * (100 - open) + OPEN[i] * open) / 100);
+  }
+  const total = weights.reduce((sum, w) => sum + w, 0) || 1, shape = {};
+  for (const key of Object.keys(VISEMES[0])) shape[key] = weights.reduce((sum, w, i) => sum + w * VISEMES[i][key], 0) / total;
+  return shape;
 }
 
 function drawCharacter(t, dt) {
@@ -958,7 +1010,6 @@ function drawCharacter(t, dt) {
   if (tts.last !== pose.lastTts) {  // a new assistant frame
     pose.lastTts = tts.last;
     const f = tts.target;
-    if (f.rms > 0.05) pose.viseme = visemeOf(f);
     if (f.pitch > 0) pose.pitchMean = pose.pitchMean ? pose.pitchMean * 0.95 + f.pitch * 0.05 : f.pitch;
     if (f.onset && state === 'SPEAKING') {
       pose.bobAt = t; pose.bobSize = 2 + 3 * f.rms;
@@ -970,28 +1021,25 @@ function drawCharacter(t, dt) {
     if (mic.target.onset && state === 'LISTENING') { pose.bobAt = t; pose.bobSize = 2; }
   }
 
-  // Mouth: shape from the VizAnim frame, opening from what is playing right now, in 3 steps
-  let shape = null, open = 0;
-  if (state === 'SPEAKING') {
-    const playing = outAnalyser ? level(outAnalyser) : tts.target.rms;
-    open = Math.round(clamp01((playing - 0.15) / 0.55) * (overlapPending ? 0.6 : 1) * 3) / 3;
-    shape = VISEMES[pose.viseme];
-  } else if (state === 'INTERRUPTED') { shape = VISEMES.OH; open = 0.6; }
+  // Mouth: what the lip sync hears in the audio playing right now
+  let shape = mouthShape();  // also outside a reply: what came due meanwhile is over
+  if (state === 'INTERRUPTED') shape = VISEMES[13];
+  else if (state !== 'SPEAKING') shape = null;
   const mouthY = 122;
-  if (shape && open > 0) {
-    const depth = open * shape.depth, lift = shape.lift * depth, x0 = 100 - shape.width / 2, x1 = 100 + shape.width / 2;
+  if (shape && shape.depth > 2) {
+    const depth = shape.depth * (state === 'SPEAKING' && overlapPending ? 0.6 : 1), lift = shape.lift * depth, x0 = 100 - shape.width / 2, x1 = 100 + shape.width / 2;
     character.mouth.setAttribute('d', `M${x0} ${mouthY} A${shape.width / 2} ${lift} 0 0 1 ${x1} ${mouthY} A${shape.width / 2} ${depth} 0 0 1 ${x0} ${mouthY}Z`);
     character.teeth.setAttribute('y', mouthY - lift - 1);
-    character.teeth.setAttribute('height', shape.teeth ? shape.teeth + lift + 1 : 0);
+    character.teeth.setAttribute('height', shape.teeth > 1 ? shape.teeth + lift + 1 : 0);
     character.tongue.setAttribute('cy', mouthY + depth * 0.85);
-    character.tongue.setAttribute('rx', shape.tongue ? shape.width * 0.3 : 0);
-    character.tongue.setAttribute('ry', shape.tongue ? depth * 0.35 : 0);
+    character.tongue.setAttribute('rx', shape.width * shape.tongue);
+    character.tongue.setAttribute('ry', shape.tongue > 0.05 ? depth * 0.35 : 0);
     character.mouthLine.setAttribute('d', '');
   } else {
     character.mouth.setAttribute('d', '');
     character.teeth.setAttribute('height', 0);
     character.mouthLine.setAttribute('d', state === 'THINKING' ? 'M91 124 L108 121'
-      : state === 'SPEAKING' ? 'M92 122 Q100 124 108 122' : 'M88 121 Q100 128 112 121');
+      : state === 'SPEAKING' ? 'M91 122 Q100 123 109 122' : 'M88 121 Q100 128 112 121');
   }
 
   // Eyes: blink every 2.5-6 s, look up while thinking, open wide when cut off
@@ -1228,7 +1276,7 @@ const STEP_NAMES = {
   VADFrameProcessor: 'Voice activity', TurnDetectionProcessor: 'Turn detection', VizAnimFrameProcessor: 'Audio features',
   TranscriptionFrameProcessor: 'Speech to text', SpeakerIdentificationProcessor: 'Speaker ID',
   AgentStateProcessor: 'Agent state', LLMProcessor: 'Language model', ToolDispatchProcessor: 'Tools',
-  TTSFrameProcessor: 'Text to speech', STTDebugProcessor: 'Transcript log', BargeInHandler: 'Barge-in handler',
+  TTSFrameProcessor: 'Text to speech', LipSyncProcessor: 'Lip sync', STTDebugProcessor: 'Transcript log', BargeInHandler: 'Barge-in handler',
 };
 //  Which step is working in each agent state, and in which colour
 const ACTIVE_STEP = { LISTENING: ['TranscriptionFrameProcessor', 'you'], THINKING: ['LLMProcessor', 'think'],
@@ -1256,6 +1304,7 @@ async function loadPipeline() {
       return li;
     }));
     markActiveStep();
+    showLipSyncEngines(processors.filter(p => p.name === 'LipSyncProcessor').map(p => p.provider));
   } catch (err) {
     const li = document.createElement('li'); li.className = 'hint';
     li.textContent = `The pipeline is not available (${err.message}). Restart the server with this build to see it.`;
@@ -1339,6 +1388,7 @@ function stop() {
   markActiveStep();
   stateHistory.length = 0;
   overlapPending = false;
+  lips.engines = {}; lips.heard = false; lips.pausedAt = null; lips.waited = 0;  // the next call starts with its mouth closed
   tickLevel.fill(0);
   for (const v of Object.values(viz)) { v.queue.length = 0; v.target = blank(); }
   setFlag('vad', false); setFlag('tts', false);

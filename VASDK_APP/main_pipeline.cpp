@@ -8,6 +8,7 @@
 #include "vasdk/engine/events.pb.h"
 #include <VASDK/llm/Tool.h>
 #include <VASDK/FrameProcessor.h>
+#include <VASDK/LipSyncProcessor.h>
 #include <VASDK/LocalTransport.h>
 #include <VASDK/WebRtcTransport.h>
 #include <VASDK/AgentStateProcessor.h>
@@ -569,6 +570,28 @@ struct AppProcessors {
 #endif
 };
 
+#ifdef VASDK_HAS_LIBDATACHANNEL_WEBRTC
+// The page can switch between lip sync engines at any moment, so the ones the config doesn't start run
+// beside its own. They only listen: the page draws the one picked.
+void addOtherLipSyncEngines(va::VAEngine& engine, const vasdk::engine::ProviderSpec& configured,
+                            const va::engine::ProviderRegistry& registry, const std::string& modelsPath,
+                            const va::audio::AudioConfig& outputConfig) {
+    if (configured.id().empty()) return;
+    const va::engine::ProviderContext context{modelsPath, outputConfig, 0, nullptr};
+    std::string started;
+    registry.create<va::audio::LipSyncProvider>(configured, context, nullptr, &started);
+    for (const auto& id : registry.ids<va::audio::LipSyncProvider>()) {
+        if (id == started) continue;
+        vasdk::engine::ProviderSpec other;
+        other.set_id(id);
+        auto provider = registry.create<va::audio::LipSyncProvider>(other, context);
+        if (!provider || !provider->initialize(outputConfig)) continue;   // it logs why, a missing model say
+        engine.addProcessor(va::VAEngine::Slot::BeforeOutput,
+                            std::make_shared<va::pipeline::LipSyncProcessor>(provider, outputConfig));
+    }
+}
+#endif
+
 AppProcessors addAppProcessors(va::VAEngine& engine, const CliArgs& args, const AudioIO& io,
                                [[maybe_unused]] const std::string& modelsPath,
                                const va::audio::AudioConfig& inputConfig,
@@ -814,6 +837,9 @@ int main(int argc, char* argv[]) {
     engine->registerTool(WeatherTool{});
     engine->registerTool(TimeTool{});
     AppProcessors app = addAppProcessors(*engine, args, io, modelsPath, options.inputAudio, options.outputAudio);
+#ifdef VASDK_HAS_LIBDATACHANNEL_WEBRTC
+    if (io.webrtcPeer) addOtherLipSyncEngines(*engine, engineConfig.providers().lip_sync(), registry, modelsPath, options.outputAudio);
+#endif
     addConsoleListener(*engine);
     if (!args.recordTurnsPath.empty()) addTurnRecorder(*engine, args.recordTurnsPath);
     if (!engine->start(&error)) return -1;
