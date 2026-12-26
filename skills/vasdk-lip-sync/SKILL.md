@@ -32,12 +32,12 @@ Both are in `va::thirdparty::lipsync`. An app can write one in C, Python or Kotl
 
 ## Training LipSyncNet
 
-`tools/lipsync-training/`, run by hand, never in CI. Each script's docstring has its command and what to install.
+[`tools/lipsync-training/`](../../tools/lipsync-training/README.md), run by hand, never in CI. Its README has the setup, every command and the published model's settings.
 
 1. `align.py`: FLEURS recordings, their sounds placed by the Montreal Forced Aligner. `train` to learn from, `dev` to watch, `test` only for the evaluation set.
 2. `speak.py`: the same splits' sentences spoken by Kokoro, whose durations place the sounds. Some voices speak only outside `train`.
 3. `train.py`: the net, and its ONNX export.
-4. Copy the model to `<models_dir>/lipsync_net.onnx`, score it (`vasdk_provider_eval lipsync`), listen and look at it on the demo page.
+4. Copy `lipsync.onnx` to `<models_dir>/lipsync_net.onnx`, score it (`vasdk_provider_eval lipsync`), listen and look at it on the demo page.
 5. Publish it: upload it to [fatehbmz/vasdk-lipsync-net](https://huggingface.co/fatehbmz/vasdk-lipsync-net), pin the new revision in `VASDK_3P_IMPL/models/generate_manifest.py` and update the manifest and the baselines.
 
 **A new language** is data, not code: its FLEURS and MFA names in `align.py`'s `LANGUAGES`, its sounds in `visemes.py` (an unknown one stops the script; never map it to a guess), its clips in `tools/eval-data/build_lipsync_set.py`. Use only speech whose license allows training, and list it in the model's page and `THIRD_PARTY_NOTICES.md`: no audio from Phonon, NeuTTS or Supertonic.
