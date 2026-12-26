@@ -87,7 +87,7 @@ flowchart LR
 
 Each shape is decided from the 0.7 s of speech around it, 80 ms of them after it: `latencyMs()` reports those 80 ms, and the processor shows the shapes that much earlier. The net pads nothing, and the provider keeps the samples the next shape needs, so pieces of any size give the same shapes. It runs on the pipeline's thread. If the model fails to run, the mouth stops and the reply plays on.
 
-**Training** ([skill](../../skills/vasdk-lip-sync/SKILL.md#training-lipsyncnet)): neighbouring sounds overlap in the targets, as they do in a mouth, but closed lips and lip on teeth always complete, however short. Each example is changed in speed and pitch, level, equalization and bandwidth. Adding background noise was tried and didn't help. Sentences and synthetic voices in the training never appear in the scores. FLEURS doesn't say who speaks, so a recorded speaker could be in both.
+**Training** ([how to run it](../../tools/lipsync-training/README.md)): neighbouring sounds overlap in the targets, as they do in a mouth, but closed lips and lip on teeth always complete, however short. Each example is changed in speed and pitch, level, equalization and bandwidth. Adding background noise was tried and didn't help. Sentences and synthetic voices in the training never appear in the scores. FLEURS doesn't say who speaks, so a recorded speaker could be in both.
 
 ## Tests
 

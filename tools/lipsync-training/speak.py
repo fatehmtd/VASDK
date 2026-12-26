@@ -2,13 +2,14 @@
 durations place the sounds. Same output as align.py, whose recordings it adds TTS-like speech to.
 
     python3 tools/lipsync-training/speak.py --kokoro <folder> --fleurs <folder> --out <folder> \
-        --language ja-JP --split train --clips 1500
+        --language ja-JP --split train --clips 440
 
 --kokoro holds model.onnx, tokenizer.json and voices/*.bin (huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped,
 Apache 2.0, revision dd4401a9add81ac692d20e240d22ec9dda82cc29); --fleurs is align.py's, for the sentences only.
 Sentences stay in FLEURS's own splits, and HELD_OUT voices speak only outside train.
 
-Needs: pip install onnxruntime scipy numpy 'misaki[en,ja,zh]' unidic-lite, and spaCy's en_core_web_sm.
+Needs: pip install onnxruntime scipy numpy 'misaki[en,ja,zh]' unidic-lite, and spaCy's en_core_web_sm; then
+pip uninstall spacy-curated-transformers curated-transformers curated-tokenizers unidic (README.md says why).
 """
 
 import argparse
