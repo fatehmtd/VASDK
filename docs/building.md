@@ -102,6 +102,10 @@ cmake -B build -S . -DVASDK_DEPENDENCY_SOURCE=SYSTEM -DCMAKE_PREFIX_PATH=<where 
 
 With multi-config generators (Visual Studio, Xcode) the binaries land one level deeper, under a `Release/` subdirectory (e.g. `./build/VASDK_APP/Release/VASDK_Pipeline`). The apps print an error and exit if they can't find the models directory or a required provider wasn't built; check the CMake configure output, which lists exactly which providers were enabled.
 
+#### One ggml
+
+llama.cpp, whisper.cpp, Phonon and LocalVQE run on one ggml, v1.3.0, whichever of them are built: [`FetchGgml.cmake`](../VASDK_3P_IMPL/cmake/FetchGgml.cmake) makes it before llama.cpp and whisper.cpp, which then leave out the copies they bring. To move it, take a ggml release and the llama.cpp commit in that release's `scripts/sync-llama.last`, and change both pins together. NeuTTS is the exception: its patched ggml stays inside its own shared library ([why](providers/neutts.md#how-it-works)).
+
 ## Model files
 
 Model files are downloaded automatically during CMake configure, into `build/VASDK_3P_IMPL/models/`, when VASDK is the top-level project. `-DVASDK_DOWNLOAD_MODELS=OFF` turns every download off, and `-DVASDK_DOWNLOAD_MODELS_MAX_MB=200` skips the models over 200 MB. That is the default for a project that embeds VASDK and for the release presets, which get their models at run time instead, from the model store and `vasdk models pull` ([Models](models.md)). Both read one list, the model manifest ([`VASDK_3P_IMPL/models/manifest.json`](../VASDK_3P_IMPL/models/manifest.json)): each enabled provider pulls its model's files from their upstream host (HuggingFace for most) at a pinned revision, checks each one's SHA-256, and keeps what is already on disk and matches, so re-configuring is cheap. `-DVASDK_MODEL_MANIFEST=<file>` downloads from another manifest instead: a mirror, or models of your own. At runtime, both showcase apps locate that directory by searching for `VASDK_3P_IMPL/models` upward from the executable's location, so the default build layout just works.

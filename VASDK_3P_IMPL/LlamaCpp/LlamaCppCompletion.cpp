@@ -1,4 +1,5 @@
 #include "LlamaCppCompletion.h"
+#include "LlamaBatch.h"
 
 #include <llama.h>
 #include <spdlog/spdlog.h>
@@ -16,8 +17,10 @@ struct LlamaCppCompletion::Impl {
     llama_model* model = nullptr;
     llama_context* ctx = nullptr;
     llama_sampler* sampler = nullptr;
+    LlamaBatch batch;
 
     ~Impl() {
+        batch.reset();
         if (sampler) llama_sampler_free(sampler);
         if (ctx) llama_free(ctx);
         if (model) llama_model_free(model);
@@ -55,6 +58,7 @@ LlamaCppCompletion::LlamaCppCompletion(va::llm::LLMConfig config) : _config(std:
         _impl->model = nullptr;
         return;
     }
+    _impl->batch.reset(llama_batch_ext_init(_impl->ctx));
     _impl->sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (_config.temperature > 0.0f) {
         llama_sampler_chain_add(_impl->sampler, llama_sampler_init_temp(_config.temperature));
@@ -129,7 +133,8 @@ std::optional<std::string> LlamaCppCompletion::completeWithin(const std::vector<
     const int batchSize = static_cast<int>(llama_n_batch(_impl->ctx));
     for (size_t at = 0; at < tokens.size(); at += static_cast<size_t>(batchSize)) {
         const int count = std::min(batchSize, static_cast<int>(tokens.size() - at));
-        if (llama_decode(_impl->ctx, llama_batch_get_one(tokens.data() + at, count)) != 0) {
+        const bool last = at + static_cast<size_t>(count) == tokens.size();
+        if (!decodeTokens(_impl->ctx, _impl->batch.get(), tokens.data() + at, count, static_cast<llama_pos>(at), last)) {
             spdlog::warn("[LlamaCppCompletion] the prompt didn't decode");
             return std::nullopt;
         }
@@ -147,7 +152,7 @@ std::optional<std::string> LlamaCppCompletion::completeWithin(const std::vector<
         if (llama_vocab_is_eog(vocab, token)) break;
         const int size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
         if (size > 0) answer.append(piece, static_cast<size_t>(size));
-        if (llama_decode(_impl->ctx, llama_batch_get_one(&token, 1)) != 0) break;
+        if (!decodeTokens(_impl->ctx, _impl->batch.get(), &token, 1, static_cast<llama_pos>(tokens.size()) + i, true)) break;
     }
     if (answer.empty()) return std::nullopt;
     return answer;
