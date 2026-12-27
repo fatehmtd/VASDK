@@ -4,6 +4,7 @@
 // none loads a model or opens a connection before it starts.
 #include "ProviderCatalog/ProviderCatalog.h"
 
+#include <VASDK/GenericAudioSink.h>
 #include <VASDK/GenericAudioSource.h>
 #include <VASDK/GenericTranscriptionProvider.h>
 #include <VASDK/GenericVoiceSynthesisProvider.h>
@@ -177,6 +178,8 @@ int main() {
     providers::PocketOptions pocket;
     pocket.set_temperature(0.5f);
     pocket.set_decoder_batch_frames(6);
+    pocket.set_max_chunk_tokens(30);
+    pocket.set_chunk_pause_seconds(0.1f);
     pocket.set_prebuffer_ms(150);
     providers::NeuttsOptions neutts;
     neutts.set_voice("oscar");
@@ -205,7 +208,11 @@ int main() {
 
     providers::MiniAudioOptions miniaudio;
     miniaudio.set_buffer_seconds(10);
+    miniaudio.set_speaker_buffer_bytes(1 << 20);
     checkStage<va::audio::GenericAudioSource>(registry, "audio input", {
+        {"miniaudio", packed(miniaudio), Any(), "vasdk.providers.MiniAudioOptions"},
+    });
+    checkStage<va::audio::GenericAudioSink>(registry, "audio output", {
         {"miniaudio", packed(miniaudio), Any(), "vasdk.providers.MiniAudioOptions"},
     });
 

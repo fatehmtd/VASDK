@@ -1,8 +1,16 @@
 #pragma once
 #include <VASDK/GenericAudioSink.h>
+#include <cstddef>
 #include <memory>
 
 namespace va::thirdparty::audio {
+
+/** Settings of MiniAudioSink. */
+struct MiniAudioSinkOptions {
+    /** The FIFO between the pipeline and the device callback, in bytes (at least 4096): 8 MB holds
+     *  about 95 s of 44.1 kHz 16-bit mono speech. When it is full, writeAudio() waits. */
+    size_t bufferBytes = 8 * 1024 * 1024;
+};
 
 /**
  * @brief The MiniAudioSink class
@@ -14,7 +22,7 @@ namespace va::thirdparty::audio {
 class MiniAudioSink : public va::audio::GenericAudioSink
 {
 public:
-    MiniAudioSink();
+    explicit MiniAudioSink(MiniAudioSinkOptions options = {});
     ~MiniAudioSink();
 
     // GenericAudioSink interface

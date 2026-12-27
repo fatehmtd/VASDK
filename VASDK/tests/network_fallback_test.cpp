@@ -330,6 +330,19 @@ int main() {
         check(ask("my horn is quiet", 3) && late->calls == 3, "a request that fails at once");
         check(ask("my seat is wobbly", 4) && late->calls == 3, "rests the LLM: not asked on the next turn");
         lateSession->stop();
+
+        // llm.retry_after_ms: 0 never rests it.
+        lateConfig.mutable_llm()->set_retry_after_ms(0);
+        auto failing = std::make_shared<LateLlm>();
+        failing->slow = false;
+        lateOptions.llmCompletion = failing;
+        lateOptions.transport = std::make_shared<fakes::FakeTransport>();
+        lateSession = VAEngine::create(lateConfig, lateRegistry, lateOptions, &error);
+        if (!lateSession) { std::fprintf(stderr, "  %s\n", error.c_str()); return 1; }
+        lateSession->addListener(lateEvents.listener());
+        check(lateSession->start(&error), "starts: " + error);
+        check(ask("my horn is quiet", 5) && ask("my seat is wobbly", 6) && failing->calls == 2, "retry_after_ms 0: asked on every turn");
+        lateSession->stop();
     }
 
     // An LLM-only session (no agent) with the LLM elsewhere: offline, the user hears why there's

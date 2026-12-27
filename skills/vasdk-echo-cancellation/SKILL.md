@@ -27,7 +27,7 @@ Sinks that report what they play: MiniAudio and AAudio. SDL doesn't, and WebRTC 
 - **Silence counts.** The two signals are matched by sample count, so a block of silence not reported shifts everything after it.
 - `played` is what sounded *during* the microphone's samples. Its echo comes tens to hundreds of milliseconds later, and the engine finds that delay.
 - Pieces come in any size and `cancelEcho()` writes exactly `numSamples` each time. A fixed block size becomes a fixed delay, reported by `getLatencySamples()`.
-- The processor stops calling the engine after a second of silence and replays the last 100 ms (or its latency) when speech returns: don't build a second bypass into the engine.
+- The processor stops calling the engine after a second of silence (`restAfterMs`) and replays the last 100 ms (`warmUpMs`, or its latency) when speech returns: don't build a second bypass into the engine.
 - `reset()` must leave nothing of the last conversation: a runtime reuses instances.
 
 ## Adding one

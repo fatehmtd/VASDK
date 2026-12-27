@@ -305,6 +305,18 @@ void toolCallSpeaksNothing() {
     check(rig.recorder->snapshot().empty(), "tool-call reply speaks nothing");
 }
 
+// A model that only ever asks for tools is stopped after setMaxToolCallDepth rounds.
+void toolRoundsAreLimited() {
+    Rig rig("", false, true);
+    for (const char* order : {"1", "2", "3", "4", "5"})   // the same call again would be stopped earlier
+        rig.http->replies.push_back(std::string(R"({"tools": [{"tool": "lookup_order", "args": {"id": ")") + order + R"("}}]})");
+    rig.llm->setMaxToolCallDepth(2);
+    rig.userSays("Where is my order?");
+    waitUntil([&] { return rig.http->finished == 3; });
+    std::this_thread::sleep_for(300ms);
+    check(rig.http->requests == 3, "the turn's request and two rounds, no more");
+}
+
 void toolRoundTripWithFiller() {
     Rig rig("", false, true);
     rig.http->replies = {R"({"tools": [{"tool": "lookup_order", "args": {}}]})",
@@ -588,6 +600,7 @@ int main() {
     streamsSentencesThenTail(true);
     bargeInAbortsAndRollsBack();
     toolCallSpeaksNothing();
+    toolRoundsAreLimited();
     toolRoundTripWithFiller();
     speculationConfirmed();
     speculationReplacedWhenFinalDiffers();

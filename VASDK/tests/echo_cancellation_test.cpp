@@ -143,6 +143,28 @@ TEST(PlaybackReference, AStalledSpeakerIsNotTakenForItsClock) {
     EXPECT_NEAR(*reference.clockDifferencePpm(), 625.0, 20.0);
 }
 
+TEST(PlaybackReference, ItsOptionsReplaceTheDefaults) {
+    audio::PlaybackReferenceOptions options;
+    options.longestUnreadMs = 1000;
+    options.clockCheckMs = 500;
+    options.spareMs = 5;
+    options.stallMs = 200;
+    audio::PlaybackReference reference(float16k, float16k, options);
+    CountingSpeaker speaker(reference);
+    for (int second = 0; second < 3; ++second) speaker.play(16000);
+    EXPECT_EQ(read(reference, 32000).back(), 48000.0f) << "the newest";
+    speaker.play(16000 * 2);
+    EXPECT_EQ(read(reference, 1600).front(), 64001.0f) << "one second kept, not two";
+    // 900 ms wait now: after a whole half second of that, a check leaves 5 ms
+    for (int frame = 0; frame < 10; ++frame) {
+        speaker.play(1600);
+        read(reference, 1600);
+    }
+    speaker.play(1600);
+    const auto newest = static_cast<int64_t>(read(reference, 1600).back());
+    EXPECT_EQ(speaker.played() - newest, 80);
+}
+
 TEST(PlaybackReference, GivesTheMicrophonesRateChannelsAndFormat) {
     const audio::AudioConfig speaker{48000, AudioFormat::FLOAT, 2};
     audio::PlaybackReference reference(speaker, {16000, AudioFormat::SHORT, 2});
@@ -241,7 +263,7 @@ protected:
         start();
     }
     void start() {
-        processor = std::make_shared<pipeline::EchoCancellationProcessor>(engine, short16k);
+        processor = std::make_shared<pipeline::EchoCancellationProcessor>(engine, short16k, options);
         processor->setRawAudioRingBuffer(raw);
         processor->setCleanAudioRingBuffer(clean);
         ASSERT_TRUE(processor->initialize());
@@ -288,6 +310,7 @@ protected:
         return -1;
     }
 
+    pipeline::EchoCancellationOptions options;
     size_t frame = 1600;
     size_t now = 0;
     std::vector<int16_t> playedSoFar, user, microphone, output;
@@ -329,6 +352,16 @@ TEST_P(EchoCancellationRestTest, NothingJumpsWhenTheEngineRests) {
 INSTANTIATE_TEST_SUITE_P(Shapes, EchoCancellationRestTest,
                          ::testing::Values(Shape{0, 1600}, Shape{256, 1600}, Shape{500, 160}, Shape{4000, 1600}),
                          [](const auto& info) { return "Latency" + std::to_string(info.param.latency) + "Frame" + std::to_string(info.param.frame); });
+
+TEST_F(EchoCancellationTest, RestsAsSoonAsItsOptionsSay) {
+    options.restAfterMs = 0;
+    options.warmUpMs = 0;
+    build(0, 1600);
+    run(5, false);
+    EXPECT_EQ(engine->calls, 0) << "nothing played yet";
+    run(5, true);
+    EXPECT_EQ(engine->calls, 5) << "only while the speaker plays, and nothing before it";
+}
 
 TEST_F(EchoCancellationTest, AnEngineThatFailsLetsTheMicrophoneThrough) {
     build(256, 1600);

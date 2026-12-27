@@ -28,6 +28,10 @@ struct PocketVoiceSynthesisOptions {
     int prebufferMs = 250;
     /** Latent frames decoded to audio at a time: fewer start speech sooner, more decode faster. */
     int decoderBatchFrames = 12;
+    /** Sentences are grouped up to this many tokens and spoken in one go. */
+    int maxChunkTokens = 50;
+    /** Silence between two such groups. */
+    float chunkPauseSeconds = 0.25f;
 };
 
 /**

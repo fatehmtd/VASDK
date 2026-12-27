@@ -59,6 +59,7 @@ Local providers are also measured on real speech (`-DVASDK_DOWNLOAD_EVAL_DATA=ON
 4. **New core components follow the existing ones**: a generic provider interface in `VASDK/include/VASDK/` plus a processor that drives any implementation of it (as `SpeakerEmbeddingProvider.h` + `SpeakerIdentificationProcessor.h`). The interface is generic enough that a 3P implementation is self-contained: it implements the interface and nothing else.
 5. **Every platform.** A feature reaches the C API, Python and Android ([vasdk-bindings](skills/vasdk-bindings/SKILL.md)).
 6. **Full names**, no abbreviations and no prefixes: `_backchannelConfig`, not `_bc`; a constant is `sampleRate`, not `kSampleRate`.
+7. **Tuning values are options.** A limit, timeout, buffer or threshold someone may want to change is a field with a default in an options struct, reachable from the engine config, not a constant in a source file. Facts stay constants: a model's dimensions, a file format's codes, word tables.
 
 ### Third-party integrations
 

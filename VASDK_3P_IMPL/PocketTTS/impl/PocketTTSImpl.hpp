@@ -50,10 +50,12 @@ public:
         float temperature        = 0.7f;
         /// Seconds of silence appended after each utterance.
         float silenceDuration    = 0.3f;
-        /// Number of latent frames batched per mimi_decoder call.
-        /// The streaming path uses JS constants (3 first / 12 normal); this
-        /// field is kept for external API compatibility only.
+        /// Latent frames batched per mimi_decoder call, after the first call's 3 (or fewer).
         int   decoderBatchFrames = 12;
+        /// Sentences are grouped up to this many tokens (Python MAX_TOKEN_PER_CHUNK).
+        int   maxChunkTokens     = 50;
+        /// Seconds of silence between two groups (JS CHUNK_GAP_SEC).
+        float chunkPause         = 0.25f;
         /// Active voice name (looked up in the loaded voices on each synthesize call).
         std::string voiceName    = "cosette";
     };

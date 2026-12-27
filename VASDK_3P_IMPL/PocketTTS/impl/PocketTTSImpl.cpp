@@ -27,7 +27,6 @@ namespace {
 
 constexpr float  eosThreshold    = -4.0f; // Python DEFAULT_EOS_THRESHOLD
 constexpr int    frameLimit       = 500;    // absolute cap on AR loop length
-constexpr int    maxChunkTokens  = 50;     // Python MAX_TOKEN_PER_CHUNK
 
 // Python TTSModel._estimate_max_gen_len: gen budget scales with the text length
 // instead of always running to the absolute cap when EOS is missed.
@@ -933,16 +932,16 @@ void PocketTTSImpl::synthesize(const std::string& text,
 
     // Sentence-aware chunking - matches JS splitIntoBestSentences:
     //   split normalised text at .!? boundaries, merge adjacent sentences
-    //   into chunks whose token count stays within maxChunkTokens.
-    const auto textChunks = chunkBySentences(normalized, maxChunkTokens);
+    //   into chunks whose token count stays within params.maxChunkTokens.
+    const auto textChunks = chunkBySentences(normalized, params.maxChunkTokens);
     if (textChunks.empty()) return;
     spdlog::debug("[PocketTTS] {} sentence chunk(s)", textChunks.size());
 
     // JS mimi-decoder streaming constants
     constexpr int fadeSamples        = 480;   // 20 ms @ 24 kHz
-    constexpr int firstChunkFrames   = 3;     // JS: FIRST_CHUNK_FRAMES
-    constexpr int normalChunkFrames  = 12;    // JS: NORMAL_CHUNK_FRAMES
-    constexpr int interChunkSamples  = 6000;  // JS: CHUNK_GAP_SEC=0.25 s * 24 kHz
+    const int     firstChunkFrames   = std::min(3, params.decoderBatchFrames);   // JS: FIRST_CHUNK_FRAMES
+    const int     normalChunkFrames  = params.decoderBatchFrames;   // JS: NORMAL_CHUNK_FRAMES
+    const int     interChunkSamples  = static_cast<int>(24000 * params.chunkPause);
 
     for (size_t chunkIdx = 0; chunkIdx < textChunks.size(); ++chunkIdx) {
         if (cancelFlag.load()) return;
@@ -1090,8 +1089,8 @@ void PocketTTSImpl::synthesize(const std::string& text,
             }
         }
 
-        // Inter-chunk silence (JS: CHUNK_GAP_SEC=0.25 between sentence chunks)
-        if (chunkEnded && chunkIdx + 1 < textChunks.size() && !cancelFlag.load())
+        // Inter-chunk silence (JS: CHUNK_GAP_SEC between sentence chunks)
+        if (interChunkSamples > 0 && chunkEnded && chunkIdx + 1 < textChunks.size() && !cancelFlag.load())
             onChunk(std::vector<float>(interChunkSamples, 0.0f));
     }
 

@@ -18,7 +18,13 @@ In C++, `va::thirdparty::audio::MiniAudioSourceOptions` (in [`MiniAudioSource.h`
 | --- | --- | --- |
 | `bufferSeconds` | `30` | Captured audio the source can hold before the oldest is overwritten, in seconds of the configured format. Several seconds absorb a stalled reader. |
 
-`MiniAudioSink` takes no options. In an engine config, `audio_input`'s `MiniAudioOptions` message ([options.proto](../../VASDK_3P_IMPL/ProviderCatalog/proto/vasdk/providers/options.proto)) sets `buffer_seconds` (`bufferSeconds`).
+And `MiniAudioSinkOptions` (in [`MiniAudioSink.h`](../../VASDK_3P_IMPL/MiniAudio/MiniAudioSink.h)):
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `bufferBytes` | `8 * 1024 * 1024` | Speech queued for the device, in bytes (at least 4096): 8 MB holds about 95 s of 44.1 kHz 16-bit mono. When it is full, the voice waits. |
+
+In an engine config, the `MiniAudioOptions` message of `audio_input` and `audio_output` ([options.proto](../../VASDK_3P_IMPL/ProviderCatalog/proto/vasdk/providers/options.proto)) sets `buffer_seconds` (the microphone's `bufferSeconds`) and `speaker_buffer_bytes` (the speaker's `bufferBytes`).
 
 ## Models and licenses
 

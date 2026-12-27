@@ -119,7 +119,7 @@ public:
     }
 
     /** @brief With a sink that reports what it plays (GenericAudioSink::setReferenceCallback). */
-    bool enablePlaybackReference() override;
+    bool enablePlaybackReference(const audio::PlaybackReferenceOptions& options = {}) override;
 
 private:
     /**

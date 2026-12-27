@@ -2,6 +2,7 @@
 
 #include <VASDK/vasdk_export.h>
 #include "CommonAudioUtils.h"
+#include "PlaybackReferenceOptions.h"
 #include "QueuedVoiceSynthesisProvider.h"   // StreamResampler
 
 #include <cstddef>
@@ -25,14 +26,14 @@ namespace audio {
  * - Too little written yet (the threads' timing, a slower speaker clock, a stopped speaker): the
  *   rest is silence.
  * - Audio that goes on waiting longer than the timing explains (a faster speaker clock, a capture
- *   thread that stalled) is dropped, checked every two seconds, so the pairing doesn't drift.
- * - How far the two clocks differ is logged every minute, a stalled device when it happens, and each
+ *   thread that stalled) is dropped at each check (clockCheckMs), so the pairing doesn't drift.
+ * - How far the two clocks differ is logged every clockReportSeconds, a stalled device when it happens, and each
  *   correction at debug level.
  */
 class VASDK_EXPORT PlaybackReference {
 public:
     /** @param playback The format write() gets. @param microphone The format read() gives. */
-    PlaybackReference(const AudioConfig& playback, const AudioConfig& microphone);
+    PlaybackReference(const AudioConfig& playback, const AudioConfig& microphone, const PlaybackReferenceOptions& options = {});
 
     /** @brief What the speaker plays next, silence included. For the device's thread: it only copies. */
     void write(const char* played, size_t bytes);
@@ -55,10 +56,13 @@ public:
 
 private:
     void convertWritten();
+    size_t microphoneSamples(int milliseconds) const;
     void measureClocks(size_t dropped);   // at each check, with what it dropped
 
     AudioConfig _playback;
     AudioConfig _microphone;
+    PlaybackReferenceOptions _options;
+    size_t _longestUnreadBytes;
 
     std::mutex _mutex;                // guards _written
     std::vector<char> _written;       // as played, not converted yet
@@ -77,7 +81,7 @@ private:
     bool _measuring = false;
     int64_t _corrected = 0;           // dropped minus filled in, since the start
     int64_t _firstLead = 0;
-    size_t _measuredSamples = 0, _measuredChecks = 0, _corrections = 0;
+    size_t _measuredSamples = 0, _unreportedSamples = 0, _corrections = 0;
     std::optional<double> _clockDifferencePpm;
 };
 

@@ -8,30 +8,27 @@
 namespace va {
 namespace audio {
 
-namespace {
-constexpr size_t longestUnreadSeconds = 2;   // nobody reads: keep only the newest
-constexpr size_t checkSeconds = 2;
-constexpr size_t spareMs = 2;                // backlog kept for the threads' timing
-constexpr size_t stallMs = 20;               // more than this at one check is no clock: a device stalled
-constexpr size_t checksPerReport = 30;       // a minute
-} // namespace
-
-PlaybackReference::PlaybackReference(const AudioConfig& playback, const AudioConfig& microphone)
-    : _playback(playback), _microphone(microphone) {
+PlaybackReference::PlaybackReference(const AudioConfig& playback, const AudioConfig& microphone, const PlaybackReferenceOptions& options)
+    : _playback(playback), _microphone(microphone), _options(options) {
+    const size_t longestUnreadSamples = static_cast<size_t>(std::max(options.longestUnreadMs, 100)) * static_cast<size_t>(playback.sampleRate) / 1000;
+    _longestUnreadBytes = longestUnreadSamples * static_cast<size_t>(playback.getSampleSizeInBytes());
     _resampler.reset(playback.sampleRate, microphone.sampleRate);
-    _written.reserve(longestUnreadSeconds * playback.sampleRate * playback.getSampleSizeInBytes());
+    _written.reserve(_longestUnreadBytes);
 }
 
 void PlaybackReference::write(const char* played, size_t bytes) {
-    const size_t longest = longestUnreadSeconds * _playback.sampleRate * _playback.getSampleSizeInBytes();
     std::lock_guard<std::mutex> lock(_mutex);
-    if (bytes > longest) {
-        played += bytes - longest;
-        bytes = longest;
+    if (bytes > _longestUnreadBytes) {
+        played += bytes - _longestUnreadBytes;
+        bytes = _longestUnreadBytes;
     }
-    if (_written.size() + bytes > longest)
-        _written.erase(_written.begin(), _written.begin() + static_cast<std::ptrdiff_t>(_written.size() + bytes - longest));
+    if (_written.size() + bytes > _longestUnreadBytes)
+        _written.erase(_written.begin(), _written.begin() + static_cast<std::ptrdiff_t>(_written.size() + bytes - _longestUnreadBytes));
     _written.insert(_written.end(), played, played + bytes);
+}
+
+size_t PlaybackReference::microphoneSamples(int milliseconds) const {
+    return static_cast<size_t>(std::max(milliseconds, 0)) * static_cast<size_t>(_microphone.sampleRate) / 1000;
 }
 
 void PlaybackReference::convertWritten() {
@@ -71,9 +68,9 @@ std::shared_ptr<const std::vector<char>> PlaybackReference::read(size_t numSampl
 
     _leastWaiting = std::min(_leastWaiting, _waiting.size());
     _samplesSinceCheck += numSamples;
-    if (_samplesSinceCheck >= checkSeconds * static_cast<size_t>(_microphone.sampleRate)) {
+    if (_samplesSinceCheck >= microphoneSamples(_options.clockCheckMs)) {
         // What always waited was never needed to bridge the threads' timing: it is only late
-        const size_t spare = spareMs * static_cast<size_t>(_microphone.sampleRate) / 1000;
+        const size_t spare = microphoneSamples(_options.spareMs);
         const size_t late = _leastWaiting > 2 * spare ? _leastWaiting - spare : 0;
         drop(late);
         if (_started) measureClocks(late);
@@ -98,7 +95,7 @@ void PlaybackReference::measureClocks(size_t dropped) {
         spdlog::debug("[PlaybackReference] Lined up again: dropped {:.1f} ms, filled {:.1f} ms with silence",
                       dropped / samplesPerMs, _silentSinceCheck / samplesPerMs);
     }
-    if (correction > stallMs * samplesPerMs) {
+    if (correction > microphoneSamples(_options.stallMs)) {
         if (_measuring)
             spdlog::info("[PlaybackReference] The speaker or the microphone stalled for about {:.0f} ms; measuring their clocks afresh",
                          correction / samplesPerMs);
@@ -109,14 +106,17 @@ void PlaybackReference::measureClocks(size_t dropped) {
     if (!_measuring) {
         _measuring = true;
         _firstLead = lead;
-        _measuredSamples = _measuredChecks = _corrections = 0;
+        _measuredSamples = _unreportedSamples = _corrections = 0;
         return;
     }
     _measuredSamples += _samplesSinceCheck;
+    _unreportedSamples += _samplesSinceCheck;
     _clockDifferencePpm = 1e6 * static_cast<double>(lead - _firstLead) / static_cast<double>(_measuredSamples);
-    if (++_measuredChecks % checksPerReport == 0)
+    if (_options.clockReportSeconds > 0 && _unreportedSamples >= static_cast<size_t>(_options.clockReportSeconds) * static_cast<size_t>(_microphone.sampleRate)) {
+        _unreportedSamples = 0;
         spdlog::info("[PlaybackReference] The speaker's clock runs {:+.0f} ppm against the microphone's, over {:.0f} min ({} corrections)",
                      *_clockDifferencePpm, static_cast<double>(_measuredSamples) / _microphone.sampleRate / 60.0, _corrections);
+    }
 }
 
 } // namespace audio

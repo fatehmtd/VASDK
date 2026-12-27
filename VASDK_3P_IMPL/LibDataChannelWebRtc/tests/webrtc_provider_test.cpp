@@ -106,7 +106,10 @@ double rms(const std::vector<int16_t>& v, size_t from) {
 }
 
 void loopbackTest() {
-    va::thirdparty::transport::LibDataChannelWebRtcProvider provider(va::thirdparty::transport::LibDataChannelWebRtcOptions{{}});  // host candidates only
+    va::thirdparty::transport::LibDataChannelWebRtcOptions options;
+    options.iceServers.clear();  // host candidates only
+    options.mediaTimeoutMs = 2000;
+    va::thirdparty::transport::LibDataChannelWebRtcProvider provider(options);
     std::mutex m;
     std::vector<int16_t> received;
     std::atomic<int> connects{0};
@@ -197,12 +200,12 @@ void loopbackTest() {
     check(rtpFromProvider >= 15, "provider audio reached the offerer as Opus RTP");
     std::printf("offerer got %d RTP packets from provider\n", rtpFromProvider.load());
 
-    // The offerer closing is seen via SCTP (data channel); without one the 5 s media watchdog catches it.
+    // The offerer closing is seen via SCTP (data channel); without one the media watchdog (mediaTimeoutMs) catches it.
     pc->close();
     auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < 200 && provider.isConnected(); ++i) std::this_thread::sleep_for(50ms);
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
-    check(!provider.isConnected() && ms < 7000, "provider sees the peer leave within the media timeout");
+    check(!provider.isConnected() && ms < 4000, "provider sees the peer leave within the media timeout");
     std::printf("peer leave detected after %lld ms\n", static_cast<long long>(ms));
     provider.close();
 }

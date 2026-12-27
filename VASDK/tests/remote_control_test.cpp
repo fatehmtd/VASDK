@@ -145,8 +145,25 @@ int main() {
           }),
           "its reply arrives on the event stream");
 
+    // kept_events: a late client gets only the last one, not the reply before it.
+    remote.reset();
+    config.set_kept_events(1);
+    remote = engine::RemoteControl::start(*session, config, &error);
+    check(remote != nullptr, "it starts again: " + error);
+    if (!remote) return 1;
+    session->injectUserText("hours");
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));   // several events: the user's words, the reply, its states
+    httplib::Client late("127.0.0.1", remote->port());
+    std::string first;
+    late.Get("/events?token=s3cret-token", [&](const char* data, size_t length) {
+        first.assign(data, length);
+        return false;
+    });
+    check(first.rfind("id: ", 0) == 0 && first.find("\nid: ") == std::string::npos, "kept_events 1: a late client gets only the last: " + first);
+
     // Observe only: events, no commands.
     remote.reset();
+    config.clear_kept_events();
     config.set_mode(vasdk::engine::RemoteControl::OBSERVE);
     auto observer = engine::RemoteControl::start(*session, config, &error);
     check(observer != nullptr, "an observer starts: " + error);

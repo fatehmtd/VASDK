@@ -247,6 +247,8 @@ message PocketOptions {
   optional float temperature = 6;               // sampling; unset: 0.7
   optional float silence_duration_seconds = 7;  // after each utterance; unset: 0.3
   optional int32 decoder_batch_frames = 8;      // latent frames decoded to audio at a time; unset: 12
+  optional int32 max_chunk_tokens = 9;          // sentences grouped up to this many tokens; unset: 50
+  optional float chunk_pause_seconds = 10;      // silence between two such groups; unset: 0.25
 }
 
 // neutts.
@@ -308,11 +310,15 @@ message LibDataChannelWebRtcOptions {
   uint32 port = 2;                  // the signaling server's port; unset: VASDK_WEBRTC_PORT, then 8080
   string host = 3;                  // unset: 127.0.0.1. There's no authentication: keep loopback unless the network is trusted
   string page = 4;                  // the HTML served at GET /; unset: VASDK_WEBRTC_PAGE, then VASDK's demo page (assets/webrtc/index.html)
+  optional int32 gathering_timeout_ms = 5;   // the answer waits this long for network addresses, then goes with those it has; unset: 10000
+  optional int32 media_timeout_ms = 6;       // a peer that sends no audio for this long is dropped; unset: 5000
+  optional int32 max_concealed_packets = 7;  // lost packets made up for in a row (20 ms each); unset: 5
 }
 
-// Microphone: miniaudio (providers.audio_input).
+// Microphone and speaker: miniaudio (providers.audio_input, providers.audio_output).
 message MiniAudioOptions {
-  optional int32 buffer_seconds = 1;  // captured audio held before the oldest is overwritten; unset: 30
+  optional int32 buffer_seconds = 1;  // microphone: captured audio held before the oldest is overwritten; unset: 30
+  optional int32 speaker_buffer_bytes = 2;  // speaker: speech queued for the device before the voice has to wait; unset: 8 MB
 }
 
 // Microphone and speaker on Android: aaudio (providers.audio_input, providers.audio_output).

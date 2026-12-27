@@ -291,6 +291,36 @@ TEST_F(EchoCancellationSessionTest, OnlyTheUserInterruptsTheAssistant) {
     EXPECT_GT(*dspPeak, 1000) << "the DSP reads what echo cancellation wrote";
 }
 
+// Keeps how it was asked to line the two up.
+class ReferenceTransport : public fakes::FakeTransport {
+public:
+    bool enablePlaybackReference(const audio::PlaybackReferenceOptions& options) override {
+        asked = options;
+        return true;
+    }
+    audio::PlaybackReferenceOptions asked;
+};
+
+TEST_F(EchoCancellationSessionTest, TheConfigSetsHowTheReferenceIsLinedUp) {
+    config.mutable_providers()->clear_audio_input();
+    config.mutable_providers()->clear_audio_output();
+    config.mutable_providers()->mutable_echo_cancellation()->set_id("correlating");
+    auto* settings = config.mutable_echo_cancellation();
+    settings->set_longest_unread_ms(3000);
+    settings->set_clock_check_ms(1000);
+    settings->set_spare_ms(4);
+    settings->set_clock_report_seconds(0);
+    auto transport = std::make_shared<ReferenceTransport>();
+    VAEngine::Options options;
+    options.transport = transport;
+    ASSERT_NO_FATAL_FAILURE(start(options));
+    EXPECT_EQ(transport->asked.longestUnreadMs, 3000);
+    EXPECT_EQ(transport->asked.clockCheckMs, 1000);
+    EXPECT_EQ(transport->asked.spareMs, 4);
+    EXPECT_EQ(transport->asked.clockReportSeconds, 0);
+    EXPECT_EQ(transport->asked.stallMs, audio::PlaybackReferenceOptions().stallMs) << "unset: the default";
+}
+
 TEST_F(EchoCancellationSessionTest, ATransportWithoutAReferenceStillWorks) {
     config.mutable_providers()->clear_audio_input();
     config.mutable_providers()->clear_audio_output();

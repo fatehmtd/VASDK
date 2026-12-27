@@ -22,12 +22,6 @@
 namespace va::thirdparty::transport {
 
 namespace {
-constexpr int maxConcealedPackets = 5;        // conceal at most 100 ms per gap; longer gaps stay silent
-constexpr auto gatheringTimeout = std::chrono::seconds(10);
-// Browsers send RTP continuously (even muted), so silence this long means the peer is gone -
-// usually much sooner than ICE consent expiry (~30 s) when no DTLS close alert arrives.
-constexpr auto mediaTimeout = std::chrono::seconds(5);
-
 int64_t nowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -45,7 +39,7 @@ std::string lower(std::string s) {
 
 struct LibDataChannelWebRtcProvider::Impl : std::enable_shared_from_this<Impl> {
     va::network::WebRtcInterface* owner = nullptr;
-    std::vector<std::string> iceServers;
+    LibDataChannelWebRtcOptions options;
     int inRate = 0;
     int outRate = 0;
 
@@ -141,7 +135,7 @@ struct LibDataChannelWebRtcProvider::Impl : std::enable_shared_from_this<Impl> {
         reorder.push(header->seqNumber(), RtpReorderBuffer::Payload(msg.begin() + begin, msg.begin() + end),
             [this](const RtpReorderBuffer::Payload& p) { decode(p); },
             [this](int lost) {
-                for (int i = 0; i < std::min(lost, maxConcealedPackets) && lastPacketSamples > 0; ++i)
+                for (int i = 0; i < std::min(lost, options.maxConcealedPackets) && lastPacketSamples > 0; ++i)
                     emit(opus_decode(decoder, nullptr, 0, pcmBuf.data(), lastPacketSamples, 0));
             });
     }
@@ -158,9 +152,8 @@ struct LibDataChannelWebRtcProvider::Impl : std::enable_shared_from_this<Impl> {
         std::unique_lock<std::mutex> lock(watchdogMutex);
         while (!watchdogCv.wait_for(lock, std::chrono::milliseconds(500), [this] { return watchdogStop; })) {
             if (!connected) continue;
-            if (nowMs() - lastMediaMs > std::chrono::duration_cast<std::chrono::milliseconds>(mediaTimeout).count()) {
-                spdlog::info("[LibDataChannelWebRtc] No media from peer for {} s - dropping it",
-                             std::chrono::duration_cast<std::chrono::seconds>(mediaTimeout).count());
+            if (nowMs() - lastMediaMs > options.mediaTimeoutMs) {
+                spdlog::info("[LibDataChannelWebRtc] No media from peer for {} ms - dropping it", options.mediaTimeoutMs);
                 lock.unlock();
                 resetPeer();
                 lock.lock();
@@ -177,7 +170,7 @@ LibDataChannelWebRtcProvider::LibDataChannelWebRtcProvider(LibDataChannelWebRtcO
     : _impl(std::make_shared<Impl>())
 {
     _impl->owner = this;
-    _impl->iceServers = std::move(options.iceServers);
+    _impl->options = std::move(options);
 }
 
 LibDataChannelWebRtcProvider::~LibDataChannelWebRtcProvider() {
@@ -338,7 +331,7 @@ std::string LibDataChannelWebRtcProvider::handleOffer(const std::string& offerSd
         impl->resetPeer();
 
         rtc::Configuration config;
-        for (auto& url : impl->iceServers) config.iceServers.emplace_back(url);
+        for (auto& url : impl->options.iceServers) config.iceServers.emplace_back(url);
         auto pc = std::make_shared<rtc::PeerConnection>(config);
 
         uint32_t ssrc = std::random_device{}();
@@ -401,7 +394,7 @@ std::string LibDataChannelWebRtcProvider::handleOffer(const std::string& offerSd
         }
 
         pc->setRemoteDescription(offer);  // auto-negotiation creates the answer and starts gathering
-        if (gathered->get_future().wait_for(gatheringTimeout) != std::future_status::ready)
+        if (gathered->get_future().wait_for(std::chrono::milliseconds(impl->options.gatheringTimeoutMs)) != std::future_status::ready)
             spdlog::warn("[LibDataChannelWebRtc] ICE gathering timed out; answering with what we have");
 
         auto answer = pc->localDescription();

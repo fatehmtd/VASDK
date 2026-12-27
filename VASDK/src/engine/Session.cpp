@@ -136,8 +136,8 @@ bool profileIsAnthropic(const vasdk::engine::LlmConfig& llm, const vasdk::engine
 // each turn doesn't wait out the timeout of an LLM that can't be reached.
 class GatedCompletion : public llm::Completion {
 public:
-    GatedCompletion(std::shared_ptr<const llm::Completion> inner, std::shared_ptr<std::atomic<bool>> offline)
-        : _inner(std::move(inner)), _offline(std::move(offline)) {}
+    GatedCompletion(std::shared_ptr<const llm::Completion> inner, std::shared_ptr<std::atomic<bool>> offline, long long retryAfterMs)
+        : _inner(std::move(inner)), _offline(std::move(offline)), _retryAfterMs(retryAfterMs), _failedAt(-retryAfterMs) {}
     std::optional<std::string> complete(const std::vector<llm::ConversationMessage>& messages) const override {
         return completeWithin(messages, 0);
     }
@@ -146,17 +146,17 @@ public:
         using namespace std::chrono;
         const auto clock = [] { return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(); };
         const auto now = clock();
-        if (*_offline || now - _failedAt.load() < retryAfterMs) return std::nullopt;
+        if (*_offline || now - _failedAt.load() < _retryAfterMs) return std::nullopt;
         auto reply = timeLimitMs > 0 ? _inner->completeWithin(messages, timeLimitMs) : _inner->complete(messages);
         if (!reply && (timeLimitMs <= 0 || clock() - now < timeLimitMs)) _failedAt = now;
         return reply;
     }
 
 private:
-    static constexpr long long retryAfterMs = 30000;
     std::shared_ptr<const llm::Completion> _inner;
     std::shared_ptr<std::atomic<bool>> _offline;
-    mutable std::atomic<long long> _failedAt{-retryAfterMs};
+    long long _retryAfterMs;
+    mutable std::atomic<long long> _failedAt;
 };
 
 // The config's turn_taking.backchannel values replace the app's, one by one.
@@ -412,9 +412,19 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
     state->transportInput->addTransport(options.transport);
     state->trigger = std::make_shared<pipeline::TriggerProcessor>();
     if (providers.echoCancellation) {
-        if (!transport.enablePlaybackReference())
+        const auto& settings = config.echo_cancellation();
+        audio::PlaybackReferenceOptions reference;
+        if (settings.has_longest_unread_ms()) reference.longestUnreadMs = settings.longest_unread_ms();
+        if (settings.has_clock_check_ms()) reference.clockCheckMs = settings.clock_check_ms();
+        if (settings.has_spare_ms()) reference.spareMs = settings.spare_ms();
+        if (settings.has_stall_ms()) reference.stallMs = settings.stall_ms();
+        if (settings.has_clock_report_seconds()) reference.clockReportSeconds = settings.clock_report_seconds();
+        pipeline::EchoCancellationOptions cancellation;
+        if (settings.has_rest_after_ms()) cancellation.restAfterMs = settings.rest_after_ms();
+        if (settings.has_warm_up_ms()) cancellation.warmUpMs = settings.warm_up_ms();
+        if (!transport.enablePlaybackReference(reference))
             spdlog::warn("{} {} doesn't say what the speaker plays: no echo cancellation", state->logTag, transport.getName());
-        state->echoCancellation = std::make_shared<pipeline::EchoCancellationProcessor>(providers.echoCancellation, audioOptions.inputAudio);
+        state->echoCancellation = std::make_shared<pipeline::EchoCancellationProcessor>(providers.echoCancellation, audioOptions.inputAudio, cancellation);
         state->echoCancellation->setRawAudioRingBuffer(providers.ringBuffer);
         state->echoCancellation->setCleanAudioRingBuffer(providers.echoCancelledRingBuffer);
     }
@@ -591,6 +601,7 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
                                                        ? llmSettings.speculative_min_words() : 3);
         state->llm->setToolFillerPhrases({llmSettings.tool_filler_phrases().begin(),
                                           llmSettings.tool_filler_phrases().end()});
+        if (llmSettings.has_max_tool_call_depth()) state->llm->setMaxToolCallDepth(llmSettings.max_tool_call_depth());
         // The profiles the conversation may switch to, turn by turn: those of its API
         std::map<std::string, llm::LLMConfig> conversationProfiles;
         for (const auto& profile : config.llm_profiles()) {
@@ -638,6 +649,7 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
     if (!llmCompletion && config.has_llm() && (!config.llm().endpoint().empty() || anthropic))
         llmCompletion = completionOf(completionConfig, anthropic);
     // The profiles, for the agent (what llm steps and generative pages name, and understanding's) and barge-in decisions
+    const long long retryAfterMs = config.llm().has_retry_after_ms() ? std::max(config.llm().retry_after_ms(), 0) : 30000;
     std::map<std::string, std::shared_ptr<const llm::Completion>> profileCompletions;
     for (const auto& profile : config.llm_profiles()) {
         if (profile.name().empty()) continue;
@@ -647,7 +659,7 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
             continue;
         }
         profileCompletions[profile.name()] = std::make_shared<GatedCompletion>(
-            completionOf(given, profileIsAnthropic(config.llm(), profile)), state->llmOffline);
+            completionOf(given, profileIsAnthropic(config.llm(), profile)), state->llmOffline, retryAfterMs);
         spdlog::info("{} LLM profile \"{}\": {} ({})", state->logTag, profile.name(), given.endpoint, given.model);
     }
 
@@ -655,7 +667,7 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
     //  when barge_in_decision (the config's, the agent's, a page's or a part's) says so.
     {
         std::shared_ptr<const llm::Completion> bargeInCompletion =
-            llmCompletion ? std::make_shared<GatedCompletion>(llmCompletion, state->llmOffline) : nullptr;
+            llmCompletion ? std::make_shared<GatedCompletion>(llmCompletion, state->llmOffline, retryAfterMs) : nullptr;
         std::string profileName = turnTaking.backchannel().barge_in_llm_profile();
         if (profileName.empty()) profileName = config.understanding().llm_profile();
         if (!profileName.empty()) {
@@ -707,7 +719,7 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
                 spdlog::info("{} embeddings: {} read from {}, {} encoded now", state->logTag, loaded, cachePath.string(), encodedNow);
             }
         }
-        if (completion) completion = std::make_shared<GatedCompletion>(completion, state->llmOffline);
+        if (completion) completion = std::make_shared<GatedCompletion>(completion, state->llmOffline, retryAfterMs);
         // What the agent asks at speed (the intent check, form answers): understanding's profile
         if (const auto& name = config.understanding().llm_profile(); !name.empty()) {
             if (const auto found = profileCompletions.find(name); found != profileCompletions.end()) completion = found->second;

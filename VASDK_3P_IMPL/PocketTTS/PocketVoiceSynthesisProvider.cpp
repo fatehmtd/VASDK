@@ -21,6 +21,8 @@ PocketVoiceSynthesisProvider::PocketVoiceSynthesisProvider(PocketVoiceSynthesisO
     params.temperature     = options.temperature;
     params.silenceDuration = std::max(0.0f, options.silenceDurationSeconds);
     params.decoderBatchFrames = std::max(1, options.decoderBatchFrames);
+    params.maxChunkTokens  = std::max(1, options.maxChunkTokens);
+    params.chunkPause      = std::max(0.0f, options.chunkPauseSeconds);
     _impl->setParams(params);
     setPreBufferedSamplesMS(std::max(0, options.prebufferMs));
 }
