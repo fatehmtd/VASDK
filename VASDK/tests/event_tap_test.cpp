@@ -154,7 +154,7 @@ TEST_F(EventTapTest, MouthShapesBecomeEvents) {
     EXPECT_EQ(_lipSync[0].step_ms(), 20);
     EXPECT_EQ(_lipSync[0].provider(), "Fake");
     ASSERT_EQ(_lipSync[0].shapes_size(), 2);
-    ASSERT_EQ(_lipSync[0].shapes(1).weights_size(), static_cast<int>(audio::kVisemeCount));
+    ASSERT_EQ(_lipSync[0].shapes(1).weights_size(), static_cast<int>(audio::visemeCount));
     EXPECT_FLOAT_EQ(_lipSync[0].shapes(1).weights(vasdk::engine::LipSync::VISEME_PP), 0.75f) << "the proto's order is the core's";
     EXPECT_EQ(_lipSync[1].shapes_size(), 0) << "empty closes the mouth";
 }

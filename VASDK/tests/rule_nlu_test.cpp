@@ -24,7 +24,7 @@ void check(bool ok, const char* what) {
     if (!ok) { ++failures; std::fprintf(stderr, "FAIL %s\n", what); }
 }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 intents { name: "book" examples: ["book", "book @service", "bring my car in"] }
 intents { name: "cancel" examples: ["cancel", "cancel my appointment"] negative_examples: ["don't cancel"] }
@@ -76,7 +76,7 @@ public:
 
 int main() {
     std::string error;
-    auto agent = compile(kAgent, &error);
+    auto agent = compile(agentDefinition, &error);
     check(agent != nullptr, "the agent compiles");
     if (!agent) {
         std::fprintf(stderr, "  %s\n", error.c_str());
@@ -134,7 +134,7 @@ int main() {
     check(nlu::wordSimilarity("tires", "tyres") == 0.8f && nlu::wordSimilarity("ab", "ba") == 0.5f, "similarity, a swap counts once");
 
     // Load errors
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     text.replace(text.find("book @service"), std::string("book @service").size(), "book @servise");
     check(!compile(text, &error) && error.find("unknown entity \"@servise\"") != std::string::npos, "an unknown entity in an example");
 

@@ -11,8 +11,8 @@ namespace va::thirdparty::echo {
 
 namespace {
 
-constexpr int kSampleRate = 16000;
-constexpr size_t kBlock = 256;   // LocalVQE's hop
+constexpr int modelSampleRate = 16000;
+constexpr size_t blockSamples = 256;   // LocalVQE's hop
 
 } // namespace
 
@@ -23,7 +23,7 @@ LocalVqeEchoCancellationProvider::~LocalVqeEchoCancellationProvider() {
 }
 
 bool LocalVqeEchoCancellationProvider::initialize(const va::audio::AudioConfig& microphone) {
-    if (microphone.sampleRate != kSampleRate || microphone.channels != 1 || microphone.format != va::audio::AudioFormat::SHORT) {
+    if (microphone.sampleRate != modelSampleRate || microphone.channels != 1 || microphone.format != va::audio::AudioFormat::SHORT) {
         spdlog::error("[LocalVQE] Needs 16 kHz mono 16-bit input, not {} Hz with {} channel(s), {} bytes a sample", microphone.sampleRate,
                       microphone.channels, microphone.getSampleSizeInBytes());
         return false;
@@ -39,7 +39,7 @@ bool LocalVqeEchoCancellationProvider::initialize(const va::audio::AudioConfig& 
         spdlog::error("[LocalVQE] Needs a model path and 0 to 32 threads, not \"{}\" and {}", _options.modelPath, _options.threads);
         return false;
     }
-    if (!_engine || localvqe_sample_rate(_engine) != kSampleRate || localvqe_hop_length(_engine) != static_cast<int>(kBlock)) {
+    if (!_engine || localvqe_sample_rate(_engine) != modelSampleRate || localvqe_hop_length(_engine) != static_cast<int>(blockSamples)) {
         spdlog::error("[LocalVQE] Can't use the model {}", _options.modelPath);
         if (_engine) localvqe_free(std::exchange(_engine, 0));
         return false;
@@ -56,10 +56,10 @@ bool LocalVqeEchoCancellationProvider::cancelEcho(const char* microphone, const 
     _played.insert(_played.end(), spoken, spoken + numSamples);
 
     size_t at = 0;
-    for (; at + kBlock <= _microphone.size(); at += kBlock) {
+    for (; at + blockSamples <= _microphone.size(); at += blockSamples) {
         const size_t done = _cleaned.size();
-        _cleaned.resize(done + kBlock);
-        if (localvqe_process_frame_s16(_engine, &_microphone[at], &_played[at], static_cast<int>(kBlock), &_cleaned[done]) != 0) {
+        _cleaned.resize(done + blockSamples);
+        if (localvqe_process_frame_s16(_engine, &_microphone[at], &_played[at], static_cast<int>(blockSamples), &_cleaned[done]) != 0) {
             spdlog::error("[LocalVQE] {}", localvqe_last_error(_engine));
             return false;
         }
@@ -74,14 +74,14 @@ bool LocalVqeEchoCancellationProvider::cancelEcho(const char* microphone, const 
 }
 
 size_t LocalVqeEchoCancellationProvider::getLatencySamples() const {
-    return 2 * kBlock;   // LocalVQE's own overlap of one block, and the one that reset() puts in front
+    return 2 * blockSamples;   // LocalVQE's own overlap of one block, and the one that reset() puts in front
 }
 
 void LocalVqeEchoCancellationProvider::reset() {
     if (_engine) localvqe_reset(_engine);
     _microphone.clear();
     _played.clear();
-    _cleaned.assign(kBlock, 0);
+    _cleaned.assign(blockSamples, 0);
 }
 
 } // namespace va::thirdparty::echo

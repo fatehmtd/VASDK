@@ -25,8 +25,8 @@ using namespace std::chrono_literals;
 
 namespace {
 
-constexpr size_t kBlock = 160;       // an app's 10 ms device blocks
-constexpr size_t kEchoDelay = 1300;  // the speaker reaches the microphone 81 ms later, half as loud
+constexpr size_t blockSamples = 160;       // an app's 10 ms device blocks
+constexpr size_t echoDelay = 1300;  // the speaker reaches the microphone 81 ms later, half as loud
 
 class LocalVqeSession : public testing::Test {
 protected:
@@ -115,10 +115,10 @@ TEST_F(LocalVqeSession, TheAssistantIsTakenOutOfTheMicrophone) {
     std::vector<short> played(8 * 16000), heard(played.size(), 0);
     for (size_t i = 0; i < played.size(); ++i)
         played[i] = static_cast<short>((static_cast<int>(random() % 12000) - 6000) * std::fabs(std::sin(static_cast<double>(i) / 1300)));
-    for (size_t i = kEchoDelay; i < heard.size(); ++i) heard[i] = static_cast<short>(played[i - kEchoDelay] / 2);
-    for (size_t at = 0; at < heard.size(); at += kBlock) {
-        vasdk_session_push_reference(session, &played[at], kBlock);
-        vasdk_session_push_audio(session, &heard[at], kBlock);
+    for (size_t i = echoDelay; i < heard.size(); ++i) heard[i] = static_cast<short>(played[i - echoDelay] / 2);
+    for (size_t at = 0; at < heard.size(); at += blockSamples) {
+        vasdk_session_push_reference(session, &played[at], blockSamples);
+        vasdk_session_push_audio(session, &heard[at], blockSamples);
         const auto received = [&] { std::lock_guard<std::mutex> lock(app.mutex); return app.cleaned.size(); };
         EXPECT_TRUE(va::test::waitUntil([&] { return received() + 16000 > at; }, 10s)) << "never more than a second ahead";
     }

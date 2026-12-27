@@ -20,10 +20,10 @@ namespace engine {
 
 namespace {
 
-constexpr size_t kKeptEvents = 512;   // what a client that connects late, or falls behind, can still read
+constexpr size_t keptEvents = 512;   // what a client that connects late, or falls behind, can still read
 
 // The trace page: the token comes in its own address (?token=...), and goes with each request.
-constexpr const char* kPage = R"html(<!doctype html>
+constexpr const char* tracePage = R"html(<!doctype html>
 <html><head><meta charset="utf-8"><title>VASDK session</title>
 <style>
 body { font: 14px system-ui, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; }
@@ -181,7 +181,7 @@ std::unique_ptr<RemoteControl> RemoteControl::start(Session& session, const vasd
         return sameToken(given, state->config.token());
     };
 
-    state->server->Get("/", [](const httplib::Request&, httplib::Response& response) { response.set_content(kPage, "text/html"); });
+    state->server->Get("/", [](const httplib::Request&, httplib::Response& response) { response.set_content(tracePage, "text/html"); });
     state->server->Get("/events", [state, authorized](const httplib::Request& request, httplib::Response& response) {
         if (!authorized(request)) {
             response.status = 401;
@@ -241,7 +241,7 @@ std::unique_ptr<RemoteControl> RemoteControl::start(Session& session, const vasd
         {
             std::lock_guard<std::mutex> lock(state->mutex);
             state->recent.emplace_back(state->nextId++, std::move(json));
-            while (state->recent.size() > kKeptEvents) state->recent.pop_front();
+            while (state->recent.size() > keptEvents) state->recent.pop_front();
         }
         state->changed.notify_all();
     });

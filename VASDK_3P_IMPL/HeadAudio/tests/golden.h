@@ -1,7 +1,7 @@
 // The mouth shapes of the original HeadAudio for the test's signal, written by ../generate.mjs: don't edit.
 // One line per 16 ms: "<viseme> <weight in thousandths>" for each shape of 1 or more, Silence left out.
 #pragma once
-constexpr const char* kGoldenShapes[] = {
+constexpr const char* goldenShapes[] = {
     "",
     "",
     "",

@@ -142,23 +142,23 @@ private:
 VASDK_EXPORT bool fitsType(vasdk::flow::SessionParam::Type type, const Value& value);
 
 /** Route and Goto targets with a meaning of their own. */
-inline constexpr const char* kTargetEndSession = "END_SESSION";
-inline constexpr const char* kTargetCurrentPage = "CURRENT_PAGE";
-inline constexpr const char* kTargetEndFlow = "END_FLOW";
+inline constexpr const char* targetEndSession = "END_SESSION";
+inline constexpr const char* targetCurrentPage = "CURRENT_PAGE";
+inline constexpr const char* targetEndFlow = "END_FLOW";
 /** A route's: the session's LLM conversation answers the turn (Reply::toLlm); the route's steps are
  *  the answer without one, and the conversation stays on the page. */
-inline constexpr const char* kTargetLlm = "LLM";
+inline constexpr const char* targetLlm = "LLM";
 
 /** Handler events. */
-inline constexpr const char* kEventNoMatch = "no-match";
-inline constexpr const char* kEventNoInput = "no-input";
-inline constexpr const char* kEventMaxReprompts = "max-reprompts";
-inline constexpr const char* kEventToolError = "tool-error";
-inline constexpr const char* kEventClarify = "clarify";
+inline constexpr const char* eventNoMatch = "no-match";
+inline constexpr const char* eventNoInput = "no-input";
+inline constexpr const char* eventMaxReprompts = "max-reprompts";
+inline constexpr const char* eventToolError = "tool-error";
+inline constexpr const char* eventClarify = "clarify";
 /** increase or decrease at a param's bound: the value stays, the steps after it are skipped. */
-inline constexpr const char* kEventAtLimit = "at-limit";
+inline constexpr const char* eventAtLimit = "at-limit";
 /** A set the param refuses (out_of_range: REJECT): the value stays, the steps after it are skipped. */
-inline constexpr const char* kEventOutOfRange = "out-of-range";
+inline constexpr const char* eventOutOfRange = "out-of-range";
 
 /** "@service" → "service"; "" when it doesn't start with @. */
 VASDK_EXPORT std::string entityName(const std::string& reference);

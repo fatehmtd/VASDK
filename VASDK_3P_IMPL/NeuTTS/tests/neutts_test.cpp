@@ -23,9 +23,9 @@
 
 namespace {
 
-constexpr int kRate = 16000;
+constexpr int testSampleRate = 16000;
 
-constexpr auto kSynthesisTimeout = std::chrono::minutes(2);
+constexpr auto synthesisTimeout = std::chrono::minutes(2);
 
 struct Collector : va::audio::VoiceSynthesisResultListener {
     std::mutex           mutex;
@@ -57,7 +57,7 @@ void writeWav(const std::string& path, const std::vector<int16_t>& pcm) {
     auto u16 = [&](uint16_t value) { file.write(reinterpret_cast<const char*>(&value), 2); };
     const auto bytes = static_cast<uint32_t>(pcm.size() * 2);
     file.write("RIFF", 4); u32(36 + bytes); file.write("WAVE", 4);
-    file.write("fmt ", 4); u32(16); u16(1); u16(1); u32(kRate); u32(kRate * 2); u16(2); u16(16);
+    file.write("fmt ", 4); u32(16); u16(1); u16(1); u32(testSampleRate); u32(testSampleRate * 2); u16(2); u16(16);
     file.write("data", 4); u32(bytes);
     file.write(reinterpret_cast<const char*>(pcm.data()), bytes);
 }
@@ -69,7 +69,7 @@ std::unique_ptr<Provider> startProvider(va::thirdparty::tts::NeuttsVoiceSynthesi
     options.prebufferMs = 0;
     auto provider = std::make_unique<Provider>(options);
     va::audio::AudioConfig config;
-    config.sampleRate = kRate;
+    config.sampleRate = testSampleRate;
     config.channels   = 1;
     config.format     = va::audio::AudioFormat::SHORT;
     provider->setAudioConfiguration(config);
@@ -84,7 +84,7 @@ std::vector<int16_t> say(Provider& provider, Collector& collector, const std::st
     const size_t before = collector.sampleCount();
     const int    done   = collector.completed();
     if (!provider.synthesizeStyledSpeech(text, style)) return {};
-    if (!va::test::waitUntil([&] { return collector.completed() != done; }, kSynthesisTimeout)) return {};
+    if (!va::test::waitUntil([&] { return collector.completed() != done; }, synthesisTimeout)) return {};
     if (collector.completed() != done + 1) return {};
     std::lock_guard<std::mutex> lock(collector.mutex);
     return std::vector<int16_t>(collector.samples.begin() + static_cast<std::ptrdiff_t>(before), collector.samples.end());
@@ -109,9 +109,9 @@ protected:
 
 TEST_F(NeuttsTest, SpeaksASentenceAtThePipelineRate) {
     ASSERT_TRUE(provider->synthesizeSpeech("Your car is ready. It costs $120, and you can pick it up at 5 pm."));
-    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, kSynthesisTimeout));
+    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, synthesisTimeout));
     ASSERT_EQ(collector.completed(), 1) << "the sentence completes without an error";
-    const double seconds = double(collector.samples.size()) / kRate;
+    const double seconds = double(collector.samples.size()) / testSampleRate;
     writeWav("neutts_test.wav", collector.samples);
     EXPECT_GT(seconds, 2.0) << "speech for the whole sentence";
     EXPECT_LT(seconds, 15.0);
@@ -121,7 +121,7 @@ TEST_F(NeuttsTest, SpeaksASentenceAtThePipelineRate) {
 TEST_F(NeuttsTest, CancelStopsTheAudioAndTheNextReplyIsSaid) {
     ASSERT_TRUE(provider->synthesizeSpeech(
         "This is a long sentence that keeps going, so that the cancel arrives while it is still being spoken aloud."));
-    ASSERT_TRUE(va::test::waitUntil([&] { return collector.sampleCount() > 0; }, kSynthesisTimeout)) << "audio starts";
+    ASSERT_TRUE(va::test::waitUntil([&] { return collector.sampleCount() > 0; }, synthesisTimeout)) << "audio starts";
     provider->cancelSynthesis();
 
     std::this_thread::sleep_for(std::chrono::milliseconds(500));   // fixed wait: the cancel lands
@@ -132,16 +132,16 @@ TEST_F(NeuttsTest, CancelStopsTheAudioAndTheNextReplyIsSaid) {
 
     // A reply sent right after a cancel is said.
     ASSERT_TRUE(provider->synthesizeSpeech("Sorry, go ahead."));
-    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, kSynthesisTimeout));
+    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, synthesisTimeout));
     ASSERT_EQ(collector.completed(), 1);
-    EXPECT_GT(collector.sampleCount() - afterCancel, size_t(kRate / 2));
+    EXPECT_GT(collector.sampleCount() - afterCancel, size_t(testSampleRate / 2));
 }
 
 TEST_F(NeuttsTest, SpeaksAPartInAnotherVoice) {
     va::audio::SpeechStyle style;
     style.voice = "oscar";
     ASSERT_TRUE(provider->synthesizeStyledSpeech("Hello from another voice.", style));
-    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, kSynthesisTimeout));
+    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, synthesisTimeout));
     ASSERT_EQ(collector.completed(), 1);
     EXPECT_GT(rootMeanSquare(collector.samples), 0.005);
 }
@@ -166,13 +166,13 @@ TEST_F(NeuttsTest, SaysAReplyLongerThanOneCallInPieces) {
         reply += "The garage is open from eight in the morning until six in the evening, Monday to Saturday. ";
     const auto audio = say(*provider, collector, reply);
     ASSERT_FALSE(audio.empty()) << "the whole reply completes without an error";
-    EXPECT_GT(double(audio.size()) / kRate, 30.0) << "more than libneutts's 30 s a call";
+    EXPECT_GT(double(audio.size()) / testSampleRate, 30.0) << "more than libneutts's 30 s a call";
 }
 
 TEST_F(NeuttsTest, SkipsTextItsVoiceCannotSayAndKeepsSpeaking) {
     // The English voice finds nothing to say in Japanese: the reply completes, silent, instead of failing.
     ASSERT_TRUE(provider->synthesizeSpeech("昔々、小さな狐が光る赤いりんごを見つけました。"));
-    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, kSynthesisTimeout));
+    ASSERT_TRUE(va::test::waitUntil([&] { return collector.completed() != 0; }, synthesisTimeout));
     ASSERT_EQ(collector.completed(), 1) << "completed, not an error";
     EXPECT_EQ(collector.sampleCount(), 0u);
     const auto next = say(*provider, collector, "Hello again.");
@@ -191,7 +191,7 @@ TEST(NeuttsJapaneseTest, SpeaksJapaneseWithItsDictionary) {
     ASSERT_TRUE(provider);
     const auto audio = say(*provider, collector, "ご予約ありがとうございます。");
     ASSERT_FALSE(audio.empty());
-    EXPECT_GT(double(audio.size()) / kRate, 1.0);
+    EXPECT_GT(double(audio.size()) / testSampleRate, 1.0);
     EXPECT_GT(rootMeanSquare(audio), 0.005);
 }
 

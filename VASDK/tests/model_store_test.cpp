@@ -30,11 +30,11 @@ void check(bool condition, const std::string& what) {
 }
 
 // SHA-256 test vectors (FIPS 180-4 examples)
-const std::string kAbc = "abc";
-const std::string kAbcSha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-const std::string kTwoBlocks = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-const std::string kTwoBlocksSha = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
-const std::string kMillionSha = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0";   // 1,000,000 x 'a'
+const std::string abc = "abc";
+const std::string abcSha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+const std::string twoBlocks = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+const std::string twoBlocksSha = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1";
+const std::string millionSha = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0";   // 1,000,000 x 'a'
 
 void write(const fs::path& path, const std::string& content) {
     fs::create_directories(path.parent_path());
@@ -87,26 +87,26 @@ int main(int argc, char** argv) {
     fs::remove_all(root);
     const fs::path sources = root / "sources";
     const fs::path store = root / "store";
-    write(sources / "abc.txt", kAbc);
-    write(sources / "two.txt", kTwoBlocks);
+    write(sources / "abc.txt", abc);
+    write(sources / "two.txt", twoBlocks);
     const std::string million(1000000, 'a');
     write(sources / "million.bin", million);
 
     nlohmann::json manifest = {{"schema", 1}, {"models", nlohmann::json::array()}};
     manifest["models"].push_back({{"id", "small"}, {"providers", {"vad/test"}}, {"license", "MIT"},
-                                  {"files", {fileEntry("small/abc.txt", sources / "abc.txt", kAbcSha, 3),
-                                             fileEntry("small/two.txt", sources / "two.txt", kTwoBlocksSha, kTwoBlocks.size())}}});
+                                  {"files", {fileEntry("small/abc.txt", sources / "abc.txt", abcSha, 3),
+                                             fileEntry("small/two.txt", sources / "two.txt", twoBlocksSha, twoBlocks.size())}}});
     manifest["models"].push_back({{"id", "big"}, {"providers", {"tts/test", "tts/other"}}, {"license", "MIT"},
-                                  {"files", {fileEntry("big.bin", sources / "million.bin", kMillionSha, million.size())}}});
+                                  {"files", {fileEntry("big.bin", sources / "million.bin", millionSha, million.size())}}});
     manifest["models"].push_back({{"id", "wrong"}, {"providers", nlohmann::json::array()}, {"license", "MIT"},
-                                  {"files", {fileEntry("wrong.txt", sources / "abc.txt", kTwoBlocksSha, 3)}}});
+                                  {"files", {fileEntry("wrong.txt", sources / "abc.txt", twoBlocksSha, 3)}}});
     manifest["models"].push_back({{"id", "terms"}, {"providers", {"llm/test"}}, {"license", "CC-BY-NC-4.0"},
                                   {"license_url", "https://example.com/license"}, {"requires_acceptance", true},
-                                  {"files", {fileEntry("terms.txt", sources / "abc.txt", kAbcSha, 3)}}});
+                                  {"files", {fileEntry("terms.txt", sources / "abc.txt", abcSha, 3)}}});
     manifest["models"].push_back({{"id", "per_machine"}, {"providers", nlohmann::json::array()}, {"license", "MIT"},
-                                  {"files", {fileEntry("machine/model.txt", sources / "abc.txt", kAbcSha, 3, "arm64"),
-                                             fileEntry("machine/model.txt", sources / "two.txt", kTwoBlocksSha, kTwoBlocks.size(), "x86_64"),
-                                             fileEntry("machine/shared.txt", sources / "abc.txt", kAbcSha, 3)}}});
+                                  {"files", {fileEntry("machine/model.txt", sources / "abc.txt", abcSha, 3, "arm64"),
+                                             fileEntry("machine/model.txt", sources / "two.txt", twoBlocksSha, twoBlocks.size(), "x86_64"),
+                                             fileEntry("machine/shared.txt", sources / "abc.txt", abcSha, 3)}}});
 
     va::ModelStoreOptions options;
     options.directory = store.u8string();
@@ -127,9 +127,9 @@ int main(int argc, char** argv) {
     };
     check(models.pull("small", pullOptions, &error), "small pulls: " + error);
     check(models.status("small") == va::ModelStatus::Present, "small present");
-    check(read(store / "small" / "abc.txt") == kAbc && read(store / "small" / "two.txt") == kTwoBlocks, "files in place");
+    check(read(store / "small" / "abc.txt") == abc && read(store / "small" / "two.txt") == twoBlocks, "files in place");
     check(models.verify("small", &error), "small verifies: " + error);
-    check(!reported.empty() && reported.back() == 3 + kTwoBlocks.size(), "progress reaches the model's size");
+    check(!reported.empty() && reported.back() == 3 + twoBlocks.size(), "progress reaches the model's size");
     check(models.pull("small", {}, &error), "pulling a present model is a no-op");
 
     // A multi-block file (1,000,000 bytes) hashed across resumes: half of it already downloaded
@@ -158,8 +158,8 @@ int main(int argc, char** argv) {
 
     // This machine's files only
     const va::ModelInfo* perMachine = models.find("per_machine");
-    check(perMachine && perMachine->files.size() == 2 && perMachine->size() == kTwoBlocks.size() + 3, "x86_64 files only");
-    check(models.pull("per_machine", {}, &error) && read(store / "machine" / "model.txt") == kTwoBlocks, "the x86_64 file: " + error);
+    check(perMachine && perMachine->files.size() == 2 && perMachine->size() == twoBlocks.size() + 3, "x86_64 files only");
+    check(models.pull("per_machine", {}, &error) && read(store / "machine" / "model.txt") == twoBlocks, "the x86_64 file: " + error);
 
     // Offline: what is present is fine, what is missing fails
     va::ModelStoreOptions offlineOptions = options;

@@ -122,10 +122,10 @@ public:
         }
         if (featLen < 0) return {};
 
-        // Cache stable mel frames for the next partial (drop kMelBoundaryFrames from the
+        // Cache stable mel frames for the next partial (drop melBoundaryFrames from the
         // tail - those frames' windows may shift when more audio arrives).
         if (isPartial) {
-            int64_t stableLen = std::max(int64_t{0}, featLen - kMelBoundaryFrames);
+            int64_t stableLen = std::max(int64_t{0}, featLen - melBoundaryFrames);
             _incrFeatCache.resize(static_cast<size_t>(stableLen) * 128);
             std::memcpy(_incrFeatCache.data(), _featuresBuffer.data(),
                         static_cast<size_t>(stableLen) * 128 * sizeof(float));
@@ -182,11 +182,11 @@ public:
                 const float* encData = encTensor.GetTensorData<float>();
                 float* dst = _encTransposeBuffer.data() + static_cast<size_t>(_incrEncLen) * D;
                 int newTp = static_cast<int>(newEncLen);
-                constexpr int kTile = 32;
-                for (int t = 0; t < newTp; t += kTile)
-                    for (int d = 0; d < D; d += kTile)
-                        for (int tt = t, ttEnd = std::min(t + kTile, newTp); tt < ttEnd; tt++)
-                            for (int dd = d, ddEnd = std::min(d + kTile, D); dd < ddEnd; dd++)
+                constexpr int tileSize = 32;
+                for (int t = 0; t < newTp; t += tileSize)
+                    for (int d = 0; d < D; d += tileSize)
+                        for (int tt = t, ttEnd = std::min(t + tileSize, newTp); tt < ttEnd; tt++)
+                            for (int dd = d, ddEnd = std::min(d + tileSize, D); dd < ddEnd; dd++)
                                 dst[tt * D + dd] = encData[dd * newTp + tt];
 
                 Tp = static_cast<int>(totalTp);
@@ -201,11 +201,11 @@ public:
             Tp = static_cast<int>(encLen);
             D  = hiddenDim;
             _encTransposeBuffer.resize(static_cast<size_t>(Tp) * D);
-            constexpr int kTile = 32;
-            for (int t = 0; t < Tp; t += kTile)
-                for (int d = 0; d < D; d += kTile)
-                    for (int tt = t, ttEnd = std::min(t + kTile, Tp); tt < ttEnd; tt++)
-                        for (int dd = d, ddEnd = std::min(d + kTile, D); dd < ddEnd; dd++)
+            constexpr int tileSize = 32;
+            for (int t = 0; t < Tp; t += tileSize)
+                for (int d = 0; d < D; d += tileSize)
+                    for (int tt = t, ttEnd = std::min(t + tileSize, Tp); tt < ttEnd; tt++)
+                        for (int dd = d, ddEnd = std::min(d + tileSize, D); dd < ddEnd; dd++)
                             _encTransposeBuffer[tt * D + dd] = _encOutBuffer[dd * Tp + tt];
         }
 
@@ -239,8 +239,8 @@ public:
         //    The ratio-based formula (numSamples / (sampleRate * Tp)) is incorrect because
         //    ceil()-based subsampling in the encoder makes Tp * 80ms > total audio duration
         //    for short utterances, producing a systematically wrong per-frame duration.
-        constexpr double kMsPerEncoderFrame = 10.0 * 8.0; // 10ms mel hop × 8 encoder stride
-        double msPerFrame = kMsPerEncoderFrame;
+        constexpr double msPerEncoderFrame = 10.0 * 8.0; // 10ms mel hop × 8 encoder stride
+        double msPerFrame = msPerEncoderFrame;
 
         // 5. Partition decoded tokens:
         //    - language tokens  → collect with confidence; track active language for word tagging
@@ -523,7 +523,7 @@ private:
     // Runs the preprocessor on audio[startSample..numSamples], then stitches with
     // the stable cached frames so _featuresBuffer contains the full mel sequence.
     // startSample = _incrFeatLen * _incrHop (first sample of the first boundary frame).
-    // The first kMelBoundaryFrames of the new output are discarded because their mel
+    // The first melBoundaryFrames of the new output are discarded because their mel
     // windows extend before startSample and are zero-padded there.
     int64_t preprocessIncremental(const float* audio, size_t numSamples) {
         size_t startSample = static_cast<size_t>(_incrFeatLen) * static_cast<size_t>(_incrHop);
@@ -533,7 +533,7 @@ private:
         int64_t newFeatLen = preprocess(audio + startSample, numSamples - startSample);
         if (newFeatLen < 0) return -1;
 
-        int64_t usableNew = newFeatLen - kMelBoundaryFrames;
+        int64_t usableNew = newFeatLen - melBoundaryFrames;
         if (usableNew <= 0) {
             // New audio too short to yield clean frames: restore cache as _featuresBuffer.
             _featuresBuffer.resize(static_cast<size_t>(_incrFeatLen) * 128);
@@ -544,7 +544,7 @@ private:
 
         // Save usable new frames from _featuresBuffer (written by preprocess()) before we
         // overwrite it with the stitched result.
-        size_t usableOffset = static_cast<size_t>(kMelBoundaryFrames) * 128;
+        size_t usableOffset = static_cast<size_t>(melBoundaryFrames) * 128;
         size_t usableBytes  = static_cast<size_t>(usableNew) * 128;
         _incrMelTmpBuf.resize(usableBytes);
         std::memcpy(_incrMelTmpBuf.data(), _featuresBuffer.data() + usableOffset,
@@ -898,14 +898,14 @@ private:
 
     // --- Incremental inference cache (partials only; cleared on every final) ---
     // Number of mel boundary frames to recompute at the slice boundary.
-    // The mel window (~25ms) extends kMelBoundaryFrames*10ms before the slice start,
+    // The mel window (~25ms) extends melBoundaryFrames*10ms before the slice start,
     // so those frames would be zero-padded if not recomputed.
-    static constexpr int64_t kMelBoundaryFrames = 4;
+    static constexpr int64_t melBoundaryFrames = 4;
 
     // Mel preprocessing cache
     std::vector<float> _incrFeatCache;    // stable mel frames from last partial [stableLen * 128]
     std::vector<float> _incrMelTmpBuf;    // scratch for stitching in preprocessIncremental()
-    int64_t            _incrFeatLen = 0;  // stable frame count (= featLen - kMelBoundaryFrames)
+    int64_t            _incrFeatLen = 0;  // stable frame count (= featLen - melBoundaryFrames)
     size_t             _incrWavLen  = 0;  // audio sample count at last partial preprocess
     int                _incrHop     = 0;  // mel hop in samples, derived as numSamples/featLen
 

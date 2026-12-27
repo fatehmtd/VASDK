@@ -26,9 +26,9 @@ TEST(LeadingSilence, KeepsOnlyTheEndOfALongSilence) {
     audio.insert(audio.end(), 5000, 0.5f);
     for (const size_t chunkSize : {size_t{1000}, size_t{5760}, audio.size()}) {
         const auto played = trimmedInChunks(audio, chunkSize);
-        ASSERT_EQ(played.size(), LeadingSilence::kKeptSamples + 5000) << "in chunks of " << chunkSize;
-        EXPECT_FLOAT_EQ(played[LeadingSilence::kKeptSamples - 1], 0.002f);
-        EXPECT_FLOAT_EQ(played[LeadingSilence::kKeptSamples], 0.5f);
+        ASSERT_EQ(played.size(), LeadingSilence::keptSamples + 5000) << "in chunks of " << chunkSize;
+        EXPECT_FLOAT_EQ(played[LeadingSilence::keptSamples - 1], 0.002f);
+        EXPECT_FLOAT_EQ(played[LeadingSilence::keptSamples], 0.5f);
     }
 }
 

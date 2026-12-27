@@ -21,8 +21,8 @@ namespace va::thirdparty::evaluation {
 
 namespace {
 
-constexpr long kRingSeconds = 60;
-constexpr double kHesitation = 0.5;   // seconds: a pause this short inside a sentence is a hesitation
+constexpr long ringSeconds = 60;
+constexpr double hesitation = 0.5;   // seconds: a pause this short inside a sentence is a hesitation
 
 std::shared_ptr<va::transport::VADStateFrame> vadState(va::transport::VADState state, uint64_t start, uint64_t end) {
     auto frame = std::make_shared<va::transport::VADStateFrame>();
@@ -43,25 +43,25 @@ Outcome runClip(va::audio::TurnDetectionProvider& turn, va::AudioRingBuffer& rin
     const va::pipeline::VADConfig vad;
     const double endingAt = speechEnd + vad.maxSpeechPauseDurationMs / 1000.0;
     const double endedAt = endingAt + vad.maxSpeechEndDurationMs / 1000.0;
-    const auto needed = static_cast<size_t>((endedAt + 0.2) * kSampleRate);   // silence past the VAD's end
+    const auto needed = static_cast<size_t>((endedAt + 0.2) * clipSampleRate);   // silence past the VAD's end
     if (pcm.size() < needed) pcm.resize(needed, 0);
 
     const long base = ring.getOffset();
-    const auto startOffset = static_cast<uint64_t>(ring.normalizeOffset(base + static_cast<long>(speechStart * kSampleRate)));
-    const auto endOffset = static_cast<uint64_t>(ring.normalizeOffset(base + static_cast<long>(speechEnd * kSampleRate)));
+    const auto startOffset = static_cast<uint64_t>(ring.normalizeOffset(base + static_cast<long>(speechStart * clipSampleRate)));
+    const auto endOffset = static_cast<uint64_t>(ring.normalizeOffset(base + static_cast<long>(speechEnd * clipSampleRate)));
     va::transport::VADState state = va::transport::VADState::QUIET;
     for (size_t at = 0; at + frame <= pcm.size(); at += frame) {
         auto audio = std::make_shared<va::transport::AudioFrame>();
         audio->ringbufferOffset = static_cast<uint64_t>(ring.getOffset());
         ring.write(reinterpret_cast<const char*>(pcm.data() + at), 0, static_cast<int>(frame));
         audio->numSamples = static_cast<uint32_t>(frame);
-        audio->sampleRate = kSampleRate;
+        audio->sampleRate = clipSampleRate;
         audio->channels = 1;
         audio->sampleSizeInBytes = sizeof(short);
         audio->format = static_cast<int>(va::audio::AudioFormat::SHORT);
         audio->absoluteOffset = absolute;
         absolute += frame;
-        const double time = static_cast<double>(at + frame) / kSampleRate;   // the frame's end
+        const double time = static_cast<double>(at + frame) / clipSampleRate;   // the frame's end
 
         // The VAD's state for this frame, as VADFrameProcessor would emit it
         va::transport::VADState next = state;
@@ -89,7 +89,7 @@ Outcome runClip(va::audio::TurnDetectionProvider& turn, va::AudioRingBuffer& rin
 StageResult evaluateTurn(const StageContext& stage, const std::string& provider, Report& report) {
     if (!isBuilt<va::audio::TurnDetectionProvider>(*stage.registry, provider)) return {false, "turn " + provider + " isn't built"};
     StageContext withRing = stage;
-    auto ring = std::make_shared<va::AudioRingBuffer>(kRingSeconds * kSampleRate, static_cast<int>(sizeof(short)));
+    auto ring = std::make_shared<va::AudioRingBuffer>(ringSeconds * clipSampleRate, static_cast<int>(sizeof(short)));
     withRing.context.ringBuffer = ring;
     std::string reason;
     auto turn = createProvider<va::audio::TurnDetectionProvider>(withRing, provider, &reason);
@@ -115,7 +115,7 @@ StageResult evaluateTurn(const StageContext& stage, const std::string& provider,
         } else {
             ++cut;
             cutEnded += outcome.endedEarly;
-            cutEndedFast += outcome.endedEarly && outcome.after <= kHesitation;
+            cutEndedFast += outcome.endedEarly && outcome.after <= hesitation;
         }
         if (outcome.endedEarly != clip->turn_complete())
             report.note("turn", provider, clip->id() + (clip->turn_complete() ? ": a finished sentence, the turn waited for the VAD's end"

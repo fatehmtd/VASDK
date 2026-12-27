@@ -47,11 +47,11 @@ bool inRanges(const CodeRange (&table)[N], char32_t c) {
     return false;
 }
 
-bool isAlphabetic(char32_t c) { return inRanges(kAlphabetic, c); }
-bool isNumeric(char32_t c) { return inRanges(kNumeric, c); }
+bool isAlphabetic(char32_t c) { return inRanges(alphabeticRanges, c); }
+bool isNumeric(char32_t c) { return inRanges(numericRanges, c); }
 bool isAlphanumeric(char32_t c) { return isAlphabetic(c) || isNumeric(c); }
-bool isUppercase(char32_t c) { return inRanges(kUppercase, c); }
-bool isLowercase(char32_t c) { return inRanges(kLowercase, c); }
+bool isUppercase(char32_t c) { return inRanges(uppercaseRanges, c); }
+bool isLowercase(char32_t c) { return inRanges(lowercaseRanges, c); }
 
 // Rust's char::is_whitespace: the White_Space property.
 bool isWhitespace(char32_t c) {
@@ -221,21 +221,21 @@ struct SpecialChars {
     const char* underscore;
 };
 
-const SpecialChars kSpecialEn{"at", "plus", "equals", "colon", "slash", "dash", "dot", "underscore"};
-const SpecialChars kSpecialFr{"arobaze", "plus", "égal", "deux-points", "slash", "tiret", "point", "underscore"};
-const SpecialChars kSpecialDe{"ät", "Plus", "Gleich", "Doppelpunkt", "Slash", "Bindestrich", "Punkt", "Unterstrich"};
-const SpecialChars kSpecialEs{"arroba", "mas", "igual", "dos-puntos", "slash", "guion", "punto", "guion bajo"};
-const SpecialChars kSpecialPt{"arroba", "mais", "igual", "dois-pontos", "slash", "hifen", "ponto", "underscore"};
+const SpecialChars specialEn{"at", "plus", "equals", "colon", "slash", "dash", "dot", "underscore"};
+const SpecialChars specialFr{"arobaze", "plus", "égal", "deux-points", "slash", "tiret", "point", "underscore"};
+const SpecialChars specialDe{"ät", "Plus", "Gleich", "Doppelpunkt", "Slash", "Bindestrich", "Punkt", "Unterstrich"};
+const SpecialChars specialEs{"arroba", "mas", "igual", "dos-puntos", "slash", "guion", "punto", "guion bajo"};
+const SpecialChars specialPt{"arroba", "mais", "igual", "dois-pontos", "slash", "hifen", "ponto", "underscore"};
 
 const SpecialChars& special(Lang lang) {
     switch (lang) {
-    case Lang::En: return kSpecialEn;
-    case Lang::Fr: return kSpecialFr;
-    case Lang::De: return kSpecialDe;
-    case Lang::Es: return kSpecialEs;
-    case Lang::Pt: return kSpecialPt;
+    case Lang::En: return specialEn;
+    case Lang::Fr: return specialFr;
+    case Lang::De: return specialDe;
+    case Lang::Es: return specialEs;
+    case Lang::Pt: return specialPt;
     }
-    return kSpecialEn;
+    return specialEn;
 }
 
 const char* about(Lang lang) {
@@ -365,7 +365,7 @@ std::string power(Lang lang, const std::string& n) {
 }
 
 std::optional<std::string> greek(Lang lang, char32_t c) {
-    constexpr const char* kNames[24] = {
+    constexpr const char* names[24] = {
         "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa",
         "lambda", "mu", "nu", "xi", "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi",
         "chi", "psi", "omega",
@@ -377,7 +377,7 @@ std::optional<std::string> greek(Lang lang, char32_t c) {
     else if (c >= U'Α' && c <= U'Ρ') i = c - U'Α';
     else if (c >= U'Σ' && c <= U'Ω') i = c - U'Α' - 1;
     else return std::nullopt;
-    std::string name = kNames[i];
+    std::string name = names[i];
     if (lang == Lang::De) name[0] = asciiUpper(name[0]);
     return name;
 }
@@ -385,7 +385,7 @@ std::optional<std::string> greek(Lang lang, char32_t c) {
 // `unaccented` in preprocess.rs: the FOLDS table, which has no duplicate keys.
 std::optional<char32_t> fold(char32_t c) {
     if (c < 0xCC) return std::nullopt;
-    for (const auto& p : kFolds)
+    for (const auto& p : foldPairs)
         if (p.from == c) return char32_t(p.to);
     return std::nullopt;
 }
@@ -586,7 +586,7 @@ size_t thousandsGroups(const std::u32string& in, size_t pos) {
 // Rewrite rules: shared helpers (rewrite.rs)
 // ===========================================================================================
 
-constexpr std::string_view kEllipsis = "\xE2\x80\xA6"; // U+2026
+constexpr std::string_view ellipsis = "\xE2\x80\xA6"; // U+2026
 
 // One of the sentence punctuation characters "!?.:,;…" a rule carries through.
 bool isPunctuationChar(char32_t c) {
@@ -615,7 +615,7 @@ bool allDigits(std::string_view s) {
 // ===========================================================================================
 
 std::string spell(std::string_view s, Lang lang) {
-    constexpr const char* kWords[5][10] = {
+    constexpr const char* wordTable[5][10] = {
         {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"},
         {"zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf"},
         {"null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"},
@@ -627,7 +627,7 @@ std::string spell(std::string_view s, Lang lang) {
         size_t n;
         char32_t c = decodeAt(s, i, &n);
         if (c != U'-') {
-            if (isAsciiDigit(c)) spoken.emplace_back(kWords[int(lang)][c - U'0']);
+            if (isAsciiDigit(c)) spoken.emplace_back(wordTable[int(lang)][c - U'0']);
             else spoken.emplace_back(s.substr(i, n));
         }
         i += n;
@@ -756,7 +756,7 @@ std::optional<std::pair<std::string, std::string_view>> numberWords(std::string_
         words = std::to_string(value);
     } else {
         struct Scale { int64_t div; const char* one; const char* many; };
-        constexpr Scale kScales[5][3] = {
+        constexpr Scale scales[5][3] = {
             {{1000000000, "billion", "billion"}, {1000000, "million", "million"}, {1000, "thousand", "thousand"}},
             {{1000000000, "milliard", "milliards"}, {1000000, "million", "millions"}, {1000, "mille", "mille"}},
             {{1000000000, "Milliarde", "Milliarden"}, {1000000, "Million", "Millionen"}, {1000, "Tausend", "Tausend"}},
@@ -764,7 +764,7 @@ std::optional<std::pair<std::string, std::string_view>> numberWords(std::string_
             {{1000000000, "bilhão", "bilhões"}, {1000000, "milhão", "milhões"}, {1000, "mil", "mil"}},
         };
         std::vector<std::string> parts;
-        for (const auto& s : kScales[int(lang)]) {
+        for (const auto& s : scales[int(lang)]) {
             const int64_t g = (value / s.div) % 1000;
             if (g == 0) continue;
             if (g == 1) {
@@ -987,13 +987,13 @@ std::optional<std::pair<Currency, std::string_view>> splitSymbol(std::string_vie
 
 std::optional<std::pair<std::string_view, const char*>> splitScale(std::string_view amount, Lang lang) {
     if (lang != Lang::En) return std::nullopt;
-    constexpr std::pair<const char*, const char*> kSuffixes[] = {
+    constexpr std::pair<const char*, const char*> suffixes[] = {
         {"thousand", "thousand"}, {"million", "million"}, {"billion", "billion"},
         {"trillion", "trillion"}, {"bn", "billion"}, {"BN", "billion"}, {"mn", "million"},
         {"tn", "trillion"}, {"k", "thousand"}, {"K", "thousand"}, {"m", "million"},
         {"M", "million"}, {"b", "billion"}, {"B", "billion"},
     };
-    for (const auto& [sfx, scale] : kSuffixes) {
+    for (const auto& [sfx, scale] : suffixes) {
         if (!endsWith(amount, sfx)) continue;
         const std::string_view number = amount.substr(0, amount.size() - std::strlen(sfx));
         if (!number.empty() && number.back() >= '0' && number.back() <= '9') return std::make_pair(number, scale);
@@ -1003,14 +1003,14 @@ std::optional<std::pair<std::string_view, const char*>> splitScale(std::string_v
 
 bool scaleWord(std::string_view word, Lang lang) {
     // Shorter rows end in empty entries, which no word matches.
-    constexpr std::string_view kWords[5][5] = {
+    constexpr std::string_view wordTable[5][5] = {
         {"thousand", "million", "billion", "trillion"},
         {"mille", "million", "millions", "milliard", "milliards"},
         {"Tausend", "Million", "Millionen", "Milliarde", "Milliarden"},
         {"mil", "millón", "millones"},
         {"mil", "milhão", "milhões", "bilhão", "bilhões"},
     };
-    const auto& words = kWords[int(lang)];
+    const auto& words = wordTable[int(lang)];
     return !word.empty() && std::find(std::begin(words), std::end(words), word) != std::end(words);
 }
 
@@ -1018,14 +1018,14 @@ bool scaleWord(std::string_view word, Lang lang) {
 // French, Spanish and Portuguese ("2 millions de dollars", "2 millions d'euros").
 std::string withName(const std::string& amount, std::string_view name, Lang lang) {
     // Shorter rows end in empty entries, which are skipped.
-    constexpr std::string_view kNouns[5][4] = {
+    constexpr std::string_view nounTable[5][4] = {
         {},
         {"million", "millions", "milliard", "milliards"},
         {},
         {"millón", "millones"},
         {"milhão", "milhões", "bilhão", "bilhões"},
     };
-    const auto& nouns = kNouns[int(lang)];
+    const auto& nouns = nounTable[int(lang)];
     const bool afterNoun = std::any_of(std::begin(nouns), std::end(nouns),
                                        [&](std::string_view n) { return !n.empty() && endsWith(amount, n); });
     if (!afterNoun) return amount + " " + std::string(name);
@@ -1270,13 +1270,13 @@ bool isTld(std::string_view label) {
             continue;
         }
         const UpperToAscii* hit = nullptr;
-        for (const auto& u : kUpperToAscii)
+        for (const auto& u : upperToAsciiTable)
             if (u.cp == c) { hit = &u; break; }
         if (!hit) return false;
         upper += hit->upper;
     }
-    const auto* begin = std::begin(kTlds);
-    const auto* end = std::end(kTlds);
+    const auto* begin = std::begin(topLevelDomains);
+    const auto* end = std::end(topLevelDomains);
     const auto* it = std::lower_bound(begin, end, upper, [](const char* a, const std::string& b) {
         return std::string_view(a) < std::string_view(b);
     });
@@ -1372,7 +1372,7 @@ std::optional<std::string> urls(std::string_view word, Lang lang) {
 
 std::optional<std::string> abbreviations(std::string_view word, Lang lang) {
     if (lang != Lang::En) return std::nullopt;
-    constexpr std::pair<std::string_view, std::string_view> kEn[] = {
+    constexpr std::pair<std::string_view, std::string_view> englishAbbreviations[] = {
         {"Lt", "Lieutenant"}, {"Lt.", "Lieutenant"}, {"Col.", "Colonel"}, {"Sgt.", "Sergeant"},
         {"Sgt", "Sergeant"}, {"Capt.", "Captain"}, {"Cpl.", "Corporal"}, {"Gen.", "General"},
         {"Adm.", "Admiral"}, {"Sen.", "Senator"}, {"Sens.", "Senators"}, {"Rep.", "Representative"},
@@ -1394,7 +1394,7 @@ std::optional<std::string> abbreviations(std::string_view word, Lang lang) {
         abbreviation = word.substr(0, body.size() + 1);
         sfx = sfx0.substr(1);
     }
-    for (const auto& [shortForm, expansion] : kEn)
+    for (const auto& [shortForm, expansion] : englishAbbreviations)
         if (shortForm == abbreviation) return std::string(expansion) + std::string(sfx);
     return std::nullopt;
 }
@@ -1477,13 +1477,13 @@ std::string phoneDe(std::string_view number, Lang lang) {
 }
 
 std::optional<std::pair<std::string_view, std::string_view>> countryCode(std::string_view number) {
-    constexpr std::string_view kCodes1[] = {"1", "7"};
-    constexpr std::string_view kCodes2[] = {
+    constexpr std::string_view codes1[] = {"1", "7"};
+    constexpr std::string_view codes2[] = {
         "20", "27", "30", "31", "32", "33", "34", "36", "39", "40", "41", "43", "44", "45", "46", "47",
         "48", "49", "51", "52", "53", "54", "55", "56", "57", "58", "60", "61", "62", "63", "64", "65",
         "66", "81", "82", "84", "86", "90", "91", "92", "93", "94", "95", "98",
     };
-    constexpr std::string_view kCodes3[] = {
+    constexpr std::string_view codes3[] = {
         "211", "212", "213", "216", "218", "220", "221", "222", "223", "224", "225", "226", "227",
         "228", "229", "230", "231", "232", "233", "234", "235", "236", "237", "238", "239", "240",
         "241", "242", "243", "244", "245", "248", "249", "250", "251", "252", "253", "254", "255",
@@ -1498,9 +1498,9 @@ std::optional<std::pair<std::string_view, std::string_view>> countryCode(std::st
         "992", "993", "994", "995", "996", "998",
     };
     const std::pair<const std::string_view*, const std::string_view*> codes[3] = {
-        {std::begin(kCodes1), std::end(kCodes1)},
-        {std::begin(kCodes2), std::end(kCodes2)},
-        {std::begin(kCodes3), std::end(kCodes3)},
+        {std::begin(codes1), std::end(codes1)},
+        {std::begin(codes2), std::end(codes2)},
+        {std::begin(codes3), std::end(codes3)},
     };
     for (size_t i = 0; i < 3; ++i) {
         if (number.size() < i + 1) continue;
@@ -1636,7 +1636,7 @@ struct Rule {
 };
 
 // Every rule, in the order they are tried. The first rule that claims a word wins.
-const Rule kRules[] = {
+const Rule normalizationRules[] = {
     {"numbers", &detail::numbers, true},
     {"currency", &detail::currency, true},
     {"dashed-digits", &detail::dashedDigits, true},
@@ -1648,14 +1648,14 @@ const Rule kRules[] = {
     {"times", &detail::times, false},
     {"dates", &detail::dates, false},
 };
-constexpr size_t kRuleCount = sizeof(kRules) / sizeof(kRules[0]);
+constexpr size_t normalizationRuleCount = sizeof(normalizationRules) / sizeof(normalizationRules[0]);
 
 } // namespace
 
 std::optional<std::string> rewriteWord(std::string_view word, Lang lang, Rules rules) {
-    for (size_t i = 0; i < kRuleCount; ++i) {
+    for (size_t i = 0; i < normalizationRuleCount; ++i) {
         if (!(rules.bits & (1u << i))) continue;
-        if (auto out = kRules[i].rewrite(word, lang)) return out;
+        if (auto out = normalizationRules[i].rewrite(word, lang)) return out;
     }
     return std::nullopt;
 }
@@ -1670,16 +1670,16 @@ Rules Rules::none() { return Rules{0}; }
 
 Rules Rules::defaults() {
     Rules r;
-    for (size_t i = 0; i < detail::kRuleCount; ++i)
-        if (detail::kRules[i].isDefault) r.bits |= 1u << i;
+    for (size_t i = 0; i < detail::normalizationRuleCount; ++i)
+        if (detail::normalizationRules[i].isDefault) r.bits |= 1u << i;
     return r;
 }
 
-Rules Rules::all() { return Rules{(1u << detail::kRuleCount) - 1}; }
+Rules Rules::all() { return Rules{(1u << detail::normalizationRuleCount) - 1}; }
 
 bool Rules::has(std::string_view name) const {
-    for (size_t i = 0; i < detail::kRuleCount; ++i)
-        if (name == detail::kRules[i].name) return (bits & (1u << i)) != 0;
+    for (size_t i = 0; i < detail::normalizationRuleCount; ++i)
+        if (name == detail::normalizationRules[i].name) return (bits & (1u << i)) != 0;
     return false;
 }
 
@@ -1719,8 +1719,8 @@ std::optional<Rules> Rules::parse(std::string_view s) {
     for (std::string_view name : split(v, ',')) {
         name = trim(name);
         size_t i = 0;
-        while (i < detail::kRuleCount && name != detail::kRules[i].name) ++i;
-        if (i == detail::kRuleCount) return std::nullopt;
+        while (i < detail::normalizationRuleCount && name != detail::normalizationRules[i].name) ++i;
+        if (i == detail::normalizationRuleCount) return std::nullopt;
         set.bits |= 1u << i;
     }
     return set;
@@ -1755,11 +1755,11 @@ namespace {
 
 // Units written with a slash between letters ("mg/kg", "kJ/mol"), which keep it.
 bool isSlashUnit(std::string_view p) {
-    constexpr std::string_view kUnits[] = {
+    constexpr std::string_view unitWords[] = {
         "km", "kg", "mg", "ml", "mL", "dL", "mol", "kJ", "kW", "kWh", "Hz", "min", "hr", "hrs", "sec",
         "ft", "lb", "lbs", "oz", "mi", "mph", "kph", "yd", "cm", "mm", "yr", "wk", "mo", "kcal", "rpm",
     };
-    return std::find(std::begin(kUnits), std::end(kUnits), p) != std::end(kUnits);
+    return std::find(std::begin(unitWords), std::end(unitWords), p) != std::end(unitWords);
 }
 
 // `word` with each slash replaced by a space, when every part it separates is a word of two
@@ -1874,8 +1874,8 @@ Prompt prepareTextPrompt(std::string_view raw) {
     // First character through char::to_uppercase, which may expand ("ß" -> "SS").
     if (!text.empty()) {
         const char32_t first = text[0];
-        const auto* end = std::end(kToUpper);
-        const auto* it = std::lower_bound(std::begin(kToUpper), end, first,
+        const auto* end = std::end(toUpperTable);
+        const auto* it = std::lower_bound(std::begin(toUpperTable), end, first,
                                           [](const UpperMapping& m, char32_t c) { return m.cp < c; });
         if (it != end && it->cp == first) {
             std::u32string up;

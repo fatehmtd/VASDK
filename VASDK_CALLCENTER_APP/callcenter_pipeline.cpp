@@ -78,7 +78,7 @@
 
 //  Call center prompts
 
-static constexpr const char* kCallCenterFormatInstruction =
+static constexpr const char* callCenterFormatInstruction =
     "RESPONSE FORMAT - always reply with valid JSON, nothing else:\n"
     "{\"text\": \"<spoken response>\", \"isFinal\": true, \"isExpecting\": true}\n\n"
     "Set \"isFinal\" to false only when you intend to continue speaking before waiting for a reply.\n"
@@ -91,7 +91,7 @@ static constexpr const char* kCallCenterFormatInstruction =
     "Never add keys outside this schema or wrap the JSON in markdown.";
 
 // For what the call flow doesn't cover: the agent answers everything it understands itself.
-static constexpr const char* kCallCenterSystemPrompt =
+static constexpr const char* callCenterSystemPrompt =
     "You are the voice assistant of the Acme call center. The caller said something the call flow "
     "doesn't cover. Answer briefly and politely, in one or two sentences. You can't schedule "
     "callbacks or look up accounts yourself: tell the caller they can say \"schedule a callback\", "
@@ -388,13 +388,13 @@ va::llm::LLMConfig llmConfig(const CliArgs& args) {
 std::shared_ptr<va::llm::LLMTransport> createLlmTransport(const CliArgs& args) {
     auto config = llmConfig(args);
     config.streaming = true;
-    config.systemPrompt = loadOrFallback(args.systemPromptFile, kCallCenterSystemPrompt);
+    config.systemPrompt = loadOrFallback(args.systemPromptFile, callCenterSystemPrompt);
     auto transport = std::make_shared<va::llm::OpenAITransport>(config);
     transport->setPromptChatFormat(va::llm::ChatFormat::OPENAI);
     auto prompt = va::llm::PromptTemplate::create(va::llm::ChatFormat::OPENAI);
     prompt->addSystem(config.systemPrompt);
     transport->setPromptTemplate(std::move(prompt));
-    transport->setResponseFormatInstruction(loadOrFallback(args.formatInstructionFile, kCallCenterFormatInstruction));
+    transport->setResponseFormatInstruction(loadOrFallback(args.formatInstructionFile, callCenterFormatInstruction));
     transport->onConnected = [] { spdlog::info("[LLM] Connected"); };
     return transport;
 }

@@ -24,25 +24,25 @@ using va::thirdparty::echo::LocalVqeOptions;
 namespace {
 
 using Samples = std::vector<int16_t>;
-constexpr int kRate = 16000;
-constexpr size_t kFrame = 1600;   // a session's
-constexpr size_t kEchoDelay = 1300;
+constexpr int testSampleRate = 16000;
+constexpr size_t frameSamples = 1600;   // a session's
+constexpr size_t echoDelay = 1300;
 
 // Syllables of a buzzing voice: a moving pitch and two moving resonances, with pauses.
 Samples voice(double seconds, double pitch, unsigned seed) {
     std::mt19937 random(seed);
     std::uniform_real_distribution<double> around(0.7, 1.3);
-    Samples samples(static_cast<size_t>(seconds * kRate));
+    Samples samples(static_cast<size_t>(seconds * testSampleRate));
     double phase = 0, first = 0, second = 0, low = 0, tone = 1, open = 1;
     for (size_t i = 0; i < samples.size(); ++i) {
         const size_t inSyllable = i % 4000;
         if (inSyllable == 0) tone = around(random), open = around(random);
-        phase += pitch * tone / kRate;
+        phase += pitch * tone / testSampleRate;
         const double pulse = phase >= 1.0 ? 1.0 : 0.0;
         if (phase >= 1.0) phase -= 1.0;
         low = 0.96 * low + pulse;
-        first += 2 * 3.14159265358979 * 600 * open / kRate;
-        second += 2 * 3.14159265358979 * 1700 * tone / kRate;
+        first += 2 * 3.14159265358979 * 600 * open / testSampleRate;
+        second += 2 * 3.14159265358979 * 1700 * tone / testSampleRate;
         const double envelope = inSyllable < 3200 ? std::sin(3.14159265358979 * static_cast<double>(inSyllable) / 3200) : 0.0;
         samples[i] = static_cast<int16_t>(5000 * envelope * low * (std::cos(first) + 0.5 * std::cos(second)));
     }
@@ -54,14 +54,14 @@ Samples heard(const Samples& user, const Samples& played) {
     Samples microphone(user);
     for (size_t i = 0; i < microphone.size(); ++i) {
         double echo = 0;
-        for (const auto& [delay, gain] : {std::pair{kEchoDelay, 0.5}, std::pair{kEchoDelay + 170, 0.2}, std::pair{kEchoDelay + 610, 0.1}})
+        for (const auto& [delay, gain] : {std::pair{echoDelay, 0.5}, std::pair{echoDelay + 170, 0.2}, std::pair{echoDelay + 610, 0.1}})
             if (i >= delay) echo += gain * played[i - delay];
         microphone[i] = static_cast<int16_t>(std::clamp(microphone[i] + echo, -32768.0, 32767.0));
     }
     return microphone;
 }
 
-Samples cancelled(LocalVqeEchoCancellationProvider& provider, const Samples& microphone, const Samples& played, size_t piece = kFrame) {
+Samples cancelled(LocalVqeEchoCancellationProvider& provider, const Samples& microphone, const Samples& played, size_t piece = frameSamples) {
     Samples output(microphone.size());
     for (size_t at = 0; at < microphone.size(); at += piece) {
         EXPECT_TRUE(provider.cancelEcho(reinterpret_cast<const char*>(&microphone[at]), reinterpret_cast<const char*>(&played[at]),
@@ -96,7 +96,7 @@ protected:
         options.modelPath = model.string();
     }
     LocalVqeOptions options;
-    const AudioConfig microphoneFormat{kRate, AudioFormat::SHORT, 1};
+    const AudioConfig microphoneFormat{testSampleRate, AudioFormat::SHORT, 1};
 };
 
 TEST_F(LocalVqe, ThePiecesDontMatterAndAResetStartsAfresh) {
@@ -104,7 +104,7 @@ TEST_F(LocalVqe, ThePiecesDontMatterAndAResetStartsAfresh) {
     ASSERT_TRUE(provider.initialize(microphoneFormat));
     const Samples played = voice(2, 120, 1), microphone = heard(voice(2, 210, 2), played);
     const Samples whole = cancelled(provider, microphone, played, microphone.size());
-    for (const size_t piece : {size_t{1}, size_t{37}, size_t{256}, kFrame}) {
+    for (const size_t piece : {size_t{1}, size_t{37}, size_t{256}, frameSamples}) {
         provider.reset();
         EXPECT_EQ(cancelled(provider, microphone, played, piece), whole) << "in pieces of " << piece;
     }
@@ -115,19 +115,19 @@ TEST_F(LocalVqe, TheEchoGoes) {
     ASSERT_TRUE(provider.initialize(microphoneFormat));
     const Samples played = voice(8, 120, 1), microphone = heard(Samples(played.size(), 0), played);
     const Samples output = cancelled(provider, microphone, played);
-    const size_t learned = 3 * kRate;
+    const size_t learned = 3 * testSampleRate;
     EXPECT_LT(decibels(output, learned, output.size()), decibels(microphone, learned, microphone.size()) - 15);
 }
 
 TEST_F(LocalVqe, TheUserStays) {
     LocalVqeEchoCancellationProvider provider(options);
     ASSERT_TRUE(provider.initialize(microphoneFormat));
-    const size_t learned = 3 * kRate, latency = provider.getLatencySamples();
+    const size_t learned = 3 * testSampleRate, latency = provider.getLatencySamples();
     const Samples user = voice(8, 210, 2), played = voice(8, 120, 1), silence(user.size(), 0);
 
     const Samples alone = cancelled(provider, user, silence);
-    EXPECT_GT(likeness(user, alone, latency, kRate), 0.95) << "nothing plays";
-    EXPECT_NEAR(decibels(alone, kRate, alone.size()), decibels(user, kRate, user.size()), 2);
+    EXPECT_GT(likeness(user, alone, latency, testSampleRate), 0.95) << "nothing plays";
+    EXPECT_NEAR(decibels(alone, testSampleRate, alone.size()), decibels(user, testSampleRate, user.size()), 2);
 
     provider.reset();
     const Samples microphone = heard(user, played), over = cancelled(provider, microphone, played);
@@ -155,8 +155,8 @@ TEST_F(LocalVqe, TwoAtOnceDontMix) {
 TEST_F(LocalVqe, WhatItCantUseIsRefused) {
     LocalVqeEchoCancellationProvider provider(options);
     EXPECT_FALSE(provider.initialize({48000, AudioFormat::SHORT, 1}));
-    EXPECT_FALSE(provider.initialize({kRate, AudioFormat::FLOAT, 1}));
-    EXPECT_FALSE(provider.initialize({kRate, AudioFormat::SHORT, 2}));
+    EXPECT_FALSE(provider.initialize({testSampleRate, AudioFormat::FLOAT, 1}));
+    EXPECT_FALSE(provider.initialize({testSampleRate, AudioFormat::SHORT, 2}));
     int16_t sample = 0;
     char* bytes = reinterpret_cast<char*>(&sample);
     EXPECT_FALSE(provider.cancelEcho(bytes, bytes, bytes, 1)) << "never started";

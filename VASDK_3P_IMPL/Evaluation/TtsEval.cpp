@@ -26,7 +26,7 @@ struct Voices {
     const char* provider;
     const char* codes[2];
 };
-constexpr Voices kTtsLanguages[] = {
+constexpr Voices ttsLanguages[] = {
     {"pocket", {"en-US", nullptr}},
     {"phonon", {"en-US", nullptr}},       // French needs its language option: not measured yet
     {"supertonic", {"en-US", nullptr}},   // likewise
@@ -35,7 +35,7 @@ constexpr Voices kTtsLanguages[] = {
 };
 
 bool speaks(const std::string& provider, const std::string& language) {
-    for (const auto& entry : kTtsLanguages) {
+    for (const auto& entry : ttsLanguages) {
         if (provider != entry.provider) continue;
         for (const char* code : entry.codes)
             if (code && language == code) return true;
@@ -44,12 +44,12 @@ bool speaks(const std::string& provider, const std::string& language) {
     return language == "en-US";
 }
 
-constexpr double kSynthesisTimeout = 120.0;   // seconds for one sentence
-constexpr double kSlowestSecondsPerWord = 1.2;
-constexpr double kFastestSecondsPerWord = 0.15;
-constexpr double kLongestLeadingSilence = 1.0;  // seconds
-constexpr float kClippedLevel = 0.999f;
-constexpr float kSilentPeak = 0.03f;            // about -30 dBFS
+constexpr double synthesisTimeout = 120.0;   // seconds for one sentence
+constexpr double slowestSecondsPerWord = 1.2;
+constexpr double fastestSecondsPerWord = 0.15;
+constexpr double longestLeadingSilence = 1.0;  // seconds
+constexpr float clippedLevel = 0.999f;
+constexpr float silentPeak = 0.03f;            // about -30 dBFS
 
 // A voice's audio, gathered until it's done
 class Speaker : public va::audio::VoiceSynthesisResultListener {
@@ -73,8 +73,8 @@ public:
         }
         if (!_tts->synthesizeSpeech(text)) return {{}, -1, 0, "synthesizeSpeech refused the text"};
         std::unique_lock<std::mutex> lock(_mutex);
-        if (!_changed.wait_for(lock, std::chrono::duration<double>(kSynthesisTimeout), [this] { return _done; })) {
-            _result.error = "no end of synthesis after " + std::to_string(static_cast<int>(kSynthesisTimeout)) + " s";
+        if (!_changed.wait_for(lock, std::chrono::duration<double>(synthesisTimeout), [this] { return _done; })) {
+            _result.error = "no end of synthesis after " + std::to_string(static_cast<int>(synthesisTimeout)) + " s";
             lock.unlock();
             _tts->cancelSynthesis();
             lock.lock();
@@ -158,17 +158,17 @@ StageResult evaluateTts(const StageContext& stage, const std::string& provider, 
                 const float sample = std::fabs(said.pcm[i] / 32768.0f);
                 finite = finite && std::isfinite(sample);
                 peak = std::max(peak, sample);
-                if (sample >= kClippedLevel) ++clipped;
-                if (leading == said.pcm.size() && sample >= kSilentPeak) leading = i;
+                if (sample >= clippedLevel) ++clipped;
+                if (leading == said.pcm.size() && sample >= silentPeak) leading = i;
             }
             const size_t wordCount = va::metrics::transcriptWords(clip->text()).size();
             const double perWord = wordCount ? seconds / wordCount : 0;
             if (said.pcm.empty()) problems.push_back("no audio");
-            else if (peak < kSilentPeak) problems.push_back("silent (peak " + formatValue(peak, Unit::Ratio) + ")");
+            else if (peak < silentPeak) problems.push_back("silent (peak " + formatValue(peak, Unit::Ratio) + ")");
             if (!finite) problems.push_back("samples that aren't numbers");
-            if (!said.pcm.empty() && (perWord > kSlowestSecondsPerWord || perWord < kFastestSecondsPerWord))
+            if (!said.pcm.empty() && (perWord > slowestSecondsPerWord || perWord < fastestSecondsPerWord))
                 problems.push_back(formatValue(perWord, Unit::Seconds) + " per word");
-            if (static_cast<double>(leading) / rate > kLongestLeadingSilence)
+            if (static_cast<double>(leading) / rate > longestLeadingSilence)
                 problems.push_back(formatValue(static_cast<double>(leading) / rate, Unit::Seconds) + " of silence first");
 
             std::string error;

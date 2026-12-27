@@ -244,9 +244,9 @@ void LLMProcessor::processFrame(std::shared_ptr<transport::Frame> frame,
                     if (allDone) snapshot = _collectedToolResults;
                 }
                 if (allDone) {
-                    if (_toolCallDepth >= kMaxToolCallDepth) {
+                    if (_toolCallDepth >= maxToolCallDepth) {
                         spdlog::warn("[LLMProcessor] Tool call depth limit ({}) reached - dropping batch",
-                            kMaxToolCallDepth);
+                            maxToolCallDepth);
                         std::string lastText;
                         {
                             std::lock_guard<std::mutex> lk2(_toolResultsMutex);

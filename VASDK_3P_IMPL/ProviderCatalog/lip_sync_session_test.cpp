@@ -107,7 +107,7 @@ TEST_P(LipSyncSessionTest, TheMouthFollowsTheVoice) {
     // How right the shapes are is measured on labelled speech (vasdk_eval_lipsync_*), not here.
     float closed = 0.0f, open = 0.0f;
     for (const auto& shape : heard.shapes) {
-        ASSERT_EQ(shape.size(), va::audio::kVisemeCount);
+        ASSERT_EQ(shape.size(), va::audio::visemeCount);
         closed = std::max(closed, shape[static_cast<size_t>(Viseme::PP)]);
         for (const auto vowel : {Viseme::AA, Viseme::E, Viseme::I, Viseme::O, Viseme::U}) open = std::max(open, shape[static_cast<size_t>(vowel)]);
     }

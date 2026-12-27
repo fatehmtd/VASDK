@@ -98,10 +98,10 @@ std::vector<float> mimi_decode_stream(const std::vector<std::vector<float>>& lat
     // mimi_qout_w is stored [md, ld] with ld innermost = ne[0]=ld, ne[1]=md for GGML.
     std::vector<float> projected(N * md);
     {
-        constexpr size_t kHdrSz = 4 * 1024;
-        alignas(GGML_MEM_ALIGN) uint8_t hdr_buf[kHdrSz];
+        constexpr size_t headerBytes = 4 * 1024;
+        alignas(GGML_MEM_ALIGN) uint8_t hdr_buf[headerBytes];
         auto& tc = ThreadContext::current();
-        ggml_context* hctx = ggml_init({kHdrSz, hdr_buf, true});
+        ggml_context* hctx = ggml_init({headerBytes, hdr_buf, true});
         ggml_tensor* W_t   = ggml_new_tensor_2d(hctx, GGML_TYPE_F32, ld, md);
         W_t->data          = const_cast<float*>(weights.mimi_qout_w.data());
         ggml_tensor* x_t   = ggml_new_tensor_2d(hctx, GGML_TYPE_F32, ld, N);

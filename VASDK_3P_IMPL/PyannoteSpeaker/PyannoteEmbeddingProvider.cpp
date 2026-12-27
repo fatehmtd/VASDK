@@ -27,7 +27,7 @@ PyannoteEmbeddingProvider::~PyannoteEmbeddingProvider() = default;
 
 bool PyannoteEmbeddingProvider::initialize(const va::audio::AudioConfig& audioConfig)
 {
-    if (audioConfig.sampleRate != KaldiFbank::kSampleRate || audioConfig.channels != 1) {
+    if (audioConfig.sampleRate != KaldiFbank::modelSampleRate || audioConfig.channels != 1) {
         spdlog::error("[PyannoteEmbeddingProvider] Unsupported audio: {} Hz, {} channels. Requires 16 kHz mono.",
             audioConfig.sampleRate, audioConfig.channels);
         return false;
@@ -76,21 +76,21 @@ std::vector<float> PyannoteEmbeddingProvider::computeEmbedding(const float* samp
     for (float& s : scaled) s *= 32768.0f;
 
     auto features = _impl->fbank.compute(scaled.data(), scaled.size());
-    const int64_t numFrames = static_cast<int64_t>(features.size() / KaldiFbank::kNumBins);
+    const int64_t numFrames = static_cast<int64_t>(features.size() / KaldiFbank::numBins);
     if (numFrames == 0) {
         return {};
     }
 
     // Cepstral mean normalization over the utterance, as in pyannote's WeSpeaker front end.
-    for (int b = 0; b < KaldiFbank::kNumBins; ++b) {
+    for (int b = 0; b < KaldiFbank::numBins; ++b) {
         double mean = 0.0;
-        for (int64_t t = 0; t < numFrames; ++t) mean += features[t * KaldiFbank::kNumBins + b];
+        for (int64_t t = 0; t < numFrames; ++t) mean += features[t * KaldiFbank::numBins + b];
         mean /= static_cast<double>(numFrames);
-        for (int64_t t = 0; t < numFrames; ++t) features[t * KaldiFbank::kNumBins + b] -= static_cast<float>(mean);
+        for (int64_t t = 0; t < numFrames; ++t) features[t * KaldiFbank::numBins + b] -= static_cast<float>(mean);
     }
 
     try {
-        const std::array<int64_t, 3> shape{ 1, numFrames, KaldiFbank::kNumBins };
+        const std::array<int64_t, 3> shape{ 1, numFrames, KaldiFbank::numBins };
         Ort::MemoryInfo memInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
         Ort::Value input = Ort::Value::CreateTensor<float>(memInfo, features.data(), features.size(),
             shape.data(), shape.size());

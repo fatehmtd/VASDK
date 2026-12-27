@@ -754,11 +754,11 @@ void registerAudioDevices([[maybe_unused]] engine::ProviderRegistry& registry) {
 std::optional<va::llm::ChatFormat> chatFormatNamed(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     using va::llm::ChatFormat;
-    constexpr std::pair<const char*, ChatFormat> kFormats[] = {
+    constexpr std::pair<const char*, ChatFormat> formats[] = {
         {"chatml", ChatFormat::CHATML}, {"llama3", ChatFormat::LLAMA3}, {"llama2", ChatFormat::LLAMA2},
         {"mistral", ChatFormat::MISTRAL}, {"gemma", ChatFormat::GEMMA},  {"phi3", ChatFormat::PHI3},
         {"lfm2", ChatFormat::LFM2},       {"lfm2.5", ChatFormat::LFM2_5}, {"lfm2_5", ChatFormat::LFM2_5}};
-    for (const auto& [known, format] : kFormats)
+    for (const auto& [known, format] : formats)
         if (name == known) return format;
     return std::nullopt;
 }

@@ -136,9 +136,9 @@ private:
     // 18 states: {0,3,6,9,12,15} → KV cache [2,1,1000,16,64] float32
     //            {1,4,7,10,13,16} → empty [0] float32
     //            {2,5,8,11,14,17} → step counter [1] int64
-    static constexpr int    kNumFlowStates = 18;
-    static constexpr size_t kKVElems       = 2ULL * 1 * 1000 * 16 * 64; // 2,048,000
-    static constexpr int64_t kKVShape[]    = {2, 1, 1000, 16, 64};
+    static constexpr int    numFlowStates = 18;
+    static constexpr size_t keyValueElements       = 2ULL * 1 * 1000 * 16 * 64; // 2,048,000
+    static constexpr int64_t keyValueShape[]    = {2, 1, 1000, 16, 64};
 
     enum class FlowStateType { KV_FLOAT, EMPTY_FLOAT, STEP_INT64 };
     FlowStateType flowStateType(int slot) const {
@@ -165,7 +165,7 @@ private:
     VoiceCondState voiceCondState_;
 
     // --- MIMI decoder state storage (56 states, shapes introspected at init) ---
-    static constexpr int kNumMimiDecStates = 56;
+    static constexpr int numMimiDecStates = 56;
     enum class MimiStateType { FLOAT, BOOL, INT64 };
     std::vector<std::vector<float>>          mimiDecStateBufs_;      // FLOAT states
     std::vector<std::vector<bool>>           mimiDecStateBoolBufs_;  // BOOL  states

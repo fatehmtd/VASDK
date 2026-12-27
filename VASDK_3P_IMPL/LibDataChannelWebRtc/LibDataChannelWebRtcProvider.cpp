@@ -22,11 +22,11 @@
 namespace va::thirdparty::transport {
 
 namespace {
-constexpr int kMaxPlcPackets = 5;        // conceal at most 100 ms per gap; longer gaps stay silent
-constexpr auto kGatheringTimeout = std::chrono::seconds(10);
+constexpr int maxConcealedPackets = 5;        // conceal at most 100 ms per gap; longer gaps stay silent
+constexpr auto gatheringTimeout = std::chrono::seconds(10);
 // Browsers send RTP continuously (even muted), so silence this long means the peer is gone -
 // usually much sooner than ICE consent expiry (~30 s) when no DTLS close alert arrives.
-constexpr auto kMediaTimeout = std::chrono::seconds(5);
+constexpr auto mediaTimeout = std::chrono::seconds(5);
 
 int64_t nowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -141,7 +141,7 @@ struct LibDataChannelWebRtcProvider::Impl : std::enable_shared_from_this<Impl> {
         reorder.push(header->seqNumber(), RtpReorderBuffer::Payload(msg.begin() + begin, msg.begin() + end),
             [this](const RtpReorderBuffer::Payload& p) { decode(p); },
             [this](int lost) {
-                for (int i = 0; i < std::min(lost, kMaxPlcPackets) && lastPacketSamples > 0; ++i)
+                for (int i = 0; i < std::min(lost, maxConcealedPackets) && lastPacketSamples > 0; ++i)
                     emit(opus_decode(decoder, nullptr, 0, pcmBuf.data(), lastPacketSamples, 0));
             });
     }
@@ -158,9 +158,9 @@ struct LibDataChannelWebRtcProvider::Impl : std::enable_shared_from_this<Impl> {
         std::unique_lock<std::mutex> lock(watchdogMutex);
         while (!watchdogCv.wait_for(lock, std::chrono::milliseconds(500), [this] { return watchdogStop; })) {
             if (!connected) continue;
-            if (nowMs() - lastMediaMs > std::chrono::duration_cast<std::chrono::milliseconds>(kMediaTimeout).count()) {
+            if (nowMs() - lastMediaMs > std::chrono::duration_cast<std::chrono::milliseconds>(mediaTimeout).count()) {
                 spdlog::info("[LibDataChannelWebRtc] No media from peer for {} s - dropping it",
-                             std::chrono::duration_cast<std::chrono::seconds>(kMediaTimeout).count());
+                             std::chrono::duration_cast<std::chrono::seconds>(mediaTimeout).count());
                 lock.unlock();
                 resetPeer();
                 lock.lock();
@@ -401,7 +401,7 @@ std::string LibDataChannelWebRtcProvider::handleOffer(const std::string& offerSd
         }
 
         pc->setRemoteDescription(offer);  // auto-negotiation creates the answer and starts gathering
-        if (gathered->get_future().wait_for(kGatheringTimeout) != std::future_status::ready)
+        if (gathered->get_future().wait_for(gatheringTimeout) != std::future_status::ready)
             spdlog::warn("[LibDataChannelWebRtc] ICE gathering timed out; answering with what we have");
 
         auto answer = pc->localDescription();

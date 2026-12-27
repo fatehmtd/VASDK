@@ -40,7 +40,7 @@ std::chrono::system_clock::time_point localTime(int year, int month, int day, in
     return std::chrono::system_clock::from_time_t(std::mktime(&local));
 }
 
-const std::string kFrench = std::string(VASDK_TEST_DATA) + "/languages/fr-FR.txtpb";
+const std::string frenchFile = std::string(VASDK_TEST_DATA) + "/languages/fr-FR.txtpb";
 
 // Dutch says the half hour before the next one: "half vier" (half four) is 3:30. A pack's fractions
 // count from the hour before ("half past three"), so this is code: the pack's times, and these.
@@ -77,7 +77,7 @@ std::shared_ptr<const CompiledAgent> compileText(const std::string& text, std::s
 int main() {
     const auto now = localTime(2026, 11, 2, 9);
     std::string error;
-    const auto french = nlu::Language::load(kFrench, &error);
+    const auto french = nlu::Language::load(frenchFile, &error);
     check(french != nullptr, "the French pack loads: " + error);
     if (!french) return 1;
     const auto english = nlu::Language::builtIn();
@@ -155,7 +155,7 @@ int main() {
     )agent";
     std::string agentText2 = agentText;
     const auto at = agentText2.find("start_flow");
-    agentText2.insert(at, "language_files: \"" + kFrench + "\"\n        ");
+    agentText2.insert(at, "language_files: \"" + frenchFile + "\"\n        ");
     const auto folder = std::filesystem::temp_directory_path() / "vasdk_language_test";
     std::filesystem::create_directories(folder);
     const auto agentPath = (folder / "agent.txtpb").string();

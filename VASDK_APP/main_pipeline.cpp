@@ -119,7 +119,7 @@ static std::string loadOrFallback(const std::string& path, const char* fallback)
     return s.empty() ? fallback : s;
 }
 
-static constexpr const char* kResponseFormatInstruction =
+static constexpr const char* defaultResponseFormatInstruction =
     "RESPONSE FORMAT - always reply with valid JSON, nothing else:\n"
     "{\"text\": \"<spoken response>\", \"isFinal\": true}\n\n"
     "Add \"isExpecting\": true when you are asking the user a question:\n"
@@ -784,7 +784,7 @@ int main(int argc, char* argv[]) {
         "You are a helpful voice assistant. Keep responses brief and conversational for "
         "text-to-speech. Avoid markdown, bullet points, and emojis. Respond in the user's "
         "language. When you need current data such as weather or time, call the appropriate tool.");
-    options.responseFormatInstruction = loadOrFallback(args.formatInstructionFile, kResponseFormatInstruction);
+    options.responseFormatInstruction = loadOrFallback(args.formatInstructionFile, defaultResponseFormatInstruction);
     options.backchannel = args.backchannelConfig;
     options.metricsReporter = metrics.reporter;
     options.metricsConfig = metrics.config;

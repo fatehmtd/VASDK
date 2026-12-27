@@ -36,7 +36,7 @@ void check(bool ok, const std::string& what) {
     if (!ok) { ++failures; std::fprintf(stderr, "FAIL %s\n", what.c_str()); }
 }
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   intents { name: "hours" examples: ["hours"] }
   flows { name: "main" start_page: "welcome"
@@ -103,7 +103,7 @@ bool streamShows(uint16_t port, const std::string& query, const std::string& wan
 int main() {
     std::string error;
     vasdk::flow::Agent definition;
-    engine::parseProto(kAgent, engine::ProtoFormat::Text, definition, &error);
+    engine::parseProto(agentDefinition, engine::ProtoFormat::Text, definition, &error);
     auto agent = flow::CompiledAgent::compile(definition, &error);
     check(agent != nullptr, "the agent compiles: " + error);
     if (!agent) return 1;

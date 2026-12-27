@@ -40,7 +40,7 @@ bool endsClause(char32_t c, char32_t next) {
 bool isSpaceBreak(char32_t c, char32_t) { return isSpace(c); }
 bool anywhere(char32_t, char32_t) { return true; }
 
-constexpr bool (*kBreaks[])(char32_t, char32_t) = {endsSentence, endsClause, isSpaceBreak, anywhere};
+constexpr bool (*breaks[])(char32_t, char32_t) = {endsSentence, endsClause, isSpaceBreak, anywhere};
 
 void addTrimmed(const std::string& text, std::vector<std::string>& pieces) {
     const auto first = text.find_first_not_of(" \t\n\r");
@@ -56,7 +56,7 @@ void split(const std::string& text, size_t maxWeight, std::vector<std::string>& 
         addTrimmed(text, pieces);
         return;
     }
-    for (auto isBreak : kBreaks) {
+    for (auto isBreak : breaks) {
         size_t cut = 0, bestDistance = std::numeric_limits<size_t>::max(), weight = 0;
         for (size_t i = 0; i + 1 < characters.size(); ++i) {
             weight += weightOf(characters[i].value);

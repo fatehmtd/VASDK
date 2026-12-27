@@ -345,10 +345,10 @@ va::audio::TranscriptionResult SonioxppTranscriptionProvider::writeFullAudioData
         client.connect(cfg);
 
         std::thread sender([&client, audioBytes, audioSize]() {
-            constexpr size_t kChunkBytes = 4096;
+            constexpr size_t chunkBytes = 4096;
 
-            for (size_t offset = 0; offset < audioSize; offset += kChunkBytes) {
-                const size_t chunkSize = std::min(kChunkBytes, audioSize - offset);
+            for (size_t offset = 0; offset < audioSize; offset += chunkBytes) {
+                const size_t chunkSize = std::min(chunkBytes, audioSize - offset);
                 std::vector<std::uint8_t> chunk(audioBytes + offset, audioBytes + offset + chunkSize);
                 client.sendAudio(chunk);
             }

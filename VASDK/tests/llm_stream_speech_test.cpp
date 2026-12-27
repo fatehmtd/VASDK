@@ -322,10 +322,10 @@ void toolRoundTripWithFiller() {
     }
 }
 
-const char* kReply = R"({"text": "Your order shipped yesterday. It arrives on Friday."})";
+const char* replyEnvelope = R"({"text": "Your order shipped yesterday. It arrives on Friday."})";
 
 void speculationConfirmed() {
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     rig.llm->setSpeculativeFiring(true, 3);
     rig.userPausesAfter("Where is my order");
     waitUntil([&] { return rig.http->finished == 1; });   // the speculative reply has fully streamed
@@ -345,7 +345,7 @@ void speculationConfirmed() {
 }
 
 void speculationReplacedWhenFinalDiffers() {
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     rig.llm->setSpeculativeFiring(true, 3);
     rig.userPausesAfter("Where is my");
     std::this_thread::sleep_for(400ms);
@@ -358,7 +358,7 @@ void speculationReplacedWhenFinalDiffers() {
 }
 
 void speculationCancelledWhenUserResumes() {
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     rig.llm->setSpeculativeFiring(true, 3);
     rig.userPausesAfter("Where is my order");
     std::this_thread::sleep_for(200ms);
@@ -548,7 +548,7 @@ void agentRepliesGoInHistory() {
 
 void followUpMergedWithInterruptedTurn() {
     for (const bool enabled : {true, false}) {
-        Rig rig(kReply);
+        Rig rig(replyEnvelope);
         if (!enabled) rig.assembler->setResumeMergeMs(0);
         rig.userSays("Book a flight");
         std::this_thread::sleep_for(100ms);  // request in flight, nothing spoken yet
@@ -567,7 +567,7 @@ void followUpMergedWithInterruptedTurn() {
 
 void followUpKeepsStagedUnsentFinal() {
     // The turn detector judged "...a flight to" unfinished: its final is staged, never sent.
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     auto staged = std::make_shared<transport::TranscriptionFrame>();
     staged->isFinal = true;
     staged->transcriptionResult.text = "Book a flight to";

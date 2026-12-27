@@ -130,12 +130,12 @@ bool parseProto(const std::string& content, ProtoFormat format,
     case ProtoFormat::Json: {
         if (anyTypes) {
             // The pool holds `message`'s own type too: it falls back to the linked-in types.
-            constexpr const char* kPrefix = "type.googleapis.com";
+            constexpr const char* typeUrlPrefix = "type.googleapis.com";
             std::unique_ptr<google::protobuf::util::TypeResolver> resolver(
-                google::protobuf::util::NewTypeResolverForDescriptorPool(kPrefix, anyTypes));
+                google::protobuf::util::NewTypeResolverForDescriptorPool(typeUrlPrefix, anyTypes));
             std::string binary;
             auto status = google::protobuf::util::JsonToBinaryString(
-                resolver.get(), std::string(kPrefix) + "/" + std::string(message.GetTypeName()), content, &binary);
+                resolver.get(), std::string(typeUrlPrefix) + "/" + std::string(message.GetTypeName()), content, &binary);
             if (!status.ok()) return fail(error, std::string(status.message()));
             if (!message.ParseFromString(binary)) return fail(error, "not a valid " + std::string(message.GetTypeName()));
             return true;

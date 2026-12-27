@@ -17,7 +17,7 @@ using namespace va;
 
 namespace {
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 barge_in_decision: MODEL_WHEN_RULES_UNSURE
 flows { name: "main" start_page: "confirm" pages {
@@ -47,7 +47,7 @@ void write(const std::filesystem::path& path, const std::string& text) {
 
 TEST(BargeInAgent, APartsChoiceBeatsItsPagesAndAlikePartsJoin) {
     std::string error;
-    auto agent = compileText(kAgent, &error);
+    auto agent = compileText(agentDefinition, &error);
     ASSERT_NE(agent, nullptr) << error;
     flow::FlowRuntime runtime(agent);
     const auto reply = runtime.start();
@@ -63,7 +63,7 @@ TEST(BargeInAgent, APartsChoiceBeatsItsPagesAndAlikePartsJoin) {
 
 TEST(BargeInAgent, APartWithoutAChoiceOnAPageWithoutOneInheritsTheSessions) {
     const std::string pageChoice = "  barge_in_decision: MODEL_FOR_EVERY_OVERLAP\n";
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     text.erase(text.find(pageChoice), pageChoice.size());
     std::string error;
     auto agent = compileText(text, &error);
@@ -77,7 +77,7 @@ TEST(BargeInAgent, APartWithoutAChoiceOnAPageWithoutOneInheritsTheSessions) {
 TEST(BargeInAgent, OnlyTheMainFileSetsTheAgentWideChoice) {
     va::test::UniqueTemporaryDirectory directory("vasdk_barge_in_agent");
     write(directory.path() / "part.txtpb", "barge_in_decision: MODEL_FOR_EVERY_OVERLAP\n");
-    write(directory.path() / "main.txtpb", std::string(kAgent) + "include_files: \"part.txtpb\"\n");
+    write(directory.path() / "main.txtpb", std::string(agentDefinition) + "include_files: \"part.txtpb\"\n");
     std::string error;
     EXPECT_EQ(flow::CompiledAgent::load((directory.path() / "main.txtpb").string(), &error), nullptr);
     EXPECT_NE(error.find("barge_in_decision: only the main agent file sets these"), std::string::npos) << error;

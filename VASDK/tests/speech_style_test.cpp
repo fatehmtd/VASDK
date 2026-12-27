@@ -24,7 +24,7 @@ void check(bool ok, const char* what) {
     if (!ok) { ++failures; std::fprintf(stderr, "FAIL %s\n", what); }
 }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 flows { name: "main" start_page: "welcome" pages {
   name: "welcome"
@@ -76,7 +76,7 @@ private:
 
 int main() {
     std::string error;
-    auto agent = compileText(kAgent, &error);
+    auto agent = compileText(agentDefinition, &error);
     check(agent != nullptr, "the agent compiles");
     if (agent) {
         flow::FlowRuntime runtime(agent);
@@ -92,7 +92,7 @@ int main() {
             check(segments[2].text == "How can I help?" && segments[2].voice.empty(), "then its own again");
         }
     }
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     text.replace(text.find("speed: 1.3"), 10, "speed: 3");
     check(!compileText(text, &error) && error.find("speed must be 0.5 to 2") != std::string::npos, "a speed out of range fails");
 

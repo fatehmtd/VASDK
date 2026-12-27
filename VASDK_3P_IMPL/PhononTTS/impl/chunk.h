@@ -30,9 +30,9 @@ namespace va::thirdparty::tts::phonon::text {
     };
 
     // Default sentence-group size (tts_model.rs MAX_TOKENS_PER_CHUNK).
-    constexpr size_t kMaxTokensPerChunk = 50;
+    constexpr size_t maxTokensPerChunk = 50;
     // Largest chunk left after cutting an oversized sentence (plan.rs MAX_FIT_TOKENS).
-    constexpr size_t kMaxFitTokens = 200;
+    constexpr size_t maxFitTokens = 200;
 
     // Frames to generate at most for `numTokens` text tokens: about three tokens per second
     // of speech plus two seconds, at the codec frame rate. Generation normally ends earlier,
@@ -57,7 +57,7 @@ namespace va::thirdparty::tts::phonon::text {
     // most `maxTokens` tokens. A sentence ends after a run of ".", "!", "..." or "?" tokens;
     // one sentence longer than `maxTokens` stays a piece of its own.
     std::vector<std::string> splitIntoBestSentences(const Tokenizer& tok, std::string_view text,
-                                                    size_t maxTokens = kMaxTokensPerChunk);
+                                                    size_t maxTokens = maxTokensPerChunk);
 
     // Normalize `text` (when `lang` is set), then split it into sentence groups of at most
     // `maxTokens` tokens. Throws std::invalid_argument when nothing is left to say.
@@ -74,10 +74,10 @@ namespace va::thirdparty::tts::phonon::text {
     // fit(), then std::invalid_argument if a piece (a single oversized character) still exceeds `max`.
     std::vector<Chunk> fitOrError(std::vector<Chunk> chunks, size_t max, const Tokenizer& tok, double frameRate);
 
-    // What Gradium's runtime (ptts::synth) does with a request: chunks() at kMaxTokensPerChunk,
-    // then fitOrError() at kMaxFitTokens.
+    // What Gradium's runtime (ptts::synth) does with a request: chunks() at maxTokensPerChunk,
+    // then fitOrError() at maxFitTokens.
     std::vector<Chunk> planChunks(const Tokenizer& tok, std::string_view text, std::optional<Lang> lang,
-                                  Rules rules, double frameRate, size_t maxTokens = kMaxTokensPerChunk,
-                                  std::optional<size_t> fitTo = kMaxFitTokens);
+                                  Rules rules, double frameRate, size_t maxTokens = maxTokensPerChunk,
+                                  std::optional<size_t> fitTo = maxFitTokens);
 
 } // namespace va::thirdparty::tts::phonon::text

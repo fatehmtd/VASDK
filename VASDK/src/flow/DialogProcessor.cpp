@@ -55,7 +55,7 @@ public:
 
 // After a question, the mic stays open past the no-input timer, so its reprompt is heard.
 // shortcut: a fixed allowance for the reprompt to start playing; measure TTS start-up if it's too short.
-constexpr int kNoInputReplyMarginMs = 2000;
+constexpr int noInputReplyMarginMs = 2000;
 
 // The no-input timer fired, handled on the processor's own thread.
 class NoInputFrame : public transport::Frame {
@@ -183,11 +183,11 @@ bool DialogProcessor::initialize() {
 }
 
 void DialogProcessor::count(const Reply& reply) {
-    if (reply.event == kEventNoMatch) _flowMetrics.noMatch.increment();
-    else if (reply.event == kEventNoInput) _flowMetrics.noInput.increment();
-    else if (reply.event == kEventMaxReprompts) _flowMetrics.maxReprompts.increment();
-    else if (reply.event == kEventToolError) _flowMetrics.toolErrors.increment();
-    else if (reply.event == kEventClarify) _flowMetrics.clarify.increment();
+    if (reply.event == eventNoMatch) _flowMetrics.noMatch.increment();
+    else if (reply.event == eventNoInput) _flowMetrics.noInput.increment();
+    else if (reply.event == eventMaxReprompts) _flowMetrics.maxReprompts.increment();
+    else if (reply.event == eventToolError) _flowMetrics.toolErrors.increment();
+    else if (reply.event == eventClarify) _flowMetrics.clarify.increment();
     for (size_t i = 0; i < reply.pageChanges.size(); ++i) _flowMetrics.pageChanges.increment();
     for (const auto& trigger : reply.triggers)
         if (trigger.decision == vasdk::flow::STARTED) _flowMetrics.triggersSaid.increment();
@@ -654,7 +654,7 @@ void DialogProcessor::speak(const Reply& reply, bool filler, uint64_t turnId, co
     auto window = std::make_shared<transport::FollowUpListenFrame>();
     window->listenMs = reply.followUpListenMs;
     if (const int noInputMs = reply.expectsReply ? _noInputMs : 0; noInputMs > 0)
-        window->atLeastMs = noInputMs + kNoInputReplyMarginMs;
+        window->atLeastMs = noInputMs + noInputReplyMarginMs;
     if (!filler) pushUpstream(window);
     if (!filler) {   // how to listen for the answer; a reply that asks nothing resets it
         auto policy = std::make_shared<transport::TurnPolicyFrame>();

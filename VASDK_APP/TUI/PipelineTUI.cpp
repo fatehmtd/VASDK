@@ -157,7 +157,7 @@ namespace vasdk_app {
     void AudioFeaturesObserver::appendLog(std::string msg) {
         std::lock_guard<std::mutex> lk(_mutex);
         _logs.push_back(std::move(msg));
-        while (_logs.size() > kMaxLogs)
+        while (_logs.size() > maxLogs)
             _logs.pop_front();
     }
 
@@ -250,7 +250,7 @@ namespace vasdk_app {
     // Chromagram: 12 mini horizontal gauges, two rows (mic above, synth below)
     static Element makeChromaPanel(const AudioDisplayState& mic,
         const AudioDisplayState& synth) {
-        static constexpr const char* kNotes[12] = {
+        static constexpr const char* notes[12] = {
             "C ", "C#", "D ", "D#", "E ", "F ",
             "F#", "G ", "G#", "A ", "A#", "B "
         };
@@ -259,7 +259,7 @@ namespace vasdk_app {
         // Label row
         {
             Elements cells;
-            for (auto* n : kNotes)
+            for (auto* n : notes)
                 cells.push_back(text(n) | size(WIDTH, EQUAL, 5) | center | dim);
             rows.push_back(hbox(std::move(cells)));
         }
@@ -301,9 +301,9 @@ namespace vasdk_app {
 
     // Animated "wave" glyph cycling with time - decorative indicator when active
     static const char* waveGlyph(int tick, bool active) {
-        static constexpr const char* kFrames[] = { "▁","▂","▃","▄","▅","▆","▇","█","▇","▆","▅","▄","▃","▂" };
+        static constexpr const char* frames[] = { "▁","▂","▃","▄","▅","▆","▇","█","▇","▆","▅","▄","▃","▂" };
         if (!active) return " ";
-        return kFrames[tick % 14];
+        return frames[tick % 14];
     }
 
     //  PipelineTUI::run 

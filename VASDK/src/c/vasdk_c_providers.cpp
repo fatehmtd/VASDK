@@ -234,7 +234,7 @@ class AppTurn : public va::audio::TurnDetectionProvider {
 public:
     AppTurn(std::string id, const Callbacks& callbacks, const ProviderContext& context, vasdk_turn_fn evaluate)
         : _id(std::move(id)), _instance(callbacks, static_cast<int>(context.audio.sampleRate)), _evaluate(evaluate),
-          _ringBuffer(context.ringBuffer), _maxSamples(static_cast<size_t>(context.audio.sampleRate) * kMaxSeconds) {}
+          _ringBuffer(context.ringBuffer), _maxSamples(static_cast<size_t>(context.audio.sampleRate) * maxSeconds) {}
     std::string getName() const override { return _id; }
     bool started() const { return _instance.started() && _ringBuffer; }
 
@@ -257,7 +257,7 @@ public:
         }
         if (frame->getType() != va::transport::FrameType::AUDIO || !_heard) return {};
         const bool inPause = _speaking && evaluateOnPause() && _paused;
-        if ((_speaking && !inPause) || (!inPause && _framesAfter >= kFramesAfter)) return {};
+        if ((_speaking && !inPause) || (!inPause && _framesAfter >= framesAfter)) return {};
         const auto audio = std::static_pointer_cast<va::transport::AudioFrame>(frame);
         const long available = _ringBuffer->computeDeltaOffset(_speechStart, static_cast<long>(audio->ringbufferOffset));
         const long count = std::min(available, static_cast<long>(_maxSamples));
@@ -268,7 +268,7 @@ public:
             return {};
         const float probability = _evaluate(_instance.get(), _samples.data(), _samples.size());
         if (!inPause) ++_framesAfter;
-        if (probability < (inPause ? pauseThreshold() : kThreshold)) return {};
+        if (probability < (inPause ? pauseThreshold() : threshold)) return {};
         _framesAfter = 0;
         _heard = false;
         _paused = false;
@@ -276,9 +276,9 @@ public:
     }
 
 private:
-    static constexpr size_t kMaxSeconds = 8;   // the most audio a turn model is given
-    static constexpr int kFramesAfter = 10;    // frames asked after the speech ended
-    static constexpr float kThreshold = 0.5f;
+    static constexpr size_t maxSeconds = 8;   // the most audio a turn model is given
+    static constexpr int framesAfter = 10;    // frames asked after the speech ended
+    static constexpr float threshold = 0.5f;
 
     std::string _id;
     Instance _instance;
@@ -415,7 +415,7 @@ private:
     vasdk_lip_sync_reset_fn _reset;
     int _stepMs, _latencyMs;
 };
-static_assert(VASDK_VISEME_COUNT == va::audio::kVisemeCount && VASDK_VISEME_U == static_cast<int>(va::audio::Viseme::U),
+static_assert(VASDK_VISEME_COUNT == va::audio::visemeCount && VASDK_VISEME_U == static_cast<int>(va::audio::Viseme::U),
               "vasdk_viseme is va::audio::Viseme");
 
 //  Sentence encoder and entity model: one instance, shared by every session of a runtime

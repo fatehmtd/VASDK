@@ -23,7 +23,7 @@ void check(bool ok, const char* what) {
     if (!ok) { ++failures; std::fprintf(stderr, "FAIL %s\n", what); }
 }
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   entity_types { name: "service" list {
     values { value: "tire_repair" spoken: "a tire repair" synonyms: ["tires", "tyres"] }
@@ -41,7 +41,7 @@ const char* kAgent = R"(
 std::shared_ptr<const flow::CompiledAgent> compile() {
     vasdk::flow::Agent agent;
     std::string error;
-    if (!engine::parseProto(kAgent, engine::ProtoFormat::Text, agent, &error)) std::fprintf(stderr, "parse: %s\n", error.c_str());
+    if (!engine::parseProto(agentDefinition, engine::ProtoFormat::Text, agent, &error)) std::fprintf(stderr, "parse: %s\n", error.c_str());
     std::vector<std::string> warnings;
     auto compiled = flow::CompiledAgent::compile(agent, &error, &warnings);
     if (!compiled) std::fprintf(stderr, "compile: %s\n", error.c_str());

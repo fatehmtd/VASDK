@@ -314,9 +314,9 @@ namespace va {
 
         void TranscriptionFrameProcessor::onTiming(const char* stage, double elapsedMs) noexcept
         {
-            if (std::string_view(stage) == va::metrics::timing_stages::kEncoder)
+            if (std::string_view(stage) == va::metrics::timing_stages::encoder)
                 _metrics.encoderLatency.observe(elapsedMs);
-            else if (std::string_view(stage) == va::metrics::timing_stages::kDecoder)
+            else if (std::string_view(stage) == va::metrics::timing_stages::decoder)
                 _metrics.decoderLatency.observe(elapsedMs);
         }
 

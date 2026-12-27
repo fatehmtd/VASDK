@@ -35,7 +35,7 @@ struct PhraseScope {
 };
 
 /** How many sentences one example (or one set) may spell. */
-inline constexpr size_t kMaxExampleExpansions = 256;
+inline constexpr size_t maxExampleExpansions = 256;
 
 /**
  * @brief Expands one file's examples: its phrase sets and the packs it uses are the scopes.
@@ -49,7 +49,7 @@ class VASDK_EXPORT ExampleExpander {
 public:
     /** `scopes`: the file's, then the packs it uses. */
     explicit ExampleExpander(std::vector<std::shared_ptr<const PhraseScope>> scopes,
-                             size_t limit = kMaxExampleExpansions);
+                             size_t limit = maxExampleExpansions);
 
     /** Every sentence `pattern` spells, `intentSets` nearest (nullptr: none); nullopt and `error`
      *  (with the column) for a mistake. */
@@ -84,7 +84,7 @@ private:
 
 /** A pattern without phrase sets: (a|b), [x], escapes. For language packs' phrases. */
 VASDK_EXPORT std::optional<std::vector<std::string>> expandPattern(const std::string& pattern, std::string* error,
-                                                                   size_t limit = kMaxExampleExpansions);
+                                                                   size_t limit = maxExampleExpansions);
 
 /** A name a set or a pack may have: letters, digits and _, not starting with a digit. */
 VASDK_EXPORT bool isPhraseSetName(const std::string& name);
@@ -105,8 +105,8 @@ VASDK_EXPORT std::string withoutWildcards(const std::string& example);
 VASDK_EXPORT std::vector<std::string> plainExamples(const std::vector<std::string>& examples, size_t most);
 
 /** Most examples per intent a sentence encoder embeds, and an LLM is shown. */
-inline constexpr size_t kMostEncodedExamples = 64;
-inline constexpr size_t kMostPromptedExamples = 8;
+inline constexpr size_t mostEncodedExamples = 64;
+inline constexpr size_t mostPromptedExamples = 8;
 
 } // namespace flow
 } // namespace va

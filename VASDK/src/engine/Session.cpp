@@ -146,17 +146,17 @@ public:
         using namespace std::chrono;
         const auto clock = [] { return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count(); };
         const auto now = clock();
-        if (*_offline || now - _failedAt.load() < kRetryAfterMs) return std::nullopt;
+        if (*_offline || now - _failedAt.load() < retryAfterMs) return std::nullopt;
         auto reply = timeLimitMs > 0 ? _inner->completeWithin(messages, timeLimitMs) : _inner->complete(messages);
         if (!reply && (timeLimitMs <= 0 || clock() - now < timeLimitMs)) _failedAt = now;
         return reply;
     }
 
 private:
-    static constexpr long long kRetryAfterMs = 30000;
+    static constexpr long long retryAfterMs = 30000;
     std::shared_ptr<const llm::Completion> _inner;
     std::shared_ptr<std::atomic<bool>> _offline;
-    mutable std::atomic<long long> _failedAt{-kRetryAfterMs};
+    mutable std::atomic<long long> _failedAt{-retryAfterMs};
 };
 
 // The config's turn_taking.backchannel values replace the app's, one by one.
@@ -726,7 +726,7 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
             if (auto encoder = runtime->sentenceEncoder()) {
                 std::vector<std::string> examples;
                 for (const auto& intent : options.agent->definition().intents()) {   // at most 64 each: patterns spell many
-                    const auto some = flow::plainExamples({intent.examples().begin(), intent.examples().end()}, flow::kMostEncodedExamples);
+                    const auto some = flow::plainExamples({intent.examples().begin(), intent.examples().end()}, flow::mostEncodedExamples);
                     examples.insert(examples.end(), some.begin(), some.end());
                 }
                 // shortcut: trained per session (about a second); share it across sessions if many start at once.

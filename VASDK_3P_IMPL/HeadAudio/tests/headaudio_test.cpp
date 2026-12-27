@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-using va::audio::kVisemeCount;
+using va::audio::visemeCount;
 using va::audio::Viseme;
 using va::audio::VisemeWeights;
 using va::thirdparty::lipsync::HeadAudioLipSyncProvider;
@@ -24,7 +24,7 @@ using va::thirdparty::lipsync::HeadAudioOptions;
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
+constexpr double pi = 3.14159265358979323846;
 
 // generate.mjs's signal: 16 segments of 150 ms, pulses (voice) and noise (hiss) through two resonances.
 std::vector<float> signal() {
@@ -35,7 +35,7 @@ std::vector<float> signal() {
     std::vector<float> samples;
     int64_t seed = 1;
     for (const Segment& segment : segments) {
-        const double c1 = 2 * 0.97 * std::cos(2 * kPi * segment.first / 16000), c2 = 2 * 0.95 * std::cos(2 * kPi * segment.second / 16000);
+        const double c1 = 2 * 0.97 * std::cos(2 * pi * segment.first / 16000), c2 = 2 * 0.95 * std::cos(2 * pi * segment.second / 16000);
         double a1 = 0, a2 = 0, b1 = 0, b2 = 0;
         for (int i = 0; i < 2400; ++i) {
             seed = seed * 16807 % 2147483647;
@@ -80,11 +80,11 @@ TEST(HeadAudio, MatchesTheOriginal) {
         {"U", Viseme::U}, {"PP", Viseme::PP}, {"SS", Viseme::SS}, {"TH", Viseme::TH}, {"DD", Viseme::DD}, {"FF", Viseme::FF},
         {"KK", Viseme::KK}, {"NN", Viseme::NN}, {"RR", Viseme::RR}, {"CH", Viseme::CH}};
     const auto shapes = shapesOf(signal());
-    ASSERT_EQ(shapes.size(), std::size(kGoldenShapes));
+    ASSERT_EQ(shapes.size(), std::size(goldenShapes));
     for (size_t step = 0; step < shapes.size(); ++step) {
         VisemeWeights expected{};
         float moving = 0.0f;
-        std::istringstream line(kGoldenShapes[step]);
+        std::istringstream line(goldenShapes[step]);
         for (std::string name; line >> name;) {
             int thousandths = 0;
             line >> thousandths;
@@ -92,7 +92,7 @@ TEST(HeadAudio, MatchesTheOriginal) {
             moving += thousandths / 1000.0f;
         }
         expected[static_cast<size_t>(Viseme::Silence)] = 1.0f - moving;
-        for (size_t i = 0; i < kVisemeCount; ++i) EXPECT_NEAR(shapes[step][i], expected[i], 0.002f) << "step " << step << ", viseme " << i;
+        for (size_t i = 0; i < visemeCount; ++i) EXPECT_NEAR(shapes[step][i], expected[i], 0.002f) << "step " << step << ", viseme " << i;
     }
 }
 

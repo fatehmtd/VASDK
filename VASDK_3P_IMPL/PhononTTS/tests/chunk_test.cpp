@@ -47,7 +47,7 @@ void checkEq(const A& got, const B& want, const std::string& what) {
     }
 }
 
-constexpr double kRate = 12.5;
+constexpr double testFrameRate = 12.5;
 
 // plan.rs `Words`: one token per word and per ".", "!" or "?", so sentence ends get their
 // own ids as they do in the real tokenizer.
@@ -139,11 +139,11 @@ std::vector<std::string> prompts(const std::vector<Chunk>& chunks) {
 using Strings = std::vector<std::string>;
 
 std::vector<Chunk> plan(const Tokenizer& tok, std::string_view text, size_t max) {
-    return chunks(tok, text, std::nullopt, Rules::none(), max, kRate);
+    return chunks(tok, text, std::nullopt, Rules::none(), max, testFrameRate);
 }
 
 std::vector<Chunk> fitText(const Tokenizer& tok, const std::string& text, size_t max) {
-    return fit({makeChunk(text, tok, kRate)}, max, tok, kRate);
+    return fit({makeChunk(text, tok, testFrameRate)}, max, tok, testFrameRate);
 }
 
 bool allFit(const std::vector<Chunk>& chunks, size_t max) {
@@ -173,12 +173,12 @@ void testPlanRs() {
             const Prompt p = prepareTextPrompt(chunk.text);
             checkEq(chunk.tokens, tok.encode(p.text), "chunk tokens");
             checkEq(chunk.framesAfterEos, p.framesAfterEos, "chunk frames after eos");
-            checkEq(chunk.frameBudget, frameBudget(chunk.tokens.size(), kRate), "chunk frame budget");
+            checkEq(chunk.frameBudget, frameBudget(chunk.tokens.size(), testFrameRate), "chunk frame budget");
         }
     }
     {   // chunks_normalize_the_whole_text_first
         Words tok;
-        const auto c = chunks(tok, "mail a@b now", Lang::En, Rules::defaults(), 50, kRate);
+        const auto c = chunks(tok, "mail a@b now", Lang::En, Rules::defaults(), 50, testFrameRate);
         checkEq(texts(c), Strings{"Mail a at b now."}, "normalized first");
     }
     {   // empty_text_is_an_error
@@ -206,7 +206,7 @@ void testPlanRs() {
         Words tok;
         const auto planned = plan(tok, "one two, three four five six. seven eight nine ten.", 50);
         checkEq(planned.size(), size_t(1), "one chunk before fit");
-        checkEq(prompts(fit(planned, 8, tok, kRate)),
+        checkEq(prompts(fit(planned, 8, tok, testFrameRate)),
                 Strings{"One two, three four five six.", "Seven eight nine ten."}, "sentence end over comma");
     }
     {   // fit_keeps_the_words_in_order_and_every_piece_fits
@@ -225,7 +225,7 @@ void testPlanRs() {
     {   // fit_leaves_chunks_that_fit_alone
         Words tok;
         const auto planned = plan(tok, "one two. three four.", 3);
-        checkEq(texts(fit(planned, 3, tok, kRate)), texts(planned), "fitting chunks untouched");
+        checkEq(texts(fit(planned, 3, tok, testFrameRate)), texts(planned), "fitting chunks untouched");
     }
     {   // fit_cuts_a_word_that_is_too_long_on_its_own
         Chars tok;
@@ -240,17 +240,17 @@ void testPlanRs() {
     }
     {   // fit_keeps_a_word_that_fits_the_models_larger_limit
         Chars tok;
-        const auto c = fitWithWordLimit({makeChunk("hi abcdefghijkl bye", tok, kRate)}, 5, 13, tok, kRate);
+        const auto c = fitWithWordLimit({makeChunk("hi abcdefghijkl bye", tok, testFrameRate)}, 5, 13, tok, testFrameRate);
         checkEq(texts(c), Strings{"hi", "abcdefghijkl", "bye"}, "word limit texts");
         checkEq(prompts(c), Strings{"Hi.", "Abcdefghijkl.", "Bye."}, "word limit prompts");
-        const auto d = fitWithWordLimit({makeChunk("abcdefghijklmnop", tok, kRate)}, 5, 13, tok, kRate);
+        const auto d = fitWithWordLimit({makeChunk("abcdefghijklmnop", tok, testFrameRate)}, 5, 13, tok, testFrameRate);
         checkEq(texts(d), Strings{"abcdefgh", "ijklmnop"}, "word over the word limit");
         check(allFit(d, 13), "word pieces fit the word limit");
     }
     {   // fit_or_error_accepts_a_long_word_between_sentences
         Chars tok;
         const std::string text = "Your number is " + std::string(40, '9') + ". Thank you.";
-        const auto c = fitOrError(plan(tok, text, 50), 20, tok, kRate);
+        const auto c = fitOrError(plan(tok, text, 50), 20, tok, testFrameRate);
         check(allFit(c, 20), "long word pieces fit");
         auto noSpaces = [](std::string s) { s.erase(std::remove(s.begin(), s.end(), ' '), s.end()); return s; };
         std::string spoken;
@@ -262,26 +262,26 @@ void testPlanRs() {
         std::string text;
         for (int i = 0; i < 225; ++i) text += i ? " word" : "word";
         const auto planned = plan(tok, text, 50);
-        check(planned[0].tokens.size() > kMaxFitTokens, "planned chunk is over 200");
-        check(allFit(fitOrError(planned, kMaxFitTokens, tok, kRate), kMaxFitTokens), "fitted to 200");
+        check(planned[0].tokens.size() > maxFitTokens, "planned chunk is over 200");
+        check(allFit(fitOrError(planned, maxFitTokens, tok, testFrameRate), maxFitTokens), "fitted to 200");
         bool threw = false;
-        try { fitOrError(plan(tok, "word", 50), 1, tok, kRate); } catch (const std::invalid_argument&) { threw = true; }
+        try { fitOrError(plan(tok, "word", 50), 1, tok, testFrameRate); } catch (const std::invalid_argument&) { threw = true; }
         check(threw, "unsplittable piece is an error");
     }
     {   // max_tokens_for_is_the_largest_chunk_that_fits
-        checkEq(maxTokensFor(0, kRate), size_t(0), "max tokens for 0");
+        checkEq(maxTokensFor(0, testFrameRate), size_t(0), "max tokens for 0");
         for (size_t room : {30, 100, 796, 3971}) {
-            const size_t n = maxTokensFor(room, kRate);
-            check(n + frameBudget(n, kRate) <= room, "max tokens fits room " + std::to_string(room));
-            check(n + 1 + frameBudget(n + 1, kRate) > room, "max tokens is largest for " + std::to_string(room));
+            const size_t n = maxTokensFor(room, testFrameRate);
+            check(n + frameBudget(n, testFrameRate) <= room, "max tokens fits room " + std::to_string(room));
+            check(n + 1 + frameBudget(n + 1, testFrameRate) > room, "max tokens is largest for " + std::to_string(room));
         }
     }
     {   // frame_budget_matches_the_frontends, frame_budget_follows_the_frame_rate
         for (size_t n : {0, 1, 7, 12, 50, 137})
-            checkEq(frameBudget(n, kRate), static_cast<size_t>(std::ceil((n / 3.0 + 2.0) * 12.5)), "frame budget");
-        checkEq(frameBudget(0, kRate), size_t(25), "frame budget 0");
-        checkEq(frameBudget(50, kRate), size_t(234), "frame budget 50");
-        checkEq(frameBudget(30, kRate), frameBudget(30, 25.0) / 2, "frame budget rate");
+            checkEq(frameBudget(n, testFrameRate), static_cast<size_t>(std::ceil((n / 3.0 + 2.0) * 12.5)), "frame budget");
+        checkEq(frameBudget(0, testFrameRate), size_t(25), "frame budget 0");
+        checkEq(frameBudget(50, testFrameRate), size_t(234), "frame budget 50");
+        checkEq(frameBudget(30, testFrameRate), frameBudget(30, 25.0) / 2, "frame budget rate");
     }
 }
 
@@ -328,7 +328,7 @@ void testGolden(const Tokenizer& tok, const std::string& path) {
                 v["fit"].is_null() ? std::nullopt : std::optional<size_t>(v["fit"].get<size_t>());
             try {
                 got = nlohmann::json::array();
-                for (const Chunk& c : planChunks(tok, text, parseLang(lang), *Rules::parse(rules), kRate, maxTokens, fitTo))
+                for (const Chunk& c : planChunks(tok, text, parseLang(lang), *Rules::parse(rules), testFrameRate, maxTokens, fitTo))
                     got.push_back({{"text", c.text}, {"tokens", c.tokens}, {"frames_after_eos", c.framesAfterEos},
                                    {"frame_budget", c.frameBudget}});
             } catch (const std::invalid_argument& e) {

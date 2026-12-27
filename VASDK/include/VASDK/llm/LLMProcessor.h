@@ -248,7 +248,7 @@ private:
     void pushSpeech(const std::string& text, bool isFinal, bool isExpecting = false,
                     std::vector<transport::TextFrame::Choice> choices = {});
     std::atomic<int> _toolCallDepth{0};
-    static constexpr int kMaxToolCallDepth = 5;
+    static constexpr int maxToolCallDepth = 5;
 
     std::atomic<int> _pendingToolCount{0};
     std::vector<std::pair<std::string,std::string>> _collectedToolResults;

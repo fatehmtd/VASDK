@@ -12,13 +12,13 @@ namespace va::thirdparty::stt {
 
 namespace {
 
-constexpr const char* kDefaultModelFile = "whistle.cact";
+constexpr const char* defaultModelFile = "whistle.cact";
 
 std::string resolveModelPath(const std::string& modelPath)
 {
     std::filesystem::path p(modelPath);
     if (p.extension() == ".cact") return modelPath;
-    return (p / kDefaultModelFile).string();
+    return (p / defaultModelFile).string();
 }
 
 std::string trim(const std::string& s)

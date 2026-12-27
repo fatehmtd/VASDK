@@ -137,7 +137,7 @@ bool spoke(fakes::FakeTts& tts, const std::string& text) {
     return false;
 }
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   intents { name: "hours" examples: ["hours", "when are you open"] }
   flows { name: "main" start_page: "welcome"
@@ -172,7 +172,7 @@ int main() {
           tts { id: "cloud-tts" fallback: ["local-tts"] }
         })", engine::ProtoFormat::Text, config, &error);
     vasdk::flow::Agent definition;
-    engine::parseProto(kAgent, engine::ProtoFormat::Text, definition, &error);
+    engine::parseProto(agentDefinition, engine::ProtoFormat::Text, definition, &error);
     auto agent = flow::CompiledAgent::compile(definition, &error);
     check(agent != nullptr, "the agent compiles: " + error);
     if (!agent) return 1;

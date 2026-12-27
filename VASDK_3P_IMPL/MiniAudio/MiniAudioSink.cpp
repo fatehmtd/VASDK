@@ -30,7 +30,7 @@ ma_format toMaFormat(va::audio::AudioFormat fmt)
 //  Impl 
 
 namespace {
-constexpr size_t kFifoCapacity = 8 * 1024 * 1024; // 8 MB - accommodates ~45s of 44100/16-bit/mono TTS
+constexpr size_t fifoCapacity = 8 * 1024 * 1024; // 8 MB - accommodates ~45s of 44100/16-bit/mono TTS
 } // namespace
 
 struct MiniAudioSink::Impl
@@ -73,7 +73,7 @@ struct MiniAudioSink::Impl
         }
     }
 
-    Impl() { fifo.resize(kFifoCapacity); }
+    Impl() { fifo.resize(fifoCapacity); }
 
     static void dataCallback(ma_device *pDevice, void *pOutput,
                              const void * /*pInput*/, ma_uint32 frameCount)
@@ -100,11 +100,11 @@ struct MiniAudioSink::Impl
             std::lock_guard<std::mutex> lock(fifoMutex);
             bytesToRead = std::min(bytesNeeded, fifoSize);
 
-            size_t seg1 = std::min(bytesToRead, kFifoCapacity - fifoReadPos);
+            size_t seg1 = std::min(bytesToRead, fifoCapacity - fifoReadPos);
             std::memcpy(dst, fifo.data() + fifoReadPos, seg1);
             if (bytesToRead > seg1)
                 std::memcpy(dst + seg1, fifo.data(), bytesToRead - seg1);
-            fifoReadPos = (fifoReadPos + bytesToRead) % kFifoCapacity;
+            fifoReadPos = (fifoReadPos + bytesToRead) % fifoCapacity;
             fifoSize -= bytesToRead;
         }
 
@@ -221,15 +221,15 @@ int MiniAudioSink::writeAudio(const char *buffer, int offset, int length)
         size_t toWrite = 0;
         {
             std::lock_guard<std::mutex> lock(_impl->fifoMutex);
-            size_t available = kFifoCapacity - _impl->fifoSize;
+            size_t available = fifoCapacity - _impl->fifoSize;
             if (available > 0) {
                 toWrite = std::min(bytes - written, available);
                 const char *fromPtr = src + written;
-                size_t seg1 = std::min(toWrite, kFifoCapacity - _impl->fifoWritePos);
+                size_t seg1 = std::min(toWrite, fifoCapacity - _impl->fifoWritePos);
                 std::memcpy(_impl->fifo.data() + _impl->fifoWritePos, fromPtr, seg1);
                 if (toWrite > seg1)
                     std::memcpy(_impl->fifo.data(), fromPtr + seg1, toWrite - seg1);
-                _impl->fifoWritePos = (_impl->fifoWritePos + toWrite) % kFifoCapacity;
+                _impl->fifoWritePos = (_impl->fifoWritePos + toWrite) % fifoCapacity;
                 _impl->fifoSize += toWrite;
                 written += toWrite;
             }
@@ -323,14 +323,14 @@ void MiniAudioSink::fadeAndFlush()
     if (_impl->format_ == ma_format_s16) {
         for (int i = 0; i < n; ++i) {
             float gain = 1.0f - static_cast<float>(i + 1) / static_cast<float>(n);
-            size_t bytePos = (_impl->fifoReadPos + static_cast<size_t>(i) * 2u) % kFifoCapacity;
+            size_t bytePos = (_impl->fifoReadPos + static_cast<size_t>(i) * 2u) % fifoCapacity;
             auto* s = reinterpret_cast<int16_t*>(_impl->fifo.data() + bytePos);
             *s = static_cast<int16_t>(static_cast<float>(*s) * gain);
         }
     } else if (_impl->format_ == ma_format_f32) {
         for (int i = 0; i < n; ++i) {
             float gain = 1.0f - static_cast<float>(i + 1) / static_cast<float>(n);
-            size_t bytePos = (_impl->fifoReadPos + static_cast<size_t>(i) * 4u) % kFifoCapacity;
+            size_t bytePos = (_impl->fifoReadPos + static_cast<size_t>(i) * 4u) % fifoCapacity;
             auto* s = reinterpret_cast<float*>(_impl->fifo.data() + bytePos);
             *s *= gain;
         }
@@ -339,7 +339,7 @@ void MiniAudioSink::fadeAndFlush()
 
     // Retain only the faded region; drop the rest.
     const size_t fadedBytes  = static_cast<size_t>(n) * static_cast<size_t>(bytesPerFrame);
-    _impl->fifoWritePos = (_impl->fifoReadPos + fadedBytes) % kFifoCapacity;
+    _impl->fifoWritePos = (_impl->fifoReadPos + fadedBytes) % fifoCapacity;
     _impl->fifoSize     = fadedBytes;
 }
 

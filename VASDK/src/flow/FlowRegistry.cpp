@@ -121,7 +121,7 @@ FlowRegistry::FlowRegistry() {
         "end",
         [](const vasdk::flow::EndParams& end, TurnContext& turn) {
             turn.say(turn.render(end.text()));
-            turn.goTo(kTargetEndSession);
+            turn.goTo(targetEndSession);
         },
         nullptr);
     // generative: FlowRuntime asks the LLM on turns nothing else answers; here only its params and targets.

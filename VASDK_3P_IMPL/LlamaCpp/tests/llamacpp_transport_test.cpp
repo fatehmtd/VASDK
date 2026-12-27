@@ -31,7 +31,7 @@ using va::test::waitUntil;
 
 namespace {
 
-constexpr const char* kFailureReply = "Sorry, I couldn't get an answer just now.";
+constexpr const char* failureReply = "Sorry, I couldn't get an answer just now.";
 
 llm::LLMConfig modelConfig() {
     llm::LLMConfig config;
@@ -81,7 +81,7 @@ TEST(LlamaCppTransport, AnswerIsSaidOnceThroughTheProcessor) {
     auto recorder = std::make_shared<Recorder>();
     auto llm = std::make_shared<llm::LLMProcessor>(std::make_shared<thirdparty::llm::LlamaCppTransport>(modelConfig()));
     llm->setStreamSpeech(true);
-    llm->setFailureReplies({kFailureReply});
+    llm->setFailureReplies({failureReply});
     llm->setDownstream(recorder);
     ASSERT_TRUE(recorder->initialize() && recorder->start());
     ASSERT_TRUE(llm->initialize()) << "the model loads";
@@ -97,7 +97,7 @@ TEST(LlamaCppTransport, AnswerIsSaidOnceThroughTheProcessor) {
     }
     std::this_thread::sleep_for(300ms);   // fixed wait: checking that no failure reply follows
     EXPECT_EQ(recorder->finalFrames(), 2u) << "one reply per turn";
-    EXPECT_EQ(recorder->spoken().find(kFailureReply), std::string::npos) << "said: " << recorder->spoken();
+    EXPECT_EQ(recorder->spoken().find(failureReply), std::string::npos) << "said: " << recorder->spoken();
     EXPECT_FALSE(recorder->spoken().empty());
     llm->stop();
     recorder->stop();

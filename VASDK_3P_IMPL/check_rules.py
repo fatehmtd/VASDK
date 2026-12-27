@@ -112,7 +112,7 @@ def check(root):
 
 
 def self_test():
-    good = 'namespace va::thirdparty::stt {\nnamespace {\nconstexpr int kRate = 16000;\nint helper(int x) { return x; }\n}\n'
+    good = 'namespace va::thirdparty::stt {\nnamespace {\nconstexpr int testSampleRate = 16000;\nint helper(int x) { return x; }\n}\n'
     cases = [
         ("Good/Good.cpp", good + 'static int twice(int x) { return 2 * x; }\nstruct A { static constexpr int k = 1; static A& get(); };\n}\n', []),
         ("Old/Old.h", "class Old {};\n", ["not in namespace va::thirdparty::<category>"]),
@@ -128,7 +128,7 @@ def self_test():
                             "using Full = va::audio::AudioConfig;\n}\n", ["write va::audio:: in full"]),
         ("File/File.cpp", good + "static int counter = 0;\n}\n", ["static variable: static int counter = 0;"]),
         ("Local/Local.cpp", good + "void f() {\n    static std::mutex lock;\n}\n}\n", ["static variable: static std::mutex lock;"]),
-        ("Table/Table.cpp", good + 'void f() {\n    static const char* const kNames[] = {"a"};\n}\n}\n', ["static variable: static const char* const kNames[] ="]),
+        ("Table/Table.cpp", good + 'void f() {\n    static const char* const tableNames[] = {"a"};\n}\n}\n', ["static variable: static const char* const tableNames[] ="]),
         ("Comment/Comment.cpp", good + "// static int notCode = 0;\n/* static int alsoNot = 1; */\n}\n", []),
         ("Header/Header.h", "namespace va::thirdparty::vad {\nstatic int allowedInHeaders = 0;\n}\n", []),
         ("WhistleSTT/impl/NeedleEngine.cpp", good + "Engine& get() { static Engine engine; return engine; }\n}\n", []),

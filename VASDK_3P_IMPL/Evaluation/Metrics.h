@@ -83,7 +83,7 @@ public:
 
 private:
     struct Times { double right = 0, labelled = 0, shown = 0; };
-    std::array<Times, va::audio::kVisemeCount> _times{};
+    std::array<Times, va::audio::visemeCount> _times{};
     std::array<int, 41> _agreement{};   // at -200, -190, ... 200 ms
     int _labelledClosures = 0, _shownClosures = 0, _closureRuns = 0, _rightClosureRuns = 0;
 };

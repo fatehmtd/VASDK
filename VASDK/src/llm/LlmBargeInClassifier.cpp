@@ -8,13 +8,13 @@ namespace va {
 namespace llm {
 
 namespace {
-    constexpr const char* kSpeakingInstructions =
+    constexpr const char* speakingInstructions =
         "You watch a voice assistant's conversation. The user said something while the assistant was "
         "still speaking. Decide whether it is a back-channel (the user listens and wants the assistant to "
         "carry on: \"mm-hmm\", \"right\", \"okay\", repeating or confirming what it says) or an "
         "interruption (the user wants the assistant to stop: a question, an objection, a correction, a "
         "new request). Answer with one word: BACKCHANNEL or INTERRUPT.";
-    constexpr const char* kThinkingInstructions =
+    constexpr const char* thinkingInstructions =
         "You watch a voice assistant's conversation. The user made a request, and while the assistant "
         "was preparing its answer the user said something more. Decide whether it adds to or changes "
         "the request (more details, a correction, another question) or is only an acknowledgement or "
@@ -46,15 +46,15 @@ namespace {
     };
     // Worked answers: without them a small model (LFM2.5 1.2B) gives one label whatever was said.
     // Another domain than an app's, so they teach the labels, not the words.
-    constexpr const char* kExampleRequest = "How do I get to the station?";
-    constexpr const char* kExampleReply = "Turn left on Main Street, then keep going for two miles until the bridge.";
-    constexpr Example kSpeakingExamples[] = {
+    constexpr const char* exampleRequest = "How do I get to the station?";
+    constexpr const char* exampleReply = "Turn left on Main Street, then keep going for two miles until the bridge.";
+    constexpr Example speakingExamples[] = {
         {"uh-huh", "BACKCHANNEL"},
         {"wait, which street?", "INTERRUPT"},
         {"Main Street, got it", "BACKCHANNEL"},
         {"no, I'm walking", "INTERRUPT"},
     };
-    constexpr Example kThinkingExamples[] = {
+    constexpr Example thinkingExamples[] = {
         {"on foot", "ADDS"},
         {"hmm", "ACKNOWLEDGES"},
         {"actually, the airport", "ADDS"},
@@ -64,12 +64,12 @@ namespace {
 
 std::vector<ConversationMessage> LlmBargeInClassifier::messagesFor(const pipeline::BargeInContext& context) {
     std::vector<ConversationMessage> messages{
-        {MessageRole::SYSTEM, context.agentIsThinking ? kThinkingInstructions : kSpeakingInstructions, 0}};
-    for (const auto& example : context.agentIsThinking ? kThinkingExamples : kSpeakingExamples) {
+        {MessageRole::SYSTEM, context.agentIsThinking ? thinkingInstructions : speakingInstructions, 0}};
+    for (const auto& example : context.agentIsThinking ? thinkingExamples : speakingExamples) {
         pipeline::BargeInContext shown;
         shown.agentIsThinking = context.agentIsThinking;
-        shown.lastUserTurn = kExampleRequest;
-        shown.agentReply = kExampleReply;
+        shown.lastUserTurn = exampleRequest;
+        shown.agentReply = exampleReply;
         shown.heard = example.heard;
         messages.push_back({MessageRole::USER, situationOf(shown), 0});
         messages.push_back({MessageRole::ASSISTANT, example.answer, 0});

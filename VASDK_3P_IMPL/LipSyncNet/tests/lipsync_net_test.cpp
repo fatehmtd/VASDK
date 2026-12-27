@@ -16,7 +16,7 @@
 #include <numeric>
 #include <vector>
 
-using va::audio::kVisemeCount;
+using va::audio::visemeCount;
 using va::audio::Viseme;
 using va::audio::VisemeWeights;
 using va::thirdparty::lipsync::LipSyncNetOptions;
@@ -24,16 +24,16 @@ using va::thirdparty::lipsync::NetLipSyncProvider;
 
 namespace {
 
-constexpr int kRate = 16000;
+constexpr int testSampleRate = 16000;
 
 // Two seconds of a buzz whose tone moves, with a gap in the middle: enough for the shapes to change.
 std::vector<float> buzz() {
-    std::vector<float> samples(2 * kRate);
+    std::vector<float> samples(2 * testSampleRate);
     double low = 0, high = 0;
     for (size_t i = 0; i < samples.size(); ++i) {
-        const double at = static_cast<double>(i) / kRate, pulse = i % 128 == 0 ? 1.0 : 0.0;
+        const double at = static_cast<double>(i) / testSampleRate, pulse = i % 128 == 0 ? 1.0 : 0.0;
         low = 0.95 * low + pulse;
-        high += (500 + 1500 * std::fabs(std::sin(3 * at))) * 2 * 3.14159265358979 / kRate;
+        high += (500 + 1500 * std::fabs(std::sin(3 * at))) * 2 * 3.14159265358979 / testSampleRate;
         samples[i] = at > 0.9 && at < 1.1 ? 0.0f : static_cast<float>(0.3 * low * std::cos(high));
     }
     return samples;
@@ -51,7 +51,7 @@ std::vector<VisemeWeights> shapesOf(NetLipSyncProvider& provider, const std::vec
 double furthest(const std::vector<VisemeWeights>& some, const std::vector<VisemeWeights>& others) {
     double most = 0;
     for (size_t step = 0; step < std::min(some.size(), others.size()); ++step)
-        for (size_t i = 0; i < kVisemeCount; ++i) most = std::max<double>(most, std::fabs(some[step][i] - others[step][i]));
+        for (size_t i = 0; i < visemeCount; ++i) most = std::max<double>(most, std::fabs(some[step][i] - others[step][i]));
     return most;
 }
 
@@ -70,10 +70,10 @@ protected:
 
 TEST_F(LipSyncNet, ThePiecesDontMatterAndAResetStartsAfresh) {
     NetLipSyncProvider provider(options);
-    ASSERT_TRUE(provider.initialize({kRate, va::audio::AudioFormat::SHORT, 1}));
+    ASSERT_TRUE(provider.initialize({testSampleRate, va::audio::AudioFormat::SHORT, 1}));
     const auto samples = buzz();
     const auto whole = shapesOf(provider, samples, samples.size());
-    ASSERT_EQ(whole.size(), samples.size() / (kRate / 1000 * provider.frameStepMs()));
+    ASSERT_EQ(whole.size(), samples.size() / (testSampleRate / 1000 * provider.frameStepMs()));
     EXPECT_GT(provider.latencyMs(), 0);
     for (const auto& shape : whole) EXPECT_NEAR(std::accumulate(shape.begin(), shape.end(), 0.0f), 1.0f, 1e-3f);
     for (const size_t piece : {size_t{37}, size_t{320}, size_t{5000}}) {
@@ -88,12 +88,12 @@ TEST_F(LipSyncNet, ThePiecesDontMatterAndAResetStartsAfresh) {
 
 TEST_F(LipSyncNet, HearsTheSameAtOtherRates) {
     NetLipSyncProvider provider(options);
-    ASSERT_TRUE(provider.initialize({kRate, va::audio::AudioFormat::SHORT, 1}));
+    ASSERT_TRUE(provider.initialize({testSampleRate, va::audio::AudioFormat::SHORT, 1}));
     const auto samples = buzz();
     const auto expected = shapesOf(provider, samples, 1600);
     for (const int rate : {24000, 48000}) {
         va::audio::StreamResampler resampler;
-        resampler.reset(kRate, rate);
+        resampler.reset(testSampleRate, rate);
         std::vector<float> faster;
         resampler.process(samples.data(), samples.size(), faster);
         resampler.flush(faster);
@@ -103,7 +103,7 @@ TEST_F(LipSyncNet, HearsTheSameAtOtherRates) {
         ASSERT_NEAR(static_cast<double>(shapes.size()), static_cast<double>(expected.size()), 1.0) << rate << " Hz";
         double difference = 0;
         for (size_t step = 0; step < std::min(shapes.size(), expected.size()); ++step)
-            for (size_t i = 0; i < kVisemeCount; ++i) difference += std::fabs(shapes[step][i] - expected[step][i]);
+            for (size_t i = 0; i < visemeCount; ++i) difference += std::fabs(shapes[step][i] - expected[step][i]);
         EXPECT_LT(difference / static_cast<double>(expected.size()), 0.3) << rate << " Hz: of 2, the most two mouths can differ";
     }
 }
@@ -119,11 +119,11 @@ TEST_F(LipSyncNet, SilenceKeepsTheMouthClosed) {
 // The net alone goes on with the last sound for up to 0.4 s of it.
 TEST_F(LipSyncNet, TheMouthClosesWhenTheVoiceStopsDead) {
     NetLipSyncProvider provider(options);
-    ASSERT_TRUE(provider.initialize({kRate, va::audio::AudioFormat::SHORT, 1}));
+    ASSERT_TRUE(provider.initialize({testSampleRate, va::audio::AudioFormat::SHORT, 1}));
     const int step = provider.frameStepMs(), latency = provider.latencyMs();
     for (int stopMs = 300; stopMs <= 800; stopMs += 50) {
         auto samples = buzz();
-        std::fill(samples.begin() + stopMs * kRate / 1000, samples.end(), 0.0f);
+        std::fill(samples.begin() + stopMs * testSampleRate / 1000, samples.end(), 0.0f);
         const auto shapes = shapesOf(provider, samples, 1600);
         for (size_t i = static_cast<size_t>((stopMs + 2 * latency) / step) + 1; i < shapes.size(); ++i)
             ASSERT_GT(shapes[i][static_cast<size_t>(Viseme::Silence)], 0.99f)
@@ -134,11 +134,11 @@ TEST_F(LipSyncNet, TheMouthClosesWhenTheVoiceStopsDead) {
 
 TEST(LipSyncNetFile, RefusesWhatIsntTheModel) {
     NetLipSyncProvider none({"no/such/lipsync_net.onnx"});
-    EXPECT_FALSE(none.initialize({kRate, va::audio::AudioFormat::SHORT, 1}));
-    EXPECT_TRUE(none.process(std::vector<float>(kRate).data(), kRate).empty());
+    EXPECT_FALSE(none.initialize({testSampleRate, va::audio::AudioFormat::SHORT, 1}));
+    EXPECT_TRUE(none.process(std::vector<float>(testSampleRate).data(), testSampleRate).empty());
 
     const va::test::UniqueTemporaryDirectory folder;
     const auto path = folder.path() / "lipsync_net.onnx";
     std::ofstream(path) << "not a model";
-    EXPECT_FALSE(NetLipSyncProvider({path.string()}).initialize({kRate, va::audio::AudioFormat::SHORT, 1}));
+    EXPECT_FALSE(NetLipSyncProvider({path.string()}).initialize({testSampleRate, va::audio::AudioFormat::SHORT, 1}));
 }

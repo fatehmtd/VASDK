@@ -30,7 +30,7 @@ def main():
         "// ptts/src/preprocess/rewrite/tlds.rs TLDS) by a script; do not edit by hand.",
         "",
         "// Letter with a diacritic -> the ASCII letter it folds to, in FOLDS order (first match wins).",
-        "static const FoldPair kFolds[] = {",
+        "static const FoldPair foldPairs[] = {",
     ]
     row = []
     for a, b in pairs:
@@ -41,7 +41,7 @@ def main():
     if row:
         out.append("    " + ", ".join(row) + ",")
     out += ["};", "", "// IANA top-level domains, uppercase, sorted bytewise (binary-searched).",
-            "static const char* const kTlds[] = {"]
+            "static const char* const topLevelDomains[] = {"]
     row = []
     for t in tlds:
         row.append('"%s"' % t)

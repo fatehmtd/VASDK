@@ -31,10 +31,10 @@ enum class Viseme {
     O,        ///< o: lips round
     U         ///< u: lips round and narrow
 };
-constexpr size_t kVisemeCount = 15;
+constexpr size_t visemeCount = 15;
 
 /// How much of each shape the mouth has, 0 to 1, indexed by Viseme. They blend: Mandarin's "ü" is U and I at once.
-using VisemeWeights = std::array<float, kVisemeCount>;
+using VisemeWeights = std::array<float, visemeCount>;
 
 /**
  * @brief Abstract interface for lip sync providers: the assistant's speech in, mouth shapes out.

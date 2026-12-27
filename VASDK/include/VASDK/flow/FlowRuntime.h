@@ -263,9 +263,9 @@ public:
     Value lookup(const Path& path) const { return resolve(path, false); }
 
     /** Pages entered in one turn before it stops (a goto loop). */
-    static constexpr int kMaxTransitions = 8;
+    static constexpr int maxTransitions = 8;
     /** Flows entered with "flow:<name>" and not yet ended; deeper, the place to return to isn't kept. */
-    static constexpr size_t kMaxFlowDepth = 8;
+    static constexpr size_t maxFlowDepth = 8;
 
 private:
     // A trigger waiting for its moment, and one asked about first (ask_first) with the question it interrupted.
@@ -476,7 +476,7 @@ private:
     std::shared_ptr<const llm::Completion> _llm;
     std::map<std::string, std::shared_ptr<const llm::Completion>> _llmProfiles;   // setLlmProfiles
     std::deque<llm::ConversationMessage> _transcript;   // the last turns, for the LLM
-    static constexpr size_t kTranscriptSize = 12;
+    static constexpr size_t transcriptSize = 12;
 };
 
 } // namespace flow

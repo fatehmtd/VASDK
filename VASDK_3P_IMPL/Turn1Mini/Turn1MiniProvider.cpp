@@ -14,7 +14,7 @@ namespace va::thirdparty::turn {
 
 namespace {
 
-constexpr int kSampleRate = 16000;
+constexpr int modelSampleRate = 16000;
 
 // Interleaved samples of the configured format to float in [-1, 1]
 bool toFloat(va::audio::AudioFormat format, const char* bytes, float* samples, int count) {
@@ -52,7 +52,7 @@ Turn1MiniProvider::Turn1MiniProvider(Turn1MiniOptions options) : _options(std::m
 Turn1MiniProvider::~Turn1MiniProvider() = default;
 
 bool Turn1MiniProvider::initialize(const va::audio::AudioConfig& audioConfig, std::shared_ptr<va::AudioRingBuffer> ringBuffer) {
-    if (audioConfig.sampleRate != kSampleRate || audioConfig.channels != 1) {
+    if (audioConfig.sampleRate != modelSampleRate || audioConfig.channels != 1) {
         spdlog::error("[Turn1Mini] needs 16 kHz mono audio, got {} Hz, {} channel(s)", audioConfig.sampleRate, audioConfig.channels);
         return false;
     }

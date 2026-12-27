@@ -30,7 +30,7 @@ void check(bool ok, const char* what) {
     if (!ok) { ++failures; std::fprintf(stderr, "FAIL %s\n", what); }
 }
 
-constexpr int kFrame = 1600;  // 100 ms at 16 kHz
+constexpr int frameSamples = 1600;  // 100 ms at 16 kHz
 
 // Voice = any nonzero first sample in the frame; like Silero, reports less than the whole frame as voiced.
 class FakeVad : public audio::VADProvider {
@@ -95,7 +95,7 @@ int run(bool early, Sink*& sinkOut, std::shared_ptr<pipeline::Pipeline>& keep, b
     audio::AudioConfig cfg{16000, audio::AudioFormat::SHORT, 1};
     auto ring = std::make_shared<AudioRingBuffer>(16000 * 10, 2);
     auto vadProvider = std::make_shared<FakeVad>();
-    vadProvider->initialize(cfg, kFrame);
+    vadProvider->initialize(cfg, frameSamples);
     auto vad = std::make_shared<pipeline::VADFrameProcessor>(vadProvider);
     pipeline::VADConfig vc;
     vc.minSpeechDurationMs = 250;  // the apps' value: must still reach ONGOING with 100 ms frames
@@ -115,10 +115,10 @@ int run(bool early, Sink*& sinkOut, std::shared_ptr<pipeline::Pipeline>& keep, b
     sinkOut = sink.get();
 
     uint64_t abs = 0, seq = 0;
-    std::vector<int16_t> speech(kFrame, 1000), silence(kFrame, 0);
+    std::vector<int16_t> speech(frameSamples, 1000), silence(frameSamples, 0);
     auto feed = [&](const std::vector<int16_t>& pcm) {
         source->send(transport::detail::writeAudioFrame(ring.get(), reinterpret_cast<const char*>(pcm.data()),
-                                                        kFrame, cfg, abs, seq++, "test"));
+                                                        frameSamples, cfg, abs, seq++, "test"));
         std::this_thread::sleep_for(40ms);  // let the frame and any upstream request settle
     };
     feed(speech);                                // blip
@@ -138,7 +138,7 @@ int framesToOngoing(const std::string& pattern, bool agentSpeaking) {
     audio::AudioConfig cfg{16000, audio::AudioFormat::SHORT, 1};
     auto ring = std::make_shared<AudioRingBuffer>(16000 * 10, 2);
     auto vadProvider = std::make_shared<FakeVad>();
-    vadProvider->initialize(cfg, kFrame);
+    vadProvider->initialize(cfg, frameSamples);
     auto vad = std::make_shared<pipeline::VADFrameProcessor>(vadProvider);
     pipeline::VADConfig vc;
     vc.minSpeechDurationMs = 250;
@@ -159,12 +159,12 @@ int framesToOngoing(const std::string& pattern, bool agentSpeaking) {
     pipeline.addProcessor(source).addProcessor(vad).addProcessor(states);
     if (!pipeline.build() || !pipeline.start()) return -1;
     uint64_t abs = 0, seq = 0;
-    std::vector<int16_t> speech(kFrame, 1000), silence(kFrame, 0);
+    std::vector<int16_t> speech(frameSamples, 1000), silence(frameSamples, 0);
     int reached = 0;
     for (size_t i = 0; i < pattern.size() && !reached; ++i) {
         const auto& pcm = pattern[i] == 'V' ? speech : silence;
         source->send(transport::detail::writeAudioFrame(ring.get(), reinterpret_cast<const char*>(pcm.data()),
-                                                        kFrame, cfg, abs, seq++, "test"));
+                                                        frameSamples, cfg, abs, seq++, "test"));
         std::this_thread::sleep_for(30ms);
         if (states->ongoing) reached = static_cast<int>(i + 1);
     }
@@ -193,7 +193,7 @@ int main() {
             check(n <= 2, "confident turn end closes the segment at the pause");
             check(sink->ended == 1 && sink->userEnds == 1, "exactly one ENDED and one user turn END");
             check(sink->userStarts == 1, "a noise blip before the speech starts no user turn");
-            check(sink->segment >= 10 * kFrame, "segment covers the speech");
+            check(sink->segment >= 10 * frameSamples, "segment covers the speech");
         }
         std::printf("early: ENDED after %d silent frame(s)\n", n);
         p->stop();

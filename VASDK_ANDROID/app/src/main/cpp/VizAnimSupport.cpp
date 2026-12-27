@@ -43,21 +43,21 @@ void AudioFeatureSinkProcessor::fireAudioFeatures(
     const char *src = (af->source == va::thirdparty::audio::AudioFeaturesSource::SYNTH) ? "SYNTH"
                                                                                  : "MIC";
     // Pack all features into a flat float array: [rms, bass, lowMid, mid, hiMid, treble, ...]
-    static constexpr int kStride = 6;
+    static constexpr int stride = 6;
     const int n = static_cast<int>(af->featuresArray.size());
-    jfloatArray jArr = env->NewFloatArray(n * kStride);
+    jfloatArray jArr = env->NewFloatArray(n * stride);
     if (jArr) {
-        std::vector<jfloat> buf(n * kStride);
+        std::vector<jfloat> buf(n * stride);
         for (int i = 0; i < n; ++i) {
             const auto &f = af->featuresArray[i];
-            buf[i * kStride + 0] = f.rms;
-            buf[i * kStride + 1] = f.bass;
-            buf[i * kStride + 2] = f.low_mid;
-            buf[i * kStride + 3] = f.mid;
-            buf[i * kStride + 4] = f.hi_mid;
-            buf[i * kStride + 5] = f.treble;
+            buf[i * stride + 0] = f.rms;
+            buf[i * stride + 1] = f.bass;
+            buf[i * stride + 2] = f.low_mid;
+            buf[i * stride + 3] = f.mid;
+            buf[i * stride + 4] = f.hi_mid;
+            buf[i * stride + 5] = f.treble;
         }
-        env->SetFloatArrayRegion(jArr, 0, n * kStride, buf.data());
+        env->SetFloatArrayRegion(jArr, 0, n * stride, buf.data());
     }
     jobject cb = env->NewLocalRef(_callbackRef);
     if (cb && jArr) {
@@ -116,21 +116,21 @@ void SynthAudioObserver::fireAudioFeatures(const FeatureVec &batch) {
         didAttach = true;
     } else if (rc != JNI_OK || !env) return;
 
-    static constexpr int kStride = 6;
+    static constexpr int stride = 6;
     const int n = static_cast<int>(batch.size());
-    jfloatArray jArr = env->NewFloatArray(n * kStride);
+    jfloatArray jArr = env->NewFloatArray(n * stride);
     if (jArr) {
-        std::vector<jfloat> buf(n * kStride);
+        std::vector<jfloat> buf(n * stride);
         for (int i = 0; i < n; ++i) {
             const auto &f = batch[i];
-            buf[i * kStride + 0] = f.rms;
-            buf[i * kStride + 1] = f.bass;
-            buf[i * kStride + 2] = f.low_mid;
-            buf[i * kStride + 3] = f.mid;
-            buf[i * kStride + 4] = f.hi_mid;
-            buf[i * kStride + 5] = f.treble;
+            buf[i * stride + 0] = f.rms;
+            buf[i * stride + 1] = f.bass;
+            buf[i * stride + 2] = f.low_mid;
+            buf[i * stride + 3] = f.mid;
+            buf[i * stride + 4] = f.hi_mid;
+            buf[i * stride + 5] = f.treble;
         }
-        env->SetFloatArrayRegion(jArr, 0, n * kStride, buf.data());
+        env->SetFloatArrayRegion(jArr, 0, n * stride, buf.data());
     }
     jobject cb = env->NewLocalRef(_callbackRef);
     if (cb && jArr) {

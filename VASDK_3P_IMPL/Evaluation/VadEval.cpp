@@ -19,8 +19,8 @@ std::vector<Interval> detect(const va::audio::VADProvider& vad, const std::vecto
     for (size_t at = 0; at + frame <= pcm.size(); at += frame) {
         const auto regions = vad.detectVoiceActivity(reinterpret_cast<const char*>(pcm.data() + at), 0, frame);
         for (const auto& region : regions)
-            found.push_back({static_cast<double>(at + region.offset) / kSampleRate,
-                             static_cast<double>(at + region.offset + region.length) / kSampleRate});
+            found.push_back({static_cast<double>(at + region.offset) / clipSampleRate,
+                             static_cast<double>(at + region.offset + region.length) / clipSampleRate});
     }
     return merged(found);
 }
@@ -43,7 +43,7 @@ StageResult evaluateVad(const StageContext& stage, const std::string& provider, 
         std::vector<Interval> labelled;
         for (const auto& segment : clip->speech()) labelled.push_back({segment.start_ms() / 1000.0, segment.end_ms() / 1000.0});
         const auto found = detect(*vad, pcm, frame);
-        const auto counts = scoreDetection(labelled, found, static_cast<double>(pcm.size()) / kSampleRate);
+        const auto counts = scoreDetection(labelled, found, static_cast<double>(pcm.size()) / clipSampleRate);
         total += counts;
         for (const double delay : onsetDelays(labelled, found)) onsets.push_back(delay);
         for (const double delay : offsetDelays(labelled, found)) offsets.push_back(delay);
@@ -60,7 +60,7 @@ StageResult evaluateVad(const StageContext& stage, const std::string& provider, 
         if (!stage.data->audio(*clip, pcm, &reason)) return {false, reason};
         double detected = 0;
         for (const auto& interval : detect(*vad, pcm, frame)) detected += interval.end - interval.start;
-        noiseSeconds += static_cast<double>(pcm.size()) / kSampleRate;
+        noiseSeconds += static_cast<double>(pcm.size()) / clipSampleRate;
         falseSeconds += detected;
         ++noises;
         if (detected > 0) report.note("vad", provider, clip->id() + ": " + formatValue(detected, Unit::Seconds) + " taken for speech");

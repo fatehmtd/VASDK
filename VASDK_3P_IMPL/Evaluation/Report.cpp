@@ -37,12 +37,12 @@ const char* unitName(Unit unit) {
 }
 
 // The stages in the order the report shows them
-constexpr const char* kStageOrder[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "lipsync"};
+constexpr const char* stageOrder[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "lipsync"};
 
 int stageRank(const std::string& stage) {
-    for (size_t i = 0; i < std::size(kStageOrder); ++i)
-        if (stage == kStageOrder[i]) return static_cast<int>(i);
-    return static_cast<int>(std::size(kStageOrder));
+    for (size_t i = 0; i < std::size(stageOrder); ++i)
+        if (stage == stageOrder[i]) return static_cast<int>(i);
+    return static_cast<int>(std::size(stageOrder));
 }
 
 } // namespace

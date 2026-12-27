@@ -21,7 +21,7 @@ void check(bool ok, const char* what) {
 
 bool contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 intents { name: "book" examples: ["book"] }
 intents { name: "hours" examples: ["hours"] }
@@ -68,7 +68,7 @@ flows {
 }
 )agent";
 
-const char* kPlainAgent = R"agent(
+const char* plainAgent = R"agent(
 start_flow: "main"
 intents { name: "hours" examples: ["hours"] }
 flows {
@@ -89,7 +89,7 @@ std::shared_ptr<const CompiledAgent> compileText(const std::string& text, std::s
 }
 
 std::string lintError(const std::string& replace, const std::string& with) {
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     const auto at = text.find(replace);
     if (at == std::string::npos) return "test bug: '" + replace + "' not found";
     text.replace(at, replace.size(), with);
@@ -101,7 +101,7 @@ std::string lintError(const std::string& replace, const std::string& with) {
 
 int main() {
     std::string error;
-    auto agent = compileText(kAgent, &error);
+    auto agent = compileText(agentDefinition, &error);
     check(agent != nullptr, "the envelope agent compiles");
     if (!agent) {
         std::fprintf(stderr, "  %s\n", error.c_str());
@@ -154,7 +154,7 @@ int main() {
     check(reply.event == "max-reprompts", "no-match after two no-inputs is the third miss");
 
     // Without envelopes: the built-in behaviour, and no no-input timer.
-    auto plain = compileText(kPlainAgent, &error);
+    auto plain = compileText(plainAgent, &error);
     check(plain != nullptr, "the plain agent compiles");
     if (plain) {
         FlowRuntime builtIn(plain);

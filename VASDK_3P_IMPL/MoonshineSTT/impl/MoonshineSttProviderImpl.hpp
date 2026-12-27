@@ -89,19 +89,19 @@ public:
         bool addAudio(const float* samples, size_t n)
         {
             _pending.insert(_pending.end(), samples, samples + n);
-            const size_t chunks = _pending.size() / kChunkSamples;
+            const size_t chunks = _pending.size() / chunkSamples;
             if (chunks == 0) return true;
 
             auto& model = *_owner._model;
             const auto t0 = std::chrono::steady_clock::now();
             for (size_t i = 0; i < chunks; ++i) {
-                if (model.process_audio_chunk(_state, _pending.data() + i * kChunkSamples,
-                                              kChunkSamples, nullptr) != 0) {
+                if (model.process_audio_chunk(_state, _pending.data() + i * chunkSamples,
+                                              chunkSamples, nullptr) != 0) {
                     spdlog::error("[MoonshineStt] process_audio_chunk failed");
                     return false;
                 }
             }
-            _pending.erase(_pending.begin(), _pending.begin() + chunks * kChunkSamples);
+            _pending.erase(_pending.begin(), _pending.begin() + chunks * chunkSamples);
             _hasAudio = true;
             int newFrames = 0;
             if (model.encode(_state, false, &newFrames) != 0) {
@@ -166,7 +166,7 @@ public:
     private:
         // Whole multiples of 80 samples are required: pre-2026-08-23 streaming graphs (the
         // English ones) silently drop a chunk's remainder. 1280 matches upstream's transcriber.
-        static constexpr size_t kChunkSamples = 1280;
+        static constexpr size_t chunkSamples = 1280;
 
         MoonshineSttProviderImpl& _owner;
         MoonshineStreamingState*  _state;
@@ -181,9 +181,9 @@ public:
 
     bool initialize(const std::string& modelDir)
     {
-        static const char* kFiles[] = { "frontend.ort", "encoder.ort", "adapter.ort", "cross_kv.ort",
+        static const char* modelFiles[] = { "frontend.ort", "encoder.ort", "adapter.ort", "cross_kv.ort",
                                         "decoder_kv.ort", "streaming_config.json", "tokenizer.bin" };
-        for (const char* f : kFiles) {
+        for (const char* f : modelFiles) {
             if (!std::filesystem::exists(std::filesystem::path(modelDir) / f)) {
                 spdlog::error("[MoonshineStt] Model file not found: {}/{}", modelDir, f);
                 return false;

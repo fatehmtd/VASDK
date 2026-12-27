@@ -34,7 +34,7 @@ struct EntityMatch {
 using DynamicEntityValues = std::map<std::string, std::vector<vasdk::nlu::EntityValue>>;
 
 /** System entities, usable everywhere a declared one is: "@sys.integer" etc. */
-inline constexpr const char* kSystemEntities[] = {"sys.integer", "sys.number",   "sys.phone",    "sys.digits",
+inline constexpr const char* systemEntities[] = {"sys.integer", "sys.number",   "sys.phone",    "sys.digits",
                                                   "sys.yes_no",  "sys.date",     "sys.time",     "sys.datetime",
                                                   "sys.duration", "sys.email",   "sys.ordinal"};
 

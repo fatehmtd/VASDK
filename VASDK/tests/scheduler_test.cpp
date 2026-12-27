@@ -39,7 +39,7 @@ std::chrono::system_clock::time_point localTime(int year, int month, int day, in
     return std::chrono::system_clock::from_time_t(std::mktime(&local));
 }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 session_params { name: "booking_day" type: STRING default { string_value: "2026-11-09" } }
 triggers { name: "daily" source { schedule { at: "08:00" } } action { say { text: "Good morning." } } }
@@ -56,7 +56,7 @@ std::string said(const Reply& reply) { return reply.text; }
 
 int main() {
     vasdk::flow::Agent definition;
-    (void)google::protobuf::TextFormat::ParseFromString(kAgent, &definition);
+    (void)google::protobuf::TextFormat::ParseFromString(agentDefinition, &definition);
     std::string error;
     auto agent = CompiledAgent::compile(definition, &error);
     check(agent != nullptr, "the agent compiles: " + error);
@@ -163,7 +163,7 @@ int main() {
     }
 
     // Load errors
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     text.replace(text.find("every_minutes: 30"), std::string("every_minutes: 30").size(), "");
     vasdk::flow::Agent broken;
     (void)google::protobuf::TextFormat::ParseFromString(text, &broken);

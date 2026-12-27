@@ -78,7 +78,7 @@ struct FakeHttp : network::HttpInterface {
     }
 };
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 name: "Acme Garage"
 start_flow: "main"
 intents { name: "book" examples: ["book", "book a service", "make an appointment"] }
@@ -117,7 +117,7 @@ std::shared_ptr<const CompiledAgent> compile(const vasdk::flow::Agent& definitio
 }
 vasdk::flow::Agent parse() {
     vasdk::flow::Agent definition;
-    if (!google::protobuf::TextFormat::ParseFromString(kAgent, &definition)) check(false, "parse");
+    if (!google::protobuf::TextFormat::ParseFromString(agentDefinition, &definition)) check(false, "parse");
     return definition;
 }
 

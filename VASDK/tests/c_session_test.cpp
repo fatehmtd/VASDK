@@ -68,7 +68,7 @@ void onEventMessage(const void* data, size_t length, void* user) {
 
 void onAudio(const short*, size_t samples, void* user) { static_cast<Heard*>(user)->samples += samples; }
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   intents { name: "book" examples: ["book"] }
   intents { name: "hours" examples: ["hours", "when are you open"] }
@@ -97,7 +97,7 @@ int main() {
     registry.add<audio::GenericVoiceSynthesisProvider>("tts", [&voice](const engine::ProviderContext&) { return voice; });
 
     char* error = nullptr;
-    vasdk_agent* agent = vasdk_agent_parse(kAgent, std::strlen(kAgent), VASDK_FORMAT_TEXT, nullptr, &error);
+    vasdk_agent* agent = vasdk_agent_parse(agentDefinition, std::strlen(agentDefinition), VASDK_FORMAT_TEXT, nullptr, &error);
     check(agent != nullptr, std::string("the agent parses: ") + (error ? error : ""));
     if (!agent) return 1;
 

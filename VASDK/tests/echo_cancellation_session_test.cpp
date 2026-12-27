@@ -36,8 +36,8 @@ using va::test::waitUntil;
 
 namespace {
 
-constexpr size_t kBlock = 160;       // the devices' blocks: 10 ms at 16 kHz
-constexpr size_t kEchoDelay = 480;   // the speaker's sound reaches the microphone 30 ms later, half as loud
+constexpr size_t blockSamples = 160;       // the devices' blocks: 10 ms at 16 kHz
+constexpr size_t echoDelay = 480;   // the speaker's sound reaches the microphone 30 ms later, half as loud
 
 int peakOf(const int16_t* pcm, size_t samples) {
     int peak = 0;
@@ -66,19 +66,19 @@ public:
 private:
     void run() {
         auto next = std::chrono::steady_clock::now();
-        std::vector<int16_t> played(kEchoDelay, 0);
+        std::vector<int16_t> played(echoDelay, 0);
         size_t at = 0;
         while (_running) {
             next += 10ms;
             std::this_thread::sleep_until(next);   // fixed wait: the devices' clock
             std::lock_guard<std::mutex> lock(mutex);
-            std::vector<int16_t> block(kBlock, 0);
-            const size_t count = std::min(kBlock, toPlay.size());
+            std::vector<int16_t> block(blockSamples, 0);
+            const size_t count = std::min(blockSamples, toPlay.size());
             std::copy_n(toPlay.begin(), count, block.begin());
             toPlay.erase(toPlay.begin(), toPlay.begin() + static_cast<long>(count));
             if (reference) reference(reinterpret_cast<const char*>(block.data()), block.size() * sizeof(int16_t));
             played.insert(played.end(), block.begin(), block.end());
-            for (size_t i = 0; i < kBlock; ++i, ++at) {
+            for (size_t i = 0; i < blockSamples; ++i, ++at) {
                 const double user = userSpeaks ? 5000.0 * std::sin(2.0 * 3.14159265 * 300.0 * static_cast<double>(at) / 16000.0) : 0.0;
                 heard.push_back(static_cast<int16_t>(user + played[at] / 2));
             }
@@ -175,10 +175,10 @@ public:
         const auto* spoken = reinterpret_cast<const int16_t*>(played);
         auto* out = reinterpret_cast<int16_t*>(output);
         _played.insert(_played.end(), spoken, spoken + count);
-        const float* now = _played.data() + kLongestDelay;
+        const float* now = _played.data() + longestDelay;
         size_t delay = 0;
         double best = 0.0, gain = 0.0;
-        for (size_t candidate = 0; candidate < kLongestDelay; ++candidate) {
+        for (size_t candidate = 0; candidate < longestDelay; ++candidate) {
             double match = 0.0, energy = 1.0;
             for (size_t i = 0; i < count; ++i) {
                 const double reference = *(now + i - candidate);
@@ -197,8 +197,8 @@ public:
     }
 
 private:
-    static constexpr size_t kLongestDelay = 1200;
-    std::vector<float> _played = std::vector<float>(kLongestDelay, 0.0f);
+    static constexpr size_t longestDelay = 1200;
+    std::vector<float> _played = std::vector<float>(longestDelay, 0.0f);
 };
 
 // Passes the audio on; keeps the loudest it heard.
@@ -355,8 +355,8 @@ TEST(EchoCancellationCApi, TheAppSaysWhatItsSpeakerPlays) {
 
         std::vector<short> user;
         for (int block = 0; block < 300; ++block) {   // 3 s in the 10 ms blocks of an app's duplex device
-            std::vector<short> played(kBlock), heard(kBlock);
-            for (size_t i = 0; i < kBlock; ++i) {
+            std::vector<short> played(blockSamples), heard(blockSamples);
+            for (size_t i = 0; i < blockSamples; ++i) {
                 played[i] = static_cast<short>((block * 160 + static_cast<int>(i)) * 7 % 9000);
                 user.push_back(static_cast<short>(1 + (block * 160 + static_cast<int>(i)) * 3 % 500));
                 heard[i] = static_cast<short>(user.back() + played[i] / 2);

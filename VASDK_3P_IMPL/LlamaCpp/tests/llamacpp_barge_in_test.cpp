@@ -22,9 +22,9 @@ using pipeline::BackchannelVerdict;
 
 namespace {
 
-constexpr const char* kReadBack =
+constexpr const char* readBack =
     "I have a table for four on Tuesday at 7 pm, in the garden, under the name Martin. Shall I confirm it?";
-constexpr const char* kRequest = "Book a table for Tuesday";
+constexpr const char* request = "Book a table for Tuesday";
 
 struct Overlap {
     const char* heard;
@@ -73,8 +73,8 @@ TEST(LlamaCppBargeIn, TheSessionsModelJudgesTheBookingExample) {
         context.isFinal = true;
         context.confidence = 0.9f;
         context.agentIsThinking = overlap.agentIsThinking;
-        context.agentReply = overlap.agentIsThinking ? "" : kReadBack;
-        context.lastUserTurn = kRequest;
+        context.agentReply = overlap.agentIsThinking ? "" : readBack;
+        context.lastUserTurn = request;
         const auto started = std::chrono::steady_clock::now();
         const auto verdict = classifier.classify(context);
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();

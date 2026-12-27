@@ -919,8 +919,8 @@ namespace va::thirdparty::tts::phonon {
         // early in the render, then the size doubles up to stream_chunk_frames.
         // The stateful decoder makes any chunking bit-exact, so this changes
         // only delivery timing, never the samples.
-        constexpr int kFirstChunkFrames = 6; // 480 ms of audio
-        int framesUntilFlush = std::min(chunkSize, kFirstChunkFrames);
+        constexpr int firstChunkFrames = 6; // 480 ms of audio
+        int framesUntilFlush = std::min(chunkSize, firstChunkFrames);
 
         auto flushChunk = [&]() {
             if (pendingFrames.empty()) return;

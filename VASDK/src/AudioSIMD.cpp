@@ -22,12 +22,12 @@ void convertInt16ToFloat(const int16_t* in, float* out, size_t n)
     const hn::ScalableTag<float>             df;
     const hn::Half<hn::ScalableTag<int16_t>> dhi16; // same lane count as df
     const hn::ScalableTag<int32_t>           di32;
-    const auto kScale = hn::Set(df, 1.0f / 32768.0f);
+    const auto scale = hn::Set(df, 1.0f / 32768.0f);
     const size_t step = hn::Lanes(dhi16);
     size_t i = 0;
     for (; i + step <= n; i += step) {
         const auto vi32 = hn::PromoteTo(di32, hn::LoadU(dhi16, in + i));
-        hn::StoreU(hn::Mul(hn::ConvertTo(df, vi32), kScale), df, out + i);
+        hn::StoreU(hn::Mul(hn::ConvertTo(df, vi32), scale), df, out + i);
     }
     for (; i < n; ++i)
         out[i] = static_cast<float>(in[i]) * (1.0f / 32768.0f);
@@ -48,12 +48,12 @@ void convertInt32ToFloat(const int32_t* in, float* out, size_t n)
 #ifdef VASDK_HIGHWAY_ENABLED
     const hn::ScalableTag<float>   df;
     const hn::ScalableTag<int32_t> di32;
-    const auto kScale = hn::Set(df, 1.0f / 2147483648.0f);
+    const auto scale = hn::Set(df, 1.0f / 2147483648.0f);
     const size_t step = hn::Lanes(df);
     size_t i = 0;
     for (; i + step <= n; i += step) {
         hn::StoreU(
-            hn::Mul(hn::ConvertTo(df, hn::LoadU(di32, in + i)), kScale),
+            hn::Mul(hn::ConvertTo(df, hn::LoadU(di32, in + i)), scale),
             df, out + i);
     }
     for (; i < n; ++i)
@@ -87,13 +87,13 @@ void convertFloatToInt16(const float* in, int16_t* out, size_t n)
     const hn::ScalableTag<float>             df;
     const hn::ScalableTag<int32_t>           di32;
     const hn::Half<hn::ScalableTag<int16_t>> dhi16;
-    const auto kMin   = hn::Set(df, -1.0f);
-    const auto kMax   = hn::Set(df,  1.0f);
-    const auto kScale = hn::Set(df, 32767.0f);
+    const auto min   = hn::Set(df, -1.0f);
+    const auto max   = hn::Set(df,  1.0f);
+    const auto scale = hn::Set(df, 32767.0f);
     const size_t step = hn::Lanes(df);
     size_t i = 0;
     for (; i + step <= n; i += step) {
-        const auto vf   = hn::Mul(hn::Clamp(hn::LoadU(df, in + i), kMin, kMax), kScale);
+        const auto vf   = hn::Mul(hn::Clamp(hn::LoadU(df, in + i), min, max), scale);
         const auto vi16 = hn::DemoteTo(dhi16, hn::ConvertTo(di32, vf));
         hn::StoreU(vi16, dhi16, out + i);
     }
@@ -116,15 +116,15 @@ void convertFloatToInt32(const float* in, int32_t* out, size_t n)
 #ifdef VASDK_HIGHWAY_ENABLED
     const hn::ScalableTag<float>   df;
     const hn::ScalableTag<int32_t> di32;
-    const auto kMin   = hn::Set(df, -1.0f);
-    const auto kMax   = hn::Set(df,  1.0f);
-    const auto kScale = hn::Set(df, 2147483647.0f);
+    const auto min   = hn::Set(df, -1.0f);
+    const auto max   = hn::Set(df,  1.0f);
+    const auto scale = hn::Set(df, 2147483647.0f);
     const size_t step = hn::Lanes(df);
     size_t i = 0;
     for (; i + step <= n; i += step) {
         hn::StoreU(
             hn::ConvertTo(di32,
-                hn::Mul(hn::Clamp(hn::LoadU(df, in + i), kMin, kMax), kScale)),
+                hn::Mul(hn::Clamp(hn::LoadU(df, in + i), min, max), scale)),
             di32, out + i);
     }
     for (; i < n; ++i)
@@ -188,13 +188,13 @@ int computeZCR(const float* data, size_t n)
 #ifdef VASDK_HIGHWAY_ENABLED
     const hn::ScalableTag<float> df;
     const size_t step = hn::Lanes(df);
-    const auto kZero  = hn::Zero(df);
+    const auto zero  = hn::Zero(df);
     int crossings = 0;
     size_t i = 0;
     for (; i + step + 1 <= n; i += step) {
         const auto v0  = hn::LoadU(df, data + i);
         const auto v1  = hn::LoadU(df, data + i + 1);
-        const auto neg = hn::Lt(hn::Mul(v0, v1), kZero);
+        const auto neg = hn::Lt(hn::Mul(v0, v1), zero);
         crossings += static_cast<int>(hn::CountTrue(df, neg));
     }
     for (; i < n - 1; ++i) {

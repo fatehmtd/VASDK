@@ -20,8 +20,8 @@ using namespace va;
 
 namespace {
 
-constexpr int kRate = 16000;
-constexpr int kFrame = 1600;   // 100 ms
+constexpr int testSampleRate = 16000;
+constexpr int frameSamples = 1600;   // 100 ms
 
 // Takes a whole segment too (writeFullAudioData), as Whistle does when not streaming.
 class BatchStt : public fakes::FakeStt {
@@ -33,12 +33,12 @@ class SttAudioDumpTest : public ::testing::Test {
 protected:
     va::test::UniqueTemporaryDirectory directory{"vasdk_stt_audio_dump"};
     std::shared_ptr<BatchStt> stt = std::make_shared<BatchStt>();
-    std::shared_ptr<AudioRingBuffer> ring = std::make_shared<AudioRingBuffer>(kRate * 10, static_cast<int>(sizeof(short)));
+    std::shared_ptr<AudioRingBuffer> ring = std::make_shared<AudioRingBuffer>(testSampleRate * 10, static_cast<int>(sizeof(short)));
     std::vector<short> spoken;   // everything written to the ring, in order
 
     void SetUp() override {
         audio::AudioConfig config{};
-        config.sampleRate = kRate;
+        config.sampleRate = testSampleRate;
         config.format = audio::AudioFormat::SHORT;
         config.channels = 1;
         stt->setAudioConfiguration(config);
@@ -53,9 +53,9 @@ protected:
     // 100 ms of a recognisable ramp into the ring; returns where it starts
     uint64_t speak() {
         const uint64_t start = spoken.size();
-        std::vector<short> frame(kFrame);
-        for (int i = 0; i < kFrame; ++i) frame[i] = static_cast<short>((start + i) % 30000);
-        ring->write(reinterpret_cast<const char*>(frame.data()), 0, kFrame);
+        std::vector<short> frame(frameSamples);
+        for (int i = 0; i < frameSamples; ++i) frame[i] = static_cast<short>((start + i) % 30000);
+        ring->write(reinterpret_cast<const char*>(frame.data()), 0, frameSamples);
         spoken.insert(spoken.end(), frame.begin(), frame.end());
         return start;
     }
@@ -74,8 +74,8 @@ protected:
     }
     static std::shared_ptr<transport::AudioFrame> audioAt(uint64_t offset) {
         auto frame = std::make_shared<transport::AudioFrame>();
-        frame->sampleRate = kRate;
-        frame->numSamples = kFrame;
+        frame->sampleRate = testSampleRate;
+        frame->numSamples = frameSamples;
         frame->sampleSizeInBytes = sizeof(short);
         frame->ringbufferOffset = offset;
         return frame;
@@ -90,7 +90,7 @@ protected:
         audio::WavAudio wav;
         std::string error;
         EXPECT_TRUE(audio::readWav(file.string(), wav, &error)) << error;
-        EXPECT_EQ(wav.sampleRate, kRate);
+        EXPECT_EQ(wav.sampleRate, testSampleRate);
         EXPECT_EQ(wav.channels, 1);
         return audio::toPcm16(wav.samples.data(), wav.samples.size());
     }
@@ -102,7 +102,7 @@ TEST_F(SttAudioDumpTest, ABlockSentWhenTheUserStopsIsWrittenAsIs) {
     auto transcription = processor(false);
     const uint64_t start = speak();
     speak();
-    send(*transcription, vad(transport::VADState::ENDED, start, 2 * kFrame));
+    send(*transcription, vad(transport::VADState::ENDED, start, 2 * frameSamples));
     const auto files = written();
     ASSERT_EQ(files.size(), 1u);
     EXPECT_EQ(files[0].extension(), ".wav");
@@ -113,27 +113,27 @@ TEST_F(SttAudioDumpTest, ABlockSentWhenTheUserStopsIsWrittenAsIs) {
 TEST_F(SttAudioDumpTest, StreamedAudioIsWrittenOncePerSegment) {
     auto transcription = processor(true);
     const uint64_t lookback = speak();   // before the VAD was sure: sent as the pre-speech context
-    send(*transcription, vad(transport::VADState::STARTING, lookback, kFrame));
+    send(*transcription, vad(transport::VADState::STARTING, lookback, frameSamples));
     send(*transcription, audioAt(speak()));
     send(*transcription, audioAt(speak()));
-    send(*transcription, vad(transport::VADState::ENDED, lookback, 3 * kFrame));
+    send(*transcription, vad(transport::VADState::ENDED, lookback, 3 * frameSamples));
     auto files = written();
     ASSERT_EQ(files.size(), 1u);
-    EXPECT_EQ(samplesOf(files[0]), spokenBetween(lookback, 3 * kFrame)) << "lookback and frames, contiguous";
+    EXPECT_EQ(samplesOf(files[0]), spokenBetween(lookback, 3 * frameSamples)) << "lookback and frames, contiguous";
 
     const uint64_t next = speak();
-    send(*transcription, vad(transport::VADState::STARTING, next, kFrame));
+    send(*transcription, vad(transport::VADState::STARTING, next, frameSamples));
     send(*transcription, audioAt(speak()));
-    send(*transcription, vad(transport::VADState::ENDED, next, 2 * kFrame));
+    send(*transcription, vad(transport::VADState::ENDED, next, 2 * frameSamples));
     files = written();
     ASSERT_EQ(files.size(), 2u) << "the next segment, its own file";
-    EXPECT_EQ(samplesOf(files[1]), spokenBetween(next, 2 * kFrame)) << "only its own audio";
+    EXPECT_EQ(samplesOf(files[1]), spokenBetween(next, 2 * frameSamples)) << "only its own audio";
 }
 
 TEST_F(SttAudioDumpTest, SpeechDroppedBeforeItEndsIsNotWritten) {
     auto transcription = processor(true);
     const uint64_t start = speak();
-    send(*transcription, vad(transport::VADState::STARTING, start, kFrame));
+    send(*transcription, vad(transport::VADState::STARTING, start, frameSamples));
     send(*transcription, audioAt(speak()));
     send(*transcription, vad(transport::VADState::QUIET, start, 0));   // too short: never transcribed
     EXPECT_TRUE(written().empty());
@@ -145,13 +145,13 @@ TEST_F(SttAudioDumpTest, APrivateAnswerIsNeverWritten) {
     policy->privateAnswer = true;   // the agent asked for a card number
     transcription->processFrame(policy, pipeline::FlowDirection::UPSTREAM);
     const uint64_t start = speak();
-    send(*transcription, vad(transport::VADState::ENDED, start, kFrame));
+    send(*transcription, vad(transport::VADState::ENDED, start, frameSamples));
     EXPECT_TRUE(written().empty());
 }
 
 TEST_F(SttAudioDumpTest, NothingIsWrittenUnlessAsked) {
     auto transcription = processor(false, false);
     const uint64_t start = speak();
-    send(*transcription, vad(transport::VADState::ENDED, start, kFrame));
+    send(*transcription, vad(transport::VADState::ENDED, start, frameSamples));
     EXPECT_TRUE(written().empty());
 }
