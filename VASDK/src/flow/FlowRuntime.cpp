@@ -119,6 +119,19 @@ std::string spokenName(const std::string& name) {
     return spoken;
 }
 
+// The system entity a slot's type reads (extractSlotValue), when its values can't be mistaken for other words.
+std::string systemEntityOf(vasdk::goal::Slot::Type type) {
+    using Slot = vasdk::goal::Slot;
+    switch (type) {
+    case Slot::DATE: return "sys.date";
+    case Slot::TIME: return "sys.time";
+    case Slot::DATETIME: return "sys.datetime";
+    case Slot::PHONE: return "sys.phone";
+    case Slot::EMAIL: return "sys.email";
+    default: return {};
+    }
+}
+
 // Adds to the reply: to its last part when spoken alike, else as a part of its own.
 void append(Reply& reply, const std::string& more, bool interruptible = true, const std::string& ssml = {},
             const std::string& voice = {}, float speed = 0,
@@ -2150,11 +2163,15 @@ bool FlowRuntime::formActive() const {
 // any with `overwrite`. True when a value changed.
 bool FlowRuntime::fillNamedValues(const std::string& text, bool overwrite) {
     bool filled = false;
+    // A correction ("no, Tuesday") may name the value of a slot read by its type (DATE, PHONE) too.
+    auto entityOf = [overwrite](const vasdk::goal::Slot& slot) {
+        return slot.entity().empty() && overwrite ? systemEntityOf(slot.type()) : entityName(slot.entity());
+    };
     // A system entity that only one slot of the form takes: "set a timer for 10 minutes" fills the
     // duration, but a form with a start and an end date can't tell which "Tuesday" is.
-    auto onlySlotOf = [this](const std::string& entityRef) {
+    auto onlySlotOf = [this, &entityOf](const std::string& name) {
         return std::count_if(_form->goal->slots().begin(), _form->goal->slots().end(),
-                             [&entityRef](const vasdk::goal::Slot& other) { return other.entity() == entityRef; }) == 1;
+                             [&](const vasdk::goal::Slot& other) { return entityOf(other) == name; }) == 1;
     };
     auto unmistakableSystem = [](const std::string& name) {   // not numbers: "3 eggs" isn't a quantity slot's
         return name == "sys.duration" || name == "sys.date" || name == "sys.time" || name == "sys.datetime" ||
@@ -2164,12 +2181,11 @@ bool FlowRuntime::fillNamedValues(const std::string& text, bool overwrite) {
         // Only values that can't be mistaken: a list value, a list, pattern or code entity (the
         // app's own values: "text Sam" names a contact), or a date, time, duration, email or phone
         // number that only this slot takes.
-        const auto name = entityName(slot.entity());
-        const auto* entity = _agent->entities().type(name);
-        const bool named = slot.entity().empty()
-                               ? slot.type() == vasdk::goal::Slot::ENUM
-                               : (entity && (entity->has_list() || entity->has_pattern() || entity->has_code())) ||
-                                     (unmistakableSystem(name) && onlySlotOf(slot.entity()));
+        const auto name = entityOf(slot);
+        const auto* entity = slot.entity().empty() ? nullptr : _agent->entities().type(name);
+        const bool named = (slot.entity().empty() && slot.type() == vasdk::goal::Slot::ENUM) ||
+                           (entity && (entity->has_list() || entity->has_pattern() || entity->has_code())) ||
+                           (unmistakableSystem(name) && onlySlotOf(name));
         if (!named || slot.name() == _form->asking) continue;
         if (!overwrite && !_form->state->slotValueJson(slot.name()).is_null()) continue;
         const auto value = readSlot(slot, text);
@@ -2202,15 +2218,24 @@ bool FlowRuntime::fillForm(const std::string& text) {
     } else if (form.awaitingChange) {
         used = fillNamedValues(text, true);
         if (!used) {
-            // "The day": that slot is asked for again.
+            // "The phone number", or a word of it no other slot's name has ("the phone"): that slot is asked for again.
             const auto words = splitWords(text);
+            const vasdk::goal::Slot* wanted = nullptr;
+            int partlyNamed = 0;
             for (const auto& slot : form.goal->slots()) {
                 const auto name = splitWords(spokenName(slot.name()));
                 if (std::search(words.begin(), words.end(), name.begin(), name.end()) != words.end()) {
-                    form.state->clearSlot(slot.name());
-                    used = true;
+                    wanted = &slot;
+                    partlyNamed = 1;
                     break;
                 }
+                if (std::find_first_of(name.begin(), name.end(), words.begin(), words.end()) == name.end()) continue;
+                wanted = &slot;
+                ++partlyNamed;
+            }
+            if (partlyNamed == 1) {
+                form.state->clearSlot(wanted->name());
+                used = true;
             }
         }
         if (used) form.awaitingChange = false;

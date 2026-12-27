@@ -743,8 +743,8 @@ Any other empty `ENUM` slot whose value is named is filled too, so "an oil chang
 - **Lists.** A `list: true` slot (`ENUM`, or an entity) keeps every value named, in the order said: "a wax and a car wash" → `["wax", "wash"]`. A reply says "a wax and a car wash".
 - **Corrections.** Changing an answer ("no, make it an oil change") clears the answers whose `condition` reads it, such as the tire size. They're asked again only if they still apply. With `require_confirmation`, it then speaks `confirm`, and:
 - *yes*: `$form.confirmed` becomes true;
-- *no* with a new `ENUM` value ("no, Tuesday"), or the new value alone ("Tuesday", "to John"): it changes and is read back again;
-- a plain *no*: "What would you like to change?" (or the goal's `change` text). Naming a value changes it; naming a slot ("the phone number") empties it and asks for it again.
+- *no* with a new value ("no, Tuesday"), or the new value alone ("Tuesday", "to John"): it changes and is read back again. An `ENUM` or an entity's value, and a date, time, email or phone number when only one slot of the form takes one;
+- a plain *no*: "What would you like to change?" (or the goal's `change` text). Naming a value changes it; naming a slot ("the phone number", or a word only its name has: "the phone") empties it and asks for it again.
 
 **When an answer fits nothing,** the page's routes get it, so "what are your hours" or "talk to a person" still work. A route that stays on the page is followed by the form's next question. With no route, the slot's `reprompt` is asked (default: "Sorry, I didn't get that." and the prompt), and `matched` is false. After more than `max_reprompts` (default 2) answers in a row that don't fit, `$form.failed` becomes true.
 
