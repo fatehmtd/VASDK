@@ -76,7 +76,7 @@ Common conventions across all provider interfaces:
 | `startAudioSource()` / `stopAudioSource()` / `isAudioSourceStarted()` | Begin/end capture. |
 | `isAudioSourceReady()` | Device usable? |
 | `readAudio(buffer, offset, length)` | Fill `buffer` (offset/length in **samples**); return samples read, `-1` on error. |
-| `getAvailableAudioSamples()` | Samples ready to read; `-1` = streaming/unknown (default). |
+| `getAvailableAudioSamples()` | Samples ready to read; `-1` = streaming/unknown (default). A microphone reports it, so that [the playback reference](transports.md#the-playback-reference) lines up when the first read comes late. |
 | `waitForData(timeoutMs)` *(optional)* | Block until data is available. Default returns `true` immediately (polling-compatible); override with a condition variable to eliminate capture-thread sleeps and dropped frames under CPU load. |
 
 ### GenericAudioSink
