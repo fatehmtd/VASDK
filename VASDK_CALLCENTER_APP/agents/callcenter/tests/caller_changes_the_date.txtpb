@@ -1,0 +1,13 @@
+# proto-file: vasdk/flow/test_case.proto
+# proto-message: vasdk.flow.FlowTestCase
+name: "a caller changes the date, by naming it and by saying another"
+start_time: "2026-11-02T09:00:00"
+session { fields { key: "caller" value { string_value: "555-1234" } } }
+turns { expect { page: "welcome" } }
+turns { user: "I need maintenance" expect { said: "What day should we call you?" } }
+turns { user: "Friday please" expect { said_contains: "Friday, November 6th" } }
+turns { user: "no" expect { said: "What would you like to change?" } }
+turns { user: "the date" expect { said: "What day should we call you?" } }
+turns { user: "Thursday" expect { said_contains: "Thursday, November 5th" } }
+turns { user: "no, next Tuesday" expect { said_contains: "Tuesday, November 10th" } }
+turns { user: "yes" expect { page: "scheduled" tools_called: "schedule_callback" } }

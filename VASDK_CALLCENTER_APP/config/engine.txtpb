@@ -1,0 +1,31 @@
+# proto-file: vasdk/engine/engine_config.proto
+# proto-message: vasdk.engine.EngineConfig
+#
+# A call on open speakers, all on this machine:
+#   VASDK_CallCenter --config VASDK_CALLCENTER_APP/config/engine.txtpb --ani 555-1234
+# Needs -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_NEUTTS=ON -DVASDK_BUILD_LOCALVQE=ON
+# -DVASDK_BUILD_LLAMACPP=ON.
+# What isn't set here keeps the app's phone call defaults (turn-taking: SNAPPY, streaming transcription).
+
+# LocalVQE learns the room in these first seconds of the greeting, and its echo would be taken for the
+# caller. The caller can interrupt after them.
+echo_cancellation { mute_first_ms: 3500 }
+
+providers {
+  vad { id: "silero" }
+  stt {
+    id: "cohere-transcribe"
+    options { [type.googleapis.com/vasdk.providers.CohereTranscribeOptions] { language: "en" } }   # the agent's locale
+    fallback: ["whistle", "parakeet"]
+  }
+  tts { id: "neutts" fallback: ["pocket", "phonon"] }   # its own license: docs/providers/neutts.md
+  # Takes the assistant's own voice out of the microphone; leave it out with headphones.
+  echo_cancellation { id: "localvqe" }
+  # Answers what the call flow doesn't cover; the forms stay with the rules (answer_agent is off).
+  # LFM2.5 1.2B is for trying it out: it makes up prices and opening hours. For real callers, name a
+  # larger GGUF with model_path, or set LLM_ENDPOINT or --llm-endpoint, which are used instead of this.
+  llm {
+    id: "llamacpp"
+    options { [type.googleapis.com/vasdk.providers.LlamaCppOptions] { chat_format: "lfm2.5" } }
+  }
+}

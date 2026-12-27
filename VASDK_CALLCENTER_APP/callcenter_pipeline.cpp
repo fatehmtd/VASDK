@@ -22,6 +22,7 @@
 #include <VASDK/RecoveryProcessor.h>
 #include <VASDK/FrameProcessor.h>
 #include <VASDK/Frame.h>
+#include <VASDK/engine/ProtoFileLoader.h>
 #include <VASDK/engine/Runtime.h>
 #include <VASDK/flow/CompiledAgent.h>
 #include <VASDK/flow/Expression.h>
@@ -145,6 +146,7 @@ struct CliArgs {
     std::string persistenceDir; ///< Where a call left mid-task is kept, by caller number, for their next call
     std::string callLog;        ///< A file each call's record is appended to, one JSON object per line
     std::string agent;          ///< An agent file to answer with, instead of the DNIS's
+    std::string engineConfigPath; ///< An engine config over the phone call defaults: providers, turn-taking
     std::string llmEndpoint;
     std::string llmApiKey;
     std::string llmModel;
@@ -198,6 +200,9 @@ CliArgs parseCliArgs(int argc, char* argv[]) {
     app.add_option("--call-log", args.callLog,
         "File each call's record is appended to as a JSON line: handle time, completed, escalated, resumed, turns, reprompts");
     app.add_option("--agent", args.agent, "An agent file to answer with (default: agents/callcenter/agent.txtpb)");
+    app.add_option("--config", args.engineConfigPath,
+        "Engine config file (.txtpb, .json or .pb): providers, echo cancellation, turn-taking "
+        "(default: the first provider built in of each kind)");
     app.add_option("--llm-endpoint", args.llmEndpoint, "OpenAI-compatible LLM endpoint URL");
     app.add_option("--llm-api-key", args.llmApiKey, "LLM API key (falls back to LLM_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY env vars)");
     app.add_option("--llm-model", args.llmModel, "LLM model name (falls back to LLM_MODEL env var)");
@@ -394,7 +399,6 @@ std::shared_ptr<va::llm::LLMTransport> createLlmTransport(const CliArgs& args) {
     auto prompt = va::llm::PromptTemplate::create(va::llm::ChatFormat::OPENAI);
     prompt->addSystem(config.systemPrompt);
     transport->setPromptTemplate(std::move(prompt));
-    transport->setResponseFormatInstruction(loadOrFallback(args.formatInstructionFile, callCenterFormatInstruction));
     transport->onConnected = [] { spdlog::info("[LLM] Connected"); };
     return transport;
 }
@@ -421,11 +425,23 @@ int main(int argc, char* argv[]) {
 
     loadDotenvFile(args.envFile.empty() ? ".env" : args.envFile);
 
-    // Resolve LLM config once, after the env file loads, so downstream
+    // After the env file, so ${VARS} in the config can come from it.
+    vasdk::engine::EngineConfig configured;
+    if (!args.engineConfigPath.empty()) {
+        std::string configError;
+        if (!va::engine::loadEngineConfig(args.engineConfigPath, configured, &configError)) {
+            spdlog::error("[CallCenter] Engine config: {}", configError);
+            return -1;
+        }
+        spdlog::info("  Config:      {}", args.engineConfigPath);
+    }
+
+    // Resolve LLM config once (command line, then engine config, then environment), so downstream
     // setup functions just read args directly.
-    args.llmEndpoint = resolveEndpoint(args.llmEndpoint);
-    args.llmApiKey = resolveApiKey(args.llmApiKey);
-    args.llmModel = resolveModel(args.llmModel);
+    auto orConfig = [](const std::string& cli, const std::string& fromConfig) { return cli.empty() ? fromConfig : cli; };
+    args.llmEndpoint = resolveEndpoint(orConfig(args.llmEndpoint, configured.llm().endpoint()));
+    args.llmApiKey = resolveApiKey(orConfig(args.llmApiKey, configured.llm().api_key()));
+    args.llmModel = resolveModel(orConfig(args.llmModel, configured.llm().model()));
     args.llmReasoningEffort = resolveReasoningEffort(args.llmReasoningEffort);
     const bool online = !args.llmEndpoint.empty();
 
@@ -436,6 +452,8 @@ int main(int argc, char* argv[]) {
     if (online) {
         spdlog::info("  LLM:         {} ({})", args.llmEndpoint, args.llmModel.empty() ? "default model" : args.llmModel);
         if (!args.llmReasoningEffort.empty()) spdlog::info("  Reasoning:   {}", args.llmReasoningEffort);
+    } else if (configured.providers().has_llm()) {
+        spdlog::info("  LLM:         {} (the config's providers.llm)", configured.providers().llm().id());
     } else {
         spdlog::info("  LLM:         none: the agent answers on its own");
     }
@@ -464,7 +482,7 @@ int main(int argc, char* argv[]) {
     spdlog::info("  Agent:       {}", agentPath);
 
     // Phone-call turn-taking, and streaming STT for speculative firing.
-    // Providers: the first one built in for each kind.
+    // Providers: the first one built in for each kind, unless --config names them.
     vasdk::engine::EngineConfig engineConfig;
     engineConfig.mutable_turn_taking()->set_preset(vasdk::engine::TurnTaking::SNAPPY);
     engineConfig.mutable_turn_taking()->set_streaming_transcription(true);
@@ -472,6 +490,8 @@ int main(int argc, char* argv[]) {
     llmSettings->set_history(12);
     llmSettings->set_speculative_firing(true);   // held until the final transcript matches
     llmSettings->set_speculative_min_words(3);
+    engineConfig.mutable_understanding()->set_chat_min_share(0);   // after a chat with the LLM, any word of the call flow's goes back to it
+    engineConfig.MergeFrom(configured);
 
     va::engine::Runtime::Options runtimeOptions;
     runtimeOptions.modelsDir = modelsPath;
@@ -491,6 +511,8 @@ int main(int argc, char* argv[]) {
     callOptions.id = callId;
     callOptions.transport = io.transport;
     callOptions.agent = agent;
+    callOptions.systemPrompt = loadOrFallback(args.systemPromptFile, callCenterSystemPrompt);   // the config's LLM reads it
+    callOptions.responseFormatInstruction = loadOrFallback(args.formatInstructionFile, callCenterFormatInstruction);
     if (online) {
         callOptions.llmTransport = createLlmTransport(args);
         auto assist = llmConfig(args);
