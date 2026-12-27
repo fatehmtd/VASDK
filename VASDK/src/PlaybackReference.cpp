@@ -1,6 +1,8 @@
 #include "VASDK/PlaybackReference.h"
 #include "MonoAudio.h"
 
+#include <spdlog/spdlog.h>
+
 #include <algorithm>
 
 namespace va {
@@ -10,6 +12,8 @@ namespace {
 constexpr size_t kLongestUnreadSeconds = 2;   // nobody reads: keep only the newest
 constexpr size_t kCheckSeconds = 2;
 constexpr size_t kSpareMs = 2;                // backlog kept for the threads' timing
+constexpr size_t kStallMs = 20;               // more than this at one check is no clock: a device stalled
+constexpr size_t kChecksPerReport = 30;       // a minute
 } // namespace
 
 PlaybackReference::PlaybackReference(const AudioConfig& playback, const AudioConfig& microphone)
@@ -55,22 +59,64 @@ std::shared_ptr<const std::vector<char>> PlaybackReference::read(size_t numSampl
         if (_waiting.size() > capturedSamples) drop(_waiting.size() - capturedSamples);
         silentFirst = std::min(numSamples, capturedSamples - _waiting.size());
         _started = silentFirst < numSamples;
+        if (_started) {
+            _leastWaiting = static_cast<size_t>(-1);
+            _samplesSinceCheck = 0;
+        }
     }
     const size_t count = std::min(numSamples - silentFirst, _waiting.size());
     std::copy_n(_waiting.begin(), count, samples.begin() + static_cast<std::ptrdiff_t>(silentFirst));
     drop(count);
+    _silentSinceCheck += numSamples - silentFirst - count;
 
     _leastWaiting = std::min(_leastWaiting, _waiting.size());
     _samplesSinceCheck += numSamples;
     if (_samplesSinceCheck >= kCheckSeconds * static_cast<size_t>(_microphone.sampleRate)) {
         // What always waited was never needed to bridge the threads' timing: it is only late
         const size_t spare = kSpareMs * static_cast<size_t>(_microphone.sampleRate) / 1000;
-        if (_leastWaiting > 2 * spare) drop(_leastWaiting - spare);
+        const size_t late = _leastWaiting > 2 * spare ? _leastWaiting - spare : 0;
+        drop(late);
+        if (_started) measureClocks(late);
         _leastWaiting = _waiting.size();
         _samplesSinceCheck = 0;
+        _silentSinceCheck = 0;
     }
 
     return std::make_shared<const std::vector<char>>(detail::fromMono(samples, _microphone));
+}
+
+void PlaybackReference::measureClocks(size_t dropped) {
+    const double samplesPerMs = _microphone.sampleRate / 1000.0;
+    // The least backlog had nothing been corrected: only the clocks, or a device that stalls, move it
+    _corrected -= static_cast<int64_t>(_silentSinceCheck);
+    const int64_t lead = static_cast<int64_t>(_leastWaiting) + _corrected;
+    _corrected += static_cast<int64_t>(dropped);
+
+    const size_t correction = dropped + _silentSinceCheck;
+    if (correction > 0) {
+        ++_corrections;
+        spdlog::debug("[PlaybackReference] Lined up again: dropped {:.1f} ms, filled {:.1f} ms with silence",
+                      dropped / samplesPerMs, _silentSinceCheck / samplesPerMs);
+    }
+    if (correction > kStallMs * samplesPerMs) {
+        if (_measuring)
+            spdlog::info("[PlaybackReference] The speaker or the microphone stalled for about {:.0f} ms; measuring their clocks afresh",
+                         correction / samplesPerMs);
+        _measuring = false;
+        _clockDifferencePpm.reset();
+        return;
+    }
+    if (!_measuring) {
+        _measuring = true;
+        _firstLead = lead;
+        _measuredSamples = _measuredChecks = _corrections = 0;
+        return;
+    }
+    _measuredSamples += _samplesSinceCheck;
+    _clockDifferencePpm = 1e6 * static_cast<double>(lead - _firstLead) / static_cast<double>(_measuredSamples);
+    if (++_measuredChecks % kChecksPerReport == 0)
+        spdlog::info("[PlaybackReference] The speaker's clock runs {:+.0f} ppm against the microphone's, over {:.0f} min ({} corrections)",
+                     *_clockDifferencePpm, static_cast<double>(_measuredSamples) / _microphone.sampleRate / 60.0, _corrections);
 }
 
 } // namespace audio

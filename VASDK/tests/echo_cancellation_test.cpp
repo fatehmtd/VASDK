@@ -120,10 +120,28 @@ TEST_P(PlaybackReferenceClockTest, DoesNotDriftApart) {
         furthestBehind = std::max(furthestBehind, speaker.played() - newest);
     }
     EXPECT_LE(furthestBehind, 200) << "samples: 12 ms, however long it runs";
+    ASSERT_TRUE(reference.clockDifferencePpm().has_value());
+    EXPECT_NEAR(*reference.clockDifferencePpm(), (GetParam() - 1600) / 1600.0 * 1e6, 5.0);
 }
 
 INSTANTIATE_TEST_SUITE_P(Clocks, PlaybackReferenceClockTest, ::testing::Values(1599, 1600, 1601, 1603),
                          [](const auto& info) { return "SpeakerPlays" + std::to_string(info.param) + "Per1600"; });
+
+TEST(PlaybackReference, AStalledSpeakerIsNotTakenForItsClock) {
+    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    CountingSpeaker speaker(reference);
+    const auto run = [&](int frames, size_t perFrame) {
+        for (int frame = 0; frame < frames; ++frame) {
+            speaker.play(perFrame);
+            read(reference, 1600);
+        }
+    };
+    run(600, 1601);
+    run(10, 0);   // a second without a sample
+    run(600, 1601);
+    ASSERT_TRUE(reference.clockDifferencePpm().has_value());
+    EXPECT_NEAR(*reference.clockDifferencePpm(), 625.0, 20.0);
+}
 
 TEST(PlaybackReference, GivesTheMicrophonesRateChannelsAndFormat) {
     const audio::AudioConfig speaker{48000, AudioFormat::FLOAT, 2};

@@ -5,9 +5,11 @@
 #include "QueuedVoiceSynthesisProvider.h"   // StreamResampler
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 namespace va {
@@ -24,6 +26,8 @@ namespace audio {
  *   rest is silence.
  * - Audio that goes on waiting longer than the timing explains (a faster speaker clock, a capture
  *   thread that stalled) is dropped, checked every two seconds, so the pairing doesn't drift.
+ * - How far the two clocks differ is logged every minute, a stalled device when it happens, and each
+ *   correction at debug level.
  */
 class VASDK_EXPORT PlaybackReference {
 public:
@@ -41,8 +45,17 @@ public:
      */
     std::shared_ptr<const std::vector<char>> read(size_t numSamples, size_t capturedSamples = 0);
 
+    /**
+     * @brief How much faster the speaker's clock runs than the microphone's, in parts per million
+     * (negative: slower), measured since the start or the last stall. Empty until measured. It
+     * settles with time: a device block of 10 ms is up to 170 ppm after one minute, 17 after ten.
+     * For the thread that calls read().
+     */
+    std::optional<double> clockDifferencePpm() const { return _clockDifferencePpm; }
+
 private:
     void convertWritten();
+    void measureClocks(size_t dropped);   // at each check, with what it dropped
 
     AudioConfig _playback;
     AudioConfig _microphone;
@@ -58,6 +71,14 @@ private:
     bool _started = false;
     size_t _leastWaiting = static_cast<size_t>(-1);   // the smallest backlog since the last check
     size_t _samplesSinceCheck = 0;
+    size_t _silentSinceCheck = 0;     // filled in because the speaker's audio was late
+
+    // The clocks' measurement
+    bool _measuring = false;
+    int64_t _corrected = 0;           // dropped minus filled in, since the start
+    int64_t _firstLead = 0;
+    size_t _measuredSamples = 0, _measuredChecks = 0, _corrections = 0;
+    std::optional<double> _clockDifferencePpm;
 };
 
 } // namespace audio

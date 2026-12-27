@@ -54,6 +54,8 @@ Custom sinks get a no-op default; reuse `PlaybackHoldEnvelope` (header-only, `VA
 
 `LocalTransport` can when its sink reports what it plays (`GenericAudioSink::setReferenceCallback`): MiniAudio and AAudio do, SDL doesn't. It pairs the two with a [`PlaybackReference`](../../VASDK/include/VASDK/PlaybackReference.h): the sink's thread writes each block as it plays it, silence included, and the capture thread reads as many samples as it captured, at the microphone's rate. The two devices' clocks differ a little, so silence fills a gap, and audio that keeps waiting is dropped every two seconds.
 
+The log says how far the clocks differ, once a minute: `The speaker's clock runs +42 ppm against the microphone's, over 10 min (13 corrections)`. 100 ppm is 6 ms a minute. The first minutes are rough, because devices play in blocks: a block of 10 ms is up to 170 ppm after one minute and 17 after ten. A device that stalls is logged when it happens, and the measurement starts afresh; each correction is logged at debug level. A delay that changes without losing samples, as Bluetooth's can, doesn't show here.
+
 ```mermaid
 flowchart LR
     TTS["TTS"] --> Sink["sink"]
