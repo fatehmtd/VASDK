@@ -131,6 +131,7 @@ def main():
     neutts = "0d00c58515ae2063ef41a9781a64005a0bab6ed0"
     neutts_voices = "4041ce56190932e061ba9103e3175ddc9f29e868"   # github.com/neuphonic/neutts, the runtime's commit too
     whistle = "741118687e1f008f06d1351a402a731274789790"
+    cohere_transcribe = "b136349f147af4160b079e667e00601eda37a4a8"
     gliner_small = "8142fb00740ccea973e64b1272949ff48653df5e"
     gliner_multi = "6ddaeb9413b0e71ad8457da1aab378a165b24058"
 
@@ -218,6 +219,12 @@ def main():
                        [(name, f"parakeet/{name}") for name in
                         ("nemo128.onnx", "vocab.txt", "decoder_joint-model.int8.onnx", "encoder-model.int8.onnx")]),
               revision=parakeet),
+        model("cohere_transcribe", "Cohere Transcribe 2.0 Nano (GGUF, Q8_0), multilingual speech-to-text", ["stt/cohere-transcribe"],
+              "Apache-2.0", f"{HF}/ggml-org/cohere-transcribe-2.0-nano-GGUF",
+              hf_files("ggml-org/cohere-transcribe-2.0-nano-GGUF", cohere_transcribe,
+                       [(name, f"cohere_transcribe/{name}") for name in
+                        ("cohere-transcribe-2.0-nano-Q8_0.gguf", "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf")]),
+              revision=cohere_transcribe),
         model("whispercpp", "Whisper medium (GGML), speech-to-text for whisper.cpp", [], "MIT", f"{HF}/ggerganov/whisper.cpp",
               hf_files("ggerganov/whisper.cpp", whisper, [("ggml-medium.bin", "whispercpp/ggml-medium.bin")]), revision=whisper),
         *[model(f"whispercpp_{size}", f"Whisper {size} (GGML), speech-to-text for whisper.cpp", [], "MIT",

@@ -39,7 +39,7 @@ Inside quoted strings, `${NAME}` is replaced with the environment variable `NAME
 
 Each `ProviderSpec` has:
 
-- `id`: which provider to create. When empty, the first one built into the binary is used, in this order. VAD: `silero`. STT: `gradium`, `soniox`, `deepgram`, `cartesia`, `fishaudio`, `whistle`, `moonshine`, `parakeet`. TTS: `gradium`, `soniox`, `supertonic`, `deepgram`, `cartesia`, `fishaudio`, `moss`, `phonon`, `pocket`, `neutts`. Turn: `turn-1-mini`, `smartturn-v3`; with no turn model built in, the VAD's silence ends the turn. This order matches what VASDK_Pipeline picked before config files existed, so running without `--config` behaves as before.
+- `id`: which provider to create. When empty, the first one built into the binary is used, in this order. VAD: `silero`. STT: `gradium`, `soniox`, `deepgram`, `cartesia`, `fishaudio`, `whistle`, `moonshine`, `parakeet`, `cohere-transcribe`. TTS: `gradium`, `soniox`, `supertonic`, `deepgram`, `cartesia`, `fishaudio`, `moss`, `phonon`, `pocket`, `neutts`. Turn: `turn-1-mini`, `smartturn-v3`; with no turn model built in, the VAD's silence ends the turn. This order matches what VASDK_Pipeline picked before config files existed, so running without `--config` behaves as before.
 - `options`: the provider's own options message, written with the `Any` syntax `[type.googleapis.com/<message>] { ... }`. Every field is optional. Unset fields fall back to the provider's environment variable (`SONIOX_API_KEY`, `PHONON_TTS_VOICE`, …), then to its default.
 
   | Message | Providers | Fields |
@@ -54,6 +54,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.WhistleOptions` | `whistle` | `model_dir`, `idle_timeout_ms`, `partial_interval_ms`, `language`, `engine_path`, `keywords`, `word_timestamps`, `min_new_samples_for_partial`, `min_new_samples_for_final` |
   | `vasdk.providers.MoonshineOptions` | `moonshine` | `model_dir`, `idle_timeout_ms`, `partial_interval_ms` |
   | `vasdk.providers.ParakeetOptions` | `parakeet` | `model_dir`, timings, and the decoder's tuning ([Parakeet](../providers/parakeet.md#options)) |
+  | `vasdk.providers.CohereTranscribeOptions` | `cohere-transcribe` | `model_dir`, `language`, `transcript_mode`, timings, `threads`, `gpu_layers` and limits ([Cohere Transcribe](../providers/cohere-transcribe.md#options)) |
   | `vasdk.providers.VozOptions` | `voz` (the Android app's) | `idle_timeout_ms`, `partial_interval_ms`, `min_new_samples_for_partial`, `min_new_samples_for_final` |
   | `vasdk.providers.GradiumTtsOptions` | `gradium` (TTS) | `api_key`, `voice_id`, `model` |
   | `vasdk.providers.SonioxTtsOptions` | `soniox` (TTS) | `api_key`, `voice`, `ca_bundle_path`, `language` |

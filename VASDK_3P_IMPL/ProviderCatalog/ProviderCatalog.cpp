@@ -63,6 +63,9 @@
 #ifdef VASDK_HAS_PARAKEET
 #include "Parakeet/ParakeetTranscriptionProvider.hpp"
 #endif
+#ifdef VASDK_HAS_COHERE_TRANSCRIBE
+#include "CohereTranscribe/CohereTranscribeProvider.h"
+#endif
 #ifdef VASDK_HAS_GRADIUMPP_TTS
 #include "GradiumppVoiceSynthesis/GradiumppVoiceSynthesisProvider.h"
 #endif
@@ -374,6 +377,32 @@ void registerStt([[maybe_unused]] engine::ProviderRegistry& registry) {
             return configured(std::make_shared<stt::ParakeetTranscriptionProvider>(parakeet), context);
         },
         localSttFrom<providers::ParakeetOptions>);
+#endif
+#ifdef VASDK_HAS_COHERE_TRANSCRIBE
+    registry.add<Stt, providers::CohereTranscribeOptions, LocalSttOptions>("cohere-transcribe",
+        [](const providers::CohereTranscribeOptions& options, const ProviderContext& context) -> std::shared_ptr<Stt> {
+            auto samples = [](int value) { return static_cast<size_t>(std::max(0, value)); };
+            stt::CohereTranscribeOptions cohere;
+            cohere.modelDir = modelDir(options.model_dir(), context, "cohere_transcribe");
+            cohere.language = orEnvironment(options.language(), "COHERE_TRANSCRIBE_LANGUAGE", cohere.language.c_str());
+            if (options.has_transcript_mode())
+                cohere.transcriptMode = options.transcript_mode() == providers::CohereTranscribeOptions::CLEAN
+                    ? stt::CohereTranscriptMode::CLEAN : stt::CohereTranscriptMode::VERBATIM;
+            if (options.has_threads()) cohere.threads = options.threads();
+            if (options.has_gpu_layers()) cohere.gpuLayers = options.gpu_layers();
+            if (options.has_idle_timeout_ms()) cohere.idleTimeoutMs = options.idle_timeout_ms();
+            if (options.has_partial_interval_ms()) cohere.partialIntervalMs = options.partial_interval_ms();
+            if (options.has_min_new_samples_for_partial()) cohere.minNewSamplesForPartial = samples(options.min_new_samples_for_partial());
+            if (options.has_min_new_samples_for_final()) cohere.minNewSamplesForFinal = samples(options.min_new_samples_for_final());
+            if (options.has_min_audio_ms()) cohere.minAudioMs = options.min_audio_ms();
+            if (options.has_max_tokens()) cohere.maxTokens = options.max_tokens();
+            return configured(std::make_shared<stt::CohereTranscribeProvider>(cohere), context);
+        },
+        [](const LocalSttOptions& shared) {
+            auto own = localSttFrom<providers::CohereTranscribeOptions>(shared);
+            own.set_language(shared.language());
+            return own;
+        });
 #endif
 }
 

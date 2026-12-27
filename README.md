@@ -119,7 +119,7 @@ flowchart LR
         TIn["Transport input<br/>mic/ws/file/mock"]
         VAD["VAD processor<br/><i>Silero · Energy+ZCR</i>"]
         Turn["Turn detection<br/><i>turn-1-mini, SmartTurn v3</i>"]
-        STT["STT processor<br/><i>Whistle · Parakeet · Moonshine<br/>Whisper.cpp · Gradium · Deepgram</i>"]
+        STT["STT processor<br/><i>Whistle · Parakeet · Cohere Transcribe<br/>Moonshine · Whisper.cpp · Gradium · Deepgram</i>"]
         LLM["LLM + Tool dispatch<br/><i>llama.cpp · OpenAI · Anthropic</i>"]
         TTS["TTS processor<br/><i>PocketTTS · Phonon · MOSS-TTS-Nano<br/>Gradium · Deepgram</i>"]
         TOut["Transport output<br/>speaker/ws/file"]
@@ -160,7 +160,7 @@ Swapping a provider never touches processor or pipeline code. Read the reference
 | Noise suppression | [RNNoise](docs/providers/rnnoise.md) (not on Android) | - |
 | Intent understanding | [all-MiniLM-L6-v2](docs/providers/minilm.md) sentence encoder (ONNX) | - |
 | Entity finding | [GLiNER](docs/providers/gliner.md) (ONNX, opt-in), a tagger on MiniLM's word vectors | the agent's LLM |
-| STT | [Whistle](docs/providers/whistle.md), [Parakeet](docs/providers/parakeet.md), [Moonshine](docs/providers/moonshine.md), [Whisper.cpp](docs/providers/whispercpp.md) (WIP), [Voz](docs/providers/voz.md) (Android) | [Gladia](docs/providers/gladia.md) (WIP), [Gradium](docs/providers/gradium-stt.md), [Soniox](docs/providers/soniox-stt.md), [Deepgram](docs/providers/deepgram-stt.md), [Cartesia](docs/providers/cartesia-stt.md), [Fish Audio](docs/providers/fishaudio-stt.md) |
+| STT | [Whistle](docs/providers/whistle.md), [Parakeet](docs/providers/parakeet.md), [Cohere Transcribe](docs/providers/cohere-transcribe.md), [Moonshine](docs/providers/moonshine.md), [Whisper.cpp](docs/providers/whispercpp.md) (WIP), [Voz](docs/providers/voz.md) (Android) | [Gladia](docs/providers/gladia.md) (WIP), [Gradium](docs/providers/gradium-stt.md), [Soniox](docs/providers/soniox-stt.md), [Deepgram](docs/providers/deepgram-stt.md), [Cartesia](docs/providers/cartesia-stt.md), [Fish Audio](docs/providers/fishaudio-stt.md) |
 | TTS | [PocketTTS](docs/providers/pocket.md), [Phonon](docs/providers/phonon.md), [MOSS-TTS-Nano](docs/providers/moss.md), [Supertonic 3](docs/providers/supertonic.md), [NeuTTS Mini 1](docs/providers/neutts.md) | [Gradium](docs/providers/gradium-tts.md), [Soniox](docs/providers/soniox-tts.md), [Deepgram](docs/providers/deepgram-tts.md), [Cartesia](docs/providers/cartesia-tts.md), [Fish Audio](docs/providers/fishaudio-tts.md) |
 | LLM | [llama.cpp](docs/providers/llamacpp.md), or any OpenAI-compatible local server | OpenAI, Anthropic |
 | File / batch audio | [FFmpeg-backed file transport](docs/providers/ffmpeg.md) (not on Android) | - |

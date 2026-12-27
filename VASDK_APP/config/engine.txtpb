@@ -10,7 +10,7 @@
 providers {
   vad { id: "silero" }   # options { [type.googleapis.com/vasdk.providers.SileroOptions] { threshold: 0.6 } } hears quieter speech
 
-  # Local: whistle, moonshine, parakeet. Cloud: gradium, soniox, deepgram, cartesia, fishaudio.
+  # Local: whistle, moonshine, parakeet, cohere-transcribe. Cloud: gradium, soniox, deepgram, cartesia, fishaudio.
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
 
   # Local: pocket, phonon, moss, supertonic, neutts. Cloud: gradium, soniox, deepgram, cartesia, fishaudio.

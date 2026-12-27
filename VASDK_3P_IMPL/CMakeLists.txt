@@ -39,6 +39,7 @@ option(VASDK_BUILD_CARTESIAPP_STT "Build CartesiaPP transcription provider" OFF)
 option(VASDK_BUILD_FISHAUDIOPP_STT "Build FishAudioPP transcription provider" OFF)
 option(VASDK_BUILD_GRADIUMPP_STT "Build GradiumPP transcription provider" OFF)
 option(VASDK_BUILD_PARAKEET "Build Parakeet transcription provider" OFF)
+option(VASDK_BUILD_COHERE_TRANSCRIBE "Build Cohere Transcribe STT provider (14 languages, GGUF on llama.cpp; downloads 473 MB)" OFF)
 option(VASDK_BUILD_MOONSHINE_STT "Build Moonshine STT provider" OFF)
 option(VASDK_BUILD_WHISPERCPP "Build WhisperCpp transcription provider" OFF)
 option(VASDK_BUILD_WHISTLE_STT "Build Whistle STT provider (Cactus Compute, prebuilt needle engine)" ON)
@@ -96,7 +97,7 @@ endif()
 set(_vasdk_fetch_models ON)
 if(DEFINED VASDK_DOWNLOAD_MODELS AND NOT VASDK_DOWNLOAD_MODELS)
     set(_vasdk_fetch_models OFF)
-    foreach(_switch LLAMACPP_MODEL MOONSHINE_MODEL MOSS_TTS_MODELS NEUTTS_MODELS PARAKEET_MODEL PHONON_TTS_MODEL
+    foreach(_switch COHERE_TRANSCRIBE_MODEL LLAMACPP_MODEL MOONSHINE_MODEL MOSS_TTS_MODELS NEUTTS_MODELS PARAKEET_MODEL PHONON_TTS_MODEL
                     POCKET_TTS_MODELS SUPERTONIC_MODELS WHISPERCPP_MODEL WHISTLE_STT_MODEL SMARTTURN_V3_MODEL TURN1MINI_MODEL
                     LIPSYNC_NET_MODEL LOCALVQE_MODEL)
         set(VASDK_DOWNLOAD_${_switch} OFF)
@@ -151,6 +152,10 @@ endif()
 if(VASDK_BUILD_PARAKEET AND NOT ANDROID)
     set(VASDK_DOWNLOAD_PARAKEET_MODEL ON CACHE BOOL "Download Parakeet ONNX model files")
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadParakeetModel.cmake)
+endif()
+
+if(VASDK_BUILD_COHERE_TRANSCRIBE AND NOT ANDROID)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadCohereTranscribeModel.cmake)
 endif()
 
 if(VASDK_BUILD_SUPERTONIC_TTS AND NOT ANDROID)
@@ -381,13 +386,17 @@ if(VASDK_BUILD_SUPERTONIC_TTS)
 endif()
 
 # ggml, once, before the two projects that would otherwise bring their own
-if(VASDK_BUILD_LLAMACPP OR VASDK_BUILD_WHISPERCPP OR VASDK_BUILD_PHONON_TTS OR VASDK_BUILD_LOCALVQE)
+if(VASDK_BUILD_LLAMACPP OR VASDK_BUILD_COHERE_TRANSCRIBE OR VASDK_BUILD_WHISPERCPP OR VASDK_BUILD_PHONON_TTS OR VASDK_BUILD_LOCALVQE)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FetchGgml.cmake)
 endif()
 
-# llama.cpp (local LLM inference via GGUF models)
-# Force static so llama is bundled into vasdk_llamacpp.
-if(VASDK_BUILD_LLAMACPP)
+# llama.cpp (local LLM inference via GGUF models; Cohere Transcribe, with its audio library mtmd)
+# Force static so llama is bundled into the provider libraries.
+if(VASDK_BUILD_LLAMACPP OR VASDK_BUILD_COHERE_TRANSCRIBE)
+    if(VASDK_BUILD_COHERE_TRANSCRIBE)
+        set(LLAMA_BUILD_MTMD  ON  CACHE BOOL "" FORCE)
+        set(MTMD_VIDEO        OFF CACHE BOOL "" FORCE)   # it runs ffmpeg
+    endif()
     set(LLAMA_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_SERVER    OFF CACHE BOOL "" FORCE)
@@ -403,7 +412,7 @@ if(VASDK_BUILD_LLAMACPP)
         fetchcontent_populate(llamacpp)
     endif()
 
-    # Force static builds so llama is linked into vasdk_llamacpp
+    # Force static builds so llama is linked into the provider libraries
     # rather than emitting separate DLLs that must be distributed alongside
     # the executable.  Set this immediately before add_subdirectory so it
     # only affects llama.cpp and its sub-dependencies, not any
@@ -530,6 +539,10 @@ endif()
 
 if(VASDK_BUILD_PARAKEET)
     add_subdirectory(Parakeet)
+endif()
+
+if(VASDK_BUILD_COHERE_TRANSCRIBE)
+    add_subdirectory(CohereTranscribe)
 endif()
 
 if(VASDK_BUILD_WHISPERCPP)

@@ -1,4 +1,4 @@
-# The one ggml of VASDK's tree, static: llama.cpp, whisper.cpp, Phonon and LocalVQE all use it, whichever are built.
+# The one ggml of VASDK's tree, static: llama.cpp, Cohere Transcribe, whisper.cpp, Phonon and LocalVQE all use it, whichever are built.
 # llama.cpp and whisper.cpp bring a ggml of their own and skip it when the target exists, so this runs before them.
 # Its version and llama.cpp's commit (VASDK_3P_IMPL/CMakeLists.txt) move together: a ggml release names the llama.cpp
 # commit it was synced from in scripts/sync-llama.last. NeuTTS keeps a patched one inside its own shared library.
@@ -6,7 +6,7 @@ if(TARGET ggml)
     get_property(_vasdk_owns_ggml GLOBAL PROPERTY VASDK_OWNS_GGML)
     if(NOT _vasdk_owns_ggml)
         message(FATAL_ERROR "ggml is already in this build, from outside VASDK: VASDK's providers need its own (ggml v1.3.0). "
-            "Turn off VASDK_BUILD_LLAMACPP, VASDK_BUILD_WHISPERCPP, VASDK_BUILD_PHONON_TTS and VASDK_BUILD_LOCALVQE, or use an installed VASDK C library, which keeps its ggml inside")
+            "Turn off VASDK_BUILD_LLAMACPP, VASDK_BUILD_COHERE_TRANSCRIBE, VASDK_BUILD_WHISPERCPP, VASDK_BUILD_PHONON_TTS and VASDK_BUILD_LOCALVQE, or use an installed VASDK C library, which keeps its ggml inside")
     endif()
     return()
 endif()

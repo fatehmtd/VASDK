@@ -104,7 +104,7 @@ With multi-config generators (Visual Studio, Xcode) the binaries land one level 
 
 #### One ggml
 
-llama.cpp, whisper.cpp, Phonon and LocalVQE run on one ggml, v1.3.0, whichever of them are built: [`FetchGgml.cmake`](../VASDK_3P_IMPL/cmake/FetchGgml.cmake) makes it before llama.cpp and whisper.cpp, which then leave out the copies they bring. To move it, take a ggml release and the llama.cpp commit in that release's `scripts/sync-llama.last`, and change both pins together. NeuTTS is the exception: its patched ggml stays inside its own shared library ([why](providers/neutts.md#how-it-works)).
+llama.cpp (which also runs Cohere Transcribe), whisper.cpp, Phonon and LocalVQE run on one ggml, v1.3.0, whichever of them are built: [`FetchGgml.cmake`](../VASDK_3P_IMPL/cmake/FetchGgml.cmake) makes it before llama.cpp and whisper.cpp, which then leave out the copies they bring. To move it, take a ggml release and the llama.cpp commit in that release's `scripts/sync-llama.last`, and change both pins together. NeuTTS is the exception: its patched ggml stays inside its own shared library ([why](providers/neutts.md#how-it-works)).
 
 ## Model files
 

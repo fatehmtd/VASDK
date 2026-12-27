@@ -4,6 +4,14 @@
 # What each local provider scored on the evaluation set (docs/evaluation.md), and how much worse
 # it may get: `vasdk_provider_eval --check` fails past value + margin (value - margin when higher
 # is better). Written by `vasdk_provider_eval --write-baselines`; margins edited by hand stay.
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "en-US" metric: "cer" value: 0.0141 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0313 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "fr-FR" metric: "cer" value: 0.0016 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "fr-FR" metric: "wer" value: 0.0093 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "en-US" metric: "cer" value: 0.0141 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "en-US" metric: "wer" value: 0.0313 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "fr-FR" metric: "cer" value: 0.0016 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "fr-FR" metric: "wer" value: 0.0093 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "moonshine" mode: "oneshot" language: "en-US" metric: "cer" value: 0.0125 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "moonshine" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0398 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "moonshine" mode: "streaming" language: "en-US" metric: "cer" value: 0.0125 margin: 0.03 tier: SMOKE }
@@ -92,6 +100,14 @@ baselines { stage: "lipsync" provider: "lipsync-net" language: "ja-JP" metric: "
 baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "closure_precision" value: 0.451 margin: 0.1 higher_is_better: true tier: SMOKE }
 baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "closure_recall" value: 1 margin: 0.1 higher_is_better: true tier: SMOKE }
 baselines { stage: "lipsync" provider: "lipsync-net" language: "zh-CN" metric: "f1" value: 0.6381 margin: 0.05 higher_is_better: true tier: SMOKE }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "en-US" metric: "cer" value: 0.009 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0242 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "fr-FR" metric: "cer" value: 0.0167 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "oneshot" language: "fr-FR" metric: "wer" value: 0.0493 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "en-US" metric: "cer" value: 0.009 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "en-US" metric: "wer" value: 0.0242 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "fr-FR" metric: "cer" value: 0.0153 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "cohere-transcribe" mode: "streaming" language: "fr-FR" metric: "wer" value: 0.0471 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "moonshine" mode: "oneshot" language: "en-US" metric: "cer" value: 0.014 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "moonshine" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0392 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "moonshine" mode: "streaming" language: "en-US" metric: "cer" value: 0.0135 margin: 0.03 tier: FULL }

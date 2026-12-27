@@ -426,6 +426,30 @@
       ]
     },
     {
+      "id": "cohere_transcribe",
+      "description": "Cohere Transcribe 2.0 Nano (GGUF, Q8_0), multilingual speech-to-text",
+      "providers": [
+        "stt/cohere-transcribe"
+      ],
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF",
+      "revision": "b136349f147af4160b079e667e00601eda37a4a8",
+      "files": [
+        {
+          "path": "cohere_transcribe/cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8/cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "size": 89564544,
+          "sha256": "f74c2d3aad7fd4d21a35d4f073c52f773174f23f08e45714310defbc5ca711b7"
+        },
+        {
+          "path": "cohere_transcribe/mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "url": "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8/mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "size": 383457888,
+          "sha256": "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c"
+        }
+      ]
+    },
+    {
       "id": "whispercpp",
       "description": "Whisper medium (GGML), speech-to-text for whisper.cpp",
       "providers": [],

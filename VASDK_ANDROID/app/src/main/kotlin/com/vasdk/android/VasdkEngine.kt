@@ -16,6 +16,7 @@ import vasdk.engine.voiceActivity
 import vasdk.providers.Options.LlamaCppOptions
 import vasdk.providers.cartesiaSttOptions
 import vasdk.providers.cartesiaTtsOptions
+import vasdk.providers.cohereTranscribeOptions
 import vasdk.providers.deepgramSttOptions
 import vasdk.providers.deepgramTtsOptions
 import vasdk.providers.fishAudioSttOptions
@@ -82,7 +83,8 @@ enum class SttProvider(val id: String, val label: String) {
     FISHAUDIO("fishaudio", "Fish Audio (cloud)"),
     GRADIUM("gradium", "Gradium (cloud)"),
     WHISTLE("whistle", "Whistle (on-device)"),
-    VOZ("voz", "Voz by Desert Ant Labs (on-device)")
+    VOZ("voz", "Voz by Desert Ant Labs (on-device)"),
+    COHERE_TRANSCRIBE("cohere-transcribe", "Cohere Transcribe (on-device, ~470 MB)")
 }
 
 /** On-device vs cloud TTS provider choice, exposed via the Settings UI. */
@@ -344,6 +346,15 @@ class VasdkEngine private constructor(
                 )
             )
         }
+        if (sttProvider == SttProvider.COHERE_TRANSCRIBE) {
+            modelRequests.add(
+                ModelDownloadRequest(
+                    targetDir = File(contextWrapper.cacheDir, "cohere_transcribe"),
+                    baseUrl = "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8",
+                    files = listOf("cohere-transcribe-2.0-nano-Q8_0.gguf", "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf")
+                )
+            )
+        }
         if (ttsProvider == TtsProvider.PHONON) {
             // phonon-31m-en: the public (non-gated) English checkpoint, Apache 2.0.
             modelRequests.add(
@@ -517,6 +528,7 @@ class VasdkEngine private constructor(
                 when (sttProvider) {
                     SttProvider.WHISTLE -> "whistle"
                     SttProvider.VOZ -> "voz"
+                    SttProvider.COHERE_TRANSCRIBE -> "cohere_transcribe"
                     else -> "parakeet"
                 })
             if (sttProvider == SttProvider.VOZ) VozRecognizer.open(contextWrapper, sttModelDir) else VozRecognizer.close()
@@ -578,6 +590,7 @@ class VasdkEngine private constructor(
             SttProvider.PARAKEET -> parakeet(sttModelDir)
             SttProvider.WHISTLE -> whistleOptions { modelDir = sttModelDir; idleTimeoutMs = 550; partialIntervalMs = 250 }.toAny()
             SttProvider.VOZ -> null
+            SttProvider.COHERE_TRANSCRIBE -> cohereTranscribeOptions { modelDir = sttModelDir }.toAny()
             SttProvider.SONIOX -> sonioxSttOptions { apiKey = BuildConfig.SONIOX_API_KEY; this.caBundlePath = caBundlePath }.toAny()
             SttProvider.DEEPGRAM -> deepgramSttOptions { apiKey = BuildConfig.DEEPGRAM_API_KEY; this.caBundlePath = caBundlePath }.toAny()
             SttProvider.GLADIA -> gladiaOptions { apiKey = BuildConfig.GLADIA_API_KEY; this.caBundlePath = caBundlePath }.toAny()

@@ -5,7 +5,7 @@
 #   core      the SDK and the C API, no provider: the app brings its own (vasdk_providers_add_*)
 #   default   on-device voice for every platform: miniaudio, Silero VAD, SmartTurn, turn-1-mini, Whistle STT,
 #             Pocket TTS, MiniLM, pyannote, LipSyncNet, HeadAudio, RNNoise, VizAnim (permissive licenses only)
-#   full      default, and local LLM and the larger models (llama.cpp, whisper.cpp, Parakeet,
+#   full      default, and local LLM and the larger models (llama.cpp, whisper.cpp, Parakeet, Cohere Transcribe,
 #             Moonshine, Supertonic, MOSS, Phonon, NeuTTS, GLiNER, LocalVQE) and the cloud STT and TTS clients
 #
 # A flavor gives the switches their defaults: on a fresh build directory, a switch given on the
@@ -24,7 +24,7 @@ endif()
 set(_vasdk_flavor_default
     MINIAUDIO SILERO_VAD ENERGY_ZCR_VAD SMART_TURN_V3 TURN1MINI MINILM_NLU PYANNOTE_SPEAKER LIPSYNC_NET HEADAUDIO WHISTLE_STT POCKET_TTS RNNOISE VIZANIM)
 set(_vasdk_flavor_full ${_vasdk_flavor_default}
-    PHONON_TTS LLAMACPP WHISPERCPP PARAKEET MOONSHINE_STT SUPERTONIC_TTS MOSS_TTS NEUTTS GLINER_NER LOCALVQE
+    PHONON_TTS LLAMACPP WHISPERCPP PARAKEET COHERE_TRANSCRIBE MOONSHINE_STT SUPERTONIC_TTS MOSS_TTS NEUTTS GLINER_NER LOCALVQE
     DEEPGRAMPP_STT DEEPGRAMPP_TTS CARTESIAPP_STT CARTESIAPP_TTS FISHAUDIOPP_STT FISHAUDIOPP_TTS
     GRADIUMPP_STT GRADIUMPP_TTS GLADIAPP)
 # Every provider switch a flavor decides (the rest keep their own defaults: SDL, FFmpeg, AAudio, Voz,

@@ -47,6 +47,7 @@ set(_vasdk_catalog_providers
     vasdk_whistle_stt     WHISTLE_STT
     vasdk_moonshine_stt   MOONSHINE_STT
     vasdk_parakeet        PARAKEET
+    vasdk_cohere_transcribe COHERE_TRANSCRIBE
     vasdk_gradiumpp_tts   GRADIUMPP_TTS
     vasdk_sonioxpp_tts    SONIOXPP_TTS
     vasdk_supertonic_tts  SUPERTONIC_TTS
