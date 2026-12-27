@@ -14,7 +14,7 @@
 
 namespace {
 
-constexpr const char* kLocalVoices[] = {"pocket", "moss", "phonon", "supertonic", "neutts"};
+constexpr const char* localVoices[] = {"pocket", "moss", "phonon", "supertonic", "neutts"};
 
 // The pre-buffer of `id` created with these settings; -1 when it isn't created or isn't a queued voice.
 int prebufferOf(const va::engine::ProviderRegistry& registry, const char* id, int ownMs, int engineMs) {
@@ -43,7 +43,7 @@ int main() {
     const auto built = registry.ids<va::audio::GenericVoiceSynthesisProvider>();
 
     struct Case { int ownMs, engineMs, expected; const char* what; };
-    constexpr Case kCases[] = {
+    constexpr Case cases[] = {
         {0, -1, 250, "nothing set: the voice's default"},
         {0, 400, 400, "audio.tts_prebuffer_ms"},
         {0, 0, 0, "audio.tts_prebuffer_ms 0 plays at once"},
@@ -51,10 +51,10 @@ int main() {
     };
 
     int failures = 0, checked = 0;
-    for (const char* id : kLocalVoices) {
+    for (const char* id : localVoices) {
         if (std::find(built.begin(), built.end(), id) == built.end()) continue;
         ++checked;
-        for (const auto& test : kCases) {
+        for (const auto& test : cases) {
             const int got = prebufferOf(registry, id, test.ownMs, test.engineMs);
             if (got == test.expected) continue;
             std::printf("FAIL %s, %s: %d ms, expected %d\n", id, test.what, got, test.expected);

@@ -930,9 +930,9 @@ std::shared_ptr<const CompiledAgent> CompiledAgent::build(vasdk::flow::Agent age
     PageRef here;              // the page being checked
     bool inEnvelope = false;   // envelope targets can't name a page: it would differ on each page
     auto checkTarget = [&](const std::string& target, const std::string& at) {
-        if (target.empty() || target == kTargetEndSession || target == kTargetEndFlow) return;
+        if (target.empty() || target == targetEndSession || target == targetEndFlow) return;
         if (inEnvelope) {
-            if (target == kTargetCurrentPage) return;
+            if (target == targetCurrentPage) return;
             if (auto next = target.rfind("flow:", 0) == 0 ? compiled->resolve(target, {}) : std::nullopt) {
                 reachedFromAnywhere.push_back(*next);
                 return;
@@ -1067,8 +1067,8 @@ std::shared_ptr<const CompiledAgent> CompiledAgent::build(vasdk::flow::Agent age
             usedIntents.insert(route.intent());
             checkSteps(route.steps(), routeWhere);
             routeEntity.clear();
-            if (route.target() != kTargetLlm) checkTarget(route.target(), routeWhere);
-            if (!route.llm_profile().empty() && route.target() != kTargetLlm)
+            if (route.target() != targetLlm) checkTarget(route.target(), routeWhere);
+            if (!route.llm_profile().empty() && route.target() != targetLlm)
                 check.error(routeWhere, "llm_profile " + quoted(route.llm_profile()) + " without target LLM: no LLM answers this route");
         }
     };
@@ -1076,9 +1076,9 @@ std::shared_ptr<const CompiledAgent> CompiledAgent::build(vasdk::flow::Agent age
         for (int h = 0; h < handlers.size(); ++h) {
             const auto& handler = handlers.Get(h);
             const std::string handlerWhere = where + " handler " + std::to_string(h + 1);
-            if (handler.event() != kEventNoMatch && handler.event() != kEventNoInput && handler.event() != kEventMaxReprompts &&
-                handler.event() != kEventToolError && handler.event() != kEventClarify && handler.event() != "resumed" &&
-                handler.event() != kEventAtLimit && handler.event() != kEventOutOfRange)
+            if (handler.event() != eventNoMatch && handler.event() != eventNoInput && handler.event() != eventMaxReprompts &&
+                handler.event() != eventToolError && handler.event() != eventClarify && handler.event() != "resumed" &&
+                handler.event() != eventAtLimit && handler.event() != eventOutOfRange)
                 check.error(handlerWhere, "unknown event " + quoted(handler.event()) +
                                               " (no-match, no-input, max-reprompts, tool-error, clarify, resumed, at-limit or out-of-range)");
             checkSteps(handler.steps(), handlerWhere);
@@ -1300,7 +1300,7 @@ std::shared_ptr<const CompiledAgent> CompiledAgent::build(vasdk::flow::Agent age
             else check.error(where, "unknown flow " + quoted(action.start_flow()));
             break;
         case vasdk::flow::TriggerAction::kGoto:
-            if (action.goto_() != kTargetEndSession && action.goto_() != kTargetEndFlow && action.goto_() != kTargetCurrentPage) {
+            if (action.goto_() != targetEndSession && action.goto_() != targetEndFlow && action.goto_() != targetCurrentPage) {
                 if (auto next = compiled->resolve(action.goto_(), compiled->_startPage)) reachedFromAnywhere.push_back(*next);
                 else check.error(where, "unknown target " + quoted(action.goto_()));
             }
@@ -1424,7 +1424,7 @@ std::shared_ptr<const CompiledAgent> CompiledAgent::build(vasdk::flow::Agent age
 }
 
 std::optional<CompiledAgent::PageRef> CompiledAgent::resolve(const std::string& target, PageRef from) const {
-    if (target == kTargetCurrentPage) return from.valid() ? std::optional<PageRef>(from) : std::nullopt;
+    if (target == targetCurrentPage) return from.valid() ? std::optional<PageRef>(from) : std::nullopt;
     static const std::string flowPrefix = "flow:";
     if (target.compare(0, flowPrefix.size(), flowPrefix) == 0) {
         const auto flow = _flows.find(target.substr(flowPrefix.size()));

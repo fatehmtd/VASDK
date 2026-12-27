@@ -250,8 +250,8 @@ int FFmpegAudioSource::drainStaging(char* dst, int count) {
     // Compact the staging buffer periodically to prevent unbounded growth.
     // Compact when more than 64 KiB has been consumed and we've consumed at
     // least half the buffer (avoids O(n) copies on every small read).
-    constexpr size_t kCompactThreshold = 65536;
-    if (stagingReadIdx_ > kCompactThreshold &&
+    constexpr size_t compactThreshold = 65536;
+    if (stagingReadIdx_ > compactThreshold &&
         stagingReadIdx_ >= stagingBuf_.size() / 2) {
         stagingBuf_.erase(
             stagingBuf_.begin(),

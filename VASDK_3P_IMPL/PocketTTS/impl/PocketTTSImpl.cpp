@@ -25,15 +25,14 @@ namespace va::thirdparty::tts {
 
 namespace {
 
-constexpr float  kEosThreshold    = -4.0f; // Python DEFAULT_EOS_THRESHOLD
-constexpr int    kMaxFrames       = 500;    // absolute cap on AR loop length
-constexpr int    kMaxChunkTokens  = 50;     // Python MAX_TOKEN_PER_CHUNK
+constexpr float  eosThreshold    = -4.0f; // Python DEFAULT_EOS_THRESHOLD
+constexpr int    frameLimit       = 500;    // absolute cap on AR loop length
 
 // Python TTSModel._estimate_max_gen_len: gen budget scales with the text length
 // instead of always running to the absolute cap when EOS is missed.
-constexpr double kTokensPerSecondEstimate = 3.0;  // _TOKENS_PER_SECOND_ESTIMATE
-constexpr double kGenSecondsPadding       = 2.0;  // _GEN_SECONDS_PADDING
-constexpr double kFrameRate               = 12.5; // mimi frame_rate
+constexpr double tokensPerSecondEstimate = 3.0;  // _TOKENS_PER_SECOND_ESTIMATE
+constexpr double genSecondsPadding       = 2.0;  // _GEN_SECONDS_PADDING
+constexpr double frameRate               = 12.5; // mimi frame_rate
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -80,7 +79,7 @@ bool PocketTTSImpl::initialize() {
     if (!loadModels())    return false;
 
     // Pre-allocate flow LM state buffers
-    for (auto& buf : kvBufs_)   buf.assign(kKVElems, 0.0f);
+    for (auto& buf : kvBufs_)   buf.assign(keyValueElements, 0.0f);
     for (auto& buf : stepBufs_) buf.assign(1, 0LL);
     emptyFloatBuf_.assign(1, 0.0f); // data() must be non-null (shape passed as [0])
 
@@ -283,7 +282,7 @@ bool PocketTTSImpl::loadModels() {
 // ---------------------------------------------------------------------------
 
 void PocketTTSImpl::introspectMimiDecStates() {
-    // The first input is "latent"; the remaining (up to kNumMimiDecStates) are states.
+    // The first input is "latent"; the remaining (up to numMimiDecStates) are states.
     // We determine each state's shape and element type from the model metadata.
     mimiDecStateBufs_.clear();
     mimiDecStateBoolBufs_.clear();
@@ -536,7 +535,7 @@ void PocketTTSImpl::refreshVoiceState(const VoiceEntry* voice) {
                 const uint32_t srcKV   = rec.shape[0]; // 2
                 const uint32_t srcSeq  = rec.shape[2]; // e.g. 126
                 const uint32_t headDim = rec.shape[3] * rec.shape[4]; // 16×64 = 1024
-                const uint32_t tgtSeq  = static_cast<uint32_t>(kKVShape[2]); // 1000
+                const uint32_t tgtSeq  = static_cast<uint32_t>(keyValueShape[2]); // 1000
 
                 const float* src = reinterpret_cast<const float*>(rec.bytes.data());
                 for (uint32_t k = 0; k < srcKV; ++k) {
@@ -601,11 +600,11 @@ void PocketTTSImpl::appendFlowLMStateInputs(std::vector<Ort::Value>& dst) {
     constexpr int64_t stepShape[] = {1};
     constexpr int64_t emptyShape[]= {0};
 
-    for (int s = 0; s < kNumFlowStates; ++s) {
+    for (int s = 0; s < numFlowStates; ++s) {
         switch (flowStateType(s)) {
         case FlowStateType::KV_FLOAT:
             dst.push_back(Ort::Value::CreateTensor<float>(
-                memInfo_, kvBufs_[kvIdx].data(), kKVElems,
+                memInfo_, kvBufs_[kvIdx].data(), keyValueElements,
                 kv5dShape, 5));
             ++kvIdx;
             break;
@@ -633,13 +632,13 @@ void PocketTTSImpl::appendFlowLMStateInputs(std::vector<Ort::Value>& dst) {
 void PocketTTSImpl::updateFlowLMStates(const std::vector<Ort::Value>& outputs,
                                        size_t stateStartIdx) {
     int kvIdx = 0, stepIdx = 0;
-    for (int s = 0; s < kNumFlowStates; ++s) {
+    for (int s = 0; s < numFlowStates; ++s) {
         const size_t outIdx = stateStartIdx + static_cast<size_t>(s);
         if (outIdx >= outputs.size()) break;
         switch (flowStateType(s)) {
         case FlowStateType::KV_FLOAT: {
             const float* src = outputs[outIdx].GetTensorData<float>();
-            std::memcpy(kvBufs_[kvIdx].data(), src, kKVElems * sizeof(float));
+            std::memcpy(kvBufs_[kvIdx].data(), src, keyValueElements * sizeof(float));
             ++kvIdx;
             break;
         }
@@ -690,7 +689,7 @@ PocketTTSImpl::FlowLMMainResult PocketTTSImpl::runFlowLMMain(
 {
     // Build inputs in order: sequence, text_embeddings, state_0..state_17
     std::vector<Ort::Value> inputs;
-    inputs.reserve(2 + kNumFlowStates);
+    inputs.reserve(2 + numFlowStates);
 
     // sequence: [1, seqLen, 32]
     // seqData points into a caller-owned buffer that lives until after Run() returns.
@@ -933,16 +932,16 @@ void PocketTTSImpl::synthesize(const std::string& text,
 
     // Sentence-aware chunking - matches JS splitIntoBestSentences:
     //   split normalised text at .!? boundaries, merge adjacent sentences
-    //   into chunks whose token count stays within kMaxChunkTokens.
-    const auto textChunks = chunkBySentences(normalized, kMaxChunkTokens);
+    //   into chunks whose token count stays within params.maxChunkTokens.
+    const auto textChunks = chunkBySentences(normalized, params.maxChunkTokens);
     if (textChunks.empty()) return;
     spdlog::debug("[PocketTTS] {} sentence chunk(s)", textChunks.size());
 
     // JS mimi-decoder streaming constants
-    constexpr int kFadeSamples        = 480;   // 20 ms @ 24 kHz
-    constexpr int kFirstChunkFrames   = 3;     // JS: FIRST_CHUNK_FRAMES
-    constexpr int kNormalChunkFrames  = 12;    // JS: NORMAL_CHUNK_FRAMES
-    constexpr int kInterChunkSamples  = 6000;  // JS: CHUNK_GAP_SEC=0.25 s * 24 kHz
+    constexpr int fadeSamples        = 480;   // 20 ms @ 24 kHz
+    const int     firstChunkFrames   = std::min(3, params.decoderBatchFrames);   // JS: FIRST_CHUNK_FRAMES
+    const int     normalChunkFrames  = params.decoderBatchFrames;   // JS: NORMAL_CHUNK_FRAMES
+    const int     interChunkSamples  = static_cast<int>(24000 * params.chunkPause);
 
     for (size_t chunkIdx = 0; chunkIdx < textChunks.size(); ++chunkIdx) {
         if (cancelFlag.load()) return;
@@ -966,8 +965,8 @@ void PocketTTSImpl::synthesize(const std::string& text,
         std::vector<float> textEmb = runTextConditioner(chunkIds);
         if (cancelFlag.load()) return;
         {
-            constexpr float kEmptySeq[1] = {};
-            runFlowLMMain(kEmptySeq, 0,
+            constexpr float emptySequence[1] = {};
+            runFlowLMMain(emptySequence, 0,
                           textEmb.data(), static_cast<int64_t>(chunkIds.size()), 1024);
         }
         if (cancelFlag.load()) return;
@@ -977,7 +976,7 @@ void PocketTTSImpl::synthesize(const std::string& text,
         // Initial latent: all NaN - signals BOS to the flow LM
         std::vector<float> seqBuf(32, std::numeric_limits<float>::quiet_NaN());
 
-        constexpr float kEmptyEmb[1] = {};
+        constexpr float emptyEmbedding[1] = {};
         // Noise std = sqrt(temperature)  (Python: std = temp**0.5, default 0.7)
         const float odeStd = std::sqrt(std::max(0.0f, params.temperature));
         const float dt     = 1.0f / static_cast<float>(params.lsdSteps);
@@ -991,9 +990,9 @@ void PocketTTSImpl::synthesize(const std::string& text,
         const int framesAfterEos = (wordCount <= 4 ? 3 : 1) + 2;
 
         // Python _estimate_max_gen_len: ceil((tokens/3 + 2s) * 12.5 fps)
-        const int maxFrames = std::min(kMaxFrames, static_cast<int>(std::ceil(
-            (static_cast<double>(chunkIds.size()) / kTokensPerSecondEstimate +
-             kGenSecondsPadding) * kFrameRate)));
+        const int maxFrames = std::min(frameLimit, static_cast<int>(std::ceil(
+            (static_cast<double>(chunkIds.size()) / tokensPerSecondEstimate +
+             genSecondsPadding) * frameRate)));
 
         int  eosStep              = -1;
         bool isFirstDecodeOfChunk = true;
@@ -1011,10 +1010,10 @@ void PocketTTSImpl::synthesize(const std::string& text,
             }
 
             // AR step
-            FlowLMMainResult ar = runFlowLMMain(seqBuf.data(), 1, kEmptyEmb, 0);
+            FlowLMMainResult ar = runFlowLMMain(seqBuf.data(), 1, emptyEmbedding, 0);
             if (cancelFlag.load()) return;
 
-            if (eosStep < 0 && ar.eosLogit > kEosThreshold) {
+            if (eosStep < 0 && ar.eosLogit > eosThreshold) {
                 eosStep = step;
                 spdlog::debug("[PocketTTS] EOS at frame {}", step);
             }
@@ -1039,10 +1038,10 @@ void PocketTTSImpl::synthesize(const std::string& text,
             // Remaining frames are flushed after the loop.
             const int pending = static_cast<int>(latentBatch.size() / 32);
             int decodeSize = 0;
-            if      (!leadingSilence.spoken() && pending >= kFirstChunkFrames)
-                                                         decodeSize = kFirstChunkFrames;
-            else if ( leadingSilence.spoken() && pending >= kNormalChunkFrames)
-                                                         decodeSize = kNormalChunkFrames;
+            if      (!leadingSilence.spoken() && pending >= firstChunkFrames)
+                                                         decodeSize = firstChunkFrames;
+            else if ( leadingSilence.spoken() && pending >= normalChunkFrames)
+                                                         decodeSize = normalChunkFrames;
 
             if (decodeSize > 0) {
                 const size_t decodeElems = static_cast<size_t>(decodeSize) * 32;
@@ -1057,7 +1056,7 @@ void PocketTTSImpl::synthesize(const std::string& text,
                 if (!audio.empty()) {
                     // JS: applyFadeIn on first audio of each text chunk (chunkStart)
                     if (isFirstDecodeOfChunk) {
-                        const int fade = std::min(kFadeSamples, static_cast<int>(audio.size()));
+                        const int fade = std::min(fadeSamples, static_cast<int>(audio.size()));
                         for (int i = 0; i < fade; ++i)
                             audio[i] *= static_cast<float>(i) / static_cast<float>(fade);
                         isFirstDecodeOfChunk = false;
@@ -1081,7 +1080,7 @@ void PocketTTSImpl::synthesize(const std::string& text,
             auto audio = runMimiDecoder(latentBatch, batchFrames);
             if (!audio.empty() && !cancelFlag.load()) {
                 if (isFirstDecodeOfChunk) {
-                    const int fade = std::min(kFadeSamples, static_cast<int>(audio.size()));
+                    const int fade = std::min(fadeSamples, static_cast<int>(audio.size()));
                     for (int i = 0; i < fade; ++i)
                         audio[i] *= static_cast<float>(i) / static_cast<float>(fade);
                 }
@@ -1090,9 +1089,9 @@ void PocketTTSImpl::synthesize(const std::string& text,
             }
         }
 
-        // Inter-chunk silence (JS: CHUNK_GAP_SEC=0.25 between sentence chunks)
-        if (chunkEnded && chunkIdx + 1 < textChunks.size() && !cancelFlag.load())
-            onChunk(std::vector<float>(kInterChunkSamples, 0.0f));
+        // Inter-chunk silence (JS: CHUNK_GAP_SEC between sentence chunks)
+        if (interChunkSamples > 0 && chunkEnded && chunkIdx + 1 < textChunks.size() && !cancelFlag.load())
+            onChunk(std::vector<float>(interChunkSamples, 0.0f));
     }
 
     // Trailing silence
@@ -1108,12 +1107,12 @@ void PocketTTSImpl::synthesize(const std::string& text,
 
 namespace {
 
-constexpr const char* kOnes[] = {
+constexpr const char* ones[] = {
     "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
     "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
     "seventeen", "eighteen", "nineteen"
 };
-constexpr const char* kTens[] = {
+constexpr const char* tens[] = {
     "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"
 };
 
@@ -1124,22 +1123,22 @@ std::string numberToWords(long long n) {
     if (n >= 1000000000LL) { r += numberToWords(n / 1000000000LL) + " billion "; n %= 1000000000LL; }
     if (n >= 1000000LL)    { r += numberToWords(n / 1000000LL)    + " million "; n %= 1000000LL; }
     if (n >= 1000LL)       { r += numberToWords(n / 1000LL)       + " thousand "; n %= 1000LL; }
-    if (n >= 100)          { r += std::string(kOnes[n / 100]) + " hundred "; n %= 100; }
-    if (n >= 20)  { r += kTens[n / 10]; if (n % 10) r += std::string(" ") + kOnes[n % 10]; }
-    else if (n > 0) r += kOnes[n];
+    if (n >= 100)          { r += std::string(ones[n / 100]) + " hundred "; n %= 100; }
+    if (n >= 20)  { r += tens[n / 10]; if (n % 10) r += std::string(" ") + ones[n % 10]; }
+    else if (n > 0) r += ones[n];
     while (!r.empty() && r.back() == ' ') r.pop_back();
     return r;
 }
 
 std::string digitByDigit(const std::string& digits) {
-    constexpr const char* kDigitNames[] = {
+    constexpr const char* digitNames[] = {
         "zero","one","two","three","four","five","six","seven","eight","nine"
     };
     std::string r;
     for (char c : digits) {
         if (c >= '0' && c <= '9') {
             if (!r.empty()) r += ' ';
-            r += kDigitNames[c - '0'];
+            r += digitNames[c - '0'];
         }
     }
     return r;

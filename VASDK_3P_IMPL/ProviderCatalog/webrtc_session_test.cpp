@@ -217,7 +217,7 @@ private:
     std::vector<std::pair<std::string, std::string>> _finals;
 };
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   intents { name: "hours" examples: ["when are you open", "opening hours", "what time do you open"] }
   flows { name: "main" start_page: "welcome"
@@ -285,7 +285,7 @@ int main(int argc, char** argv) {
                               << "  webrtc { id: \"libdatachannel\" options { [type.googleapis.com/vasdk.providers.LibDataChannelWebRtcOptions] {"
                               << " port: " << port << " } } } }\n";
     char* error = nullptr;
-    vasdk_agent* agent = vasdk_agent_parse(kAgent, std::strlen(kAgent), VASDK_FORMAT_TEXT, nullptr, &error);
+    vasdk_agent* agent = vasdk_agent_parse(agentDefinition, std::strlen(agentDefinition), VASDK_FORMAT_TEXT, nullptr, &error);
     check(agent != nullptr, std::string("the agent parses ") + (error ? error : ""));
     vasdk_session* session = vasdk_session_create(configPath.c_str(), providers, agent, nullptr, &error);
     check(session != nullptr, std::string("a session over WebRTC ") + (error ? error : ""));

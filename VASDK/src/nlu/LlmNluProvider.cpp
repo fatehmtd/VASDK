@@ -15,7 +15,7 @@ LlmNluProvider::LlmNluProvider(std::shared_ptr<const llm::Completion> completion
     : _completion(std::move(completion)), _timeLimitMs(timeLimitMs) {
     for (const auto& intent : intents)   // a few of each: patterns may spell hundreds
         _intents.emplace_back(intent.name(), flow::plainExamples({intent.examples().begin(), intent.examples().end()},
-                                                                  flow::kMostPromptedExamples));
+                                                                  flow::mostPromptedExamples));
 }
 
 NluResult LlmNluProvider::understand(const NluRequest& request) const {

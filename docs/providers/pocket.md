@@ -23,6 +23,8 @@ In C++, `va::thirdparty::tts::PocketVoiceSynthesisOptions` (in [`PocketVoiceSynt
 | `silenceDurationSeconds` | `0.3f` | Silence after each utterance. |
 | `prebufferMs` | `250` | Audio made before playback starts, against choppy starts on throttled phones (QueuedVoiceSynthesisProvider::setPreBufferedSamplesMS). |
 | `decoderBatchFrames` | `12` | Latent frames decoded to audio at a time: fewer start speech sooner, more decode faster. |
+| `maxChunkTokens` | `50` | Sentences are grouped up to this many tokens and spoken in one go. |
+| `chunkPauseSeconds` | `0.25f` | Silence between two such groups. |
 
 In an engine config, its own `PocketOptions` message ([options.proto](../../VASDK_3P_IMPL/ProviderCatalog/proto/vasdk/providers/options.proto)) fills them: a field the config leaves unset falls back to its environment variable, then to the struct's default. The shared `LocalTtsOptions` of configs written before it had its own message is still accepted.
 
@@ -35,6 +37,8 @@ In an engine config, its own `PocketOptions` message ([options.proto](../../VASD
 | `temperature` | - | `temperature` |
 | `silence_duration_seconds` | - | `silenceDurationSeconds` |
 | `decoder_batch_frames` | - | `decoderBatchFrames` |
+| `max_chunk_tokens` | - | `maxChunkTokens` |
+| `chunk_pause_seconds` | - | `chunkPauseSeconds` |
 
 `setVoice()` switches voices while running.
 

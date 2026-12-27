@@ -27,11 +27,11 @@ namespace va::thirdparty::turn {
 class VASDK_TURN1MINI_EXPORT Turn1MiniStream {
 public:
     /** Samples per step: 160 ms at 16 kHz. */
-    static constexpr int kStepSamples = 2560;
+    static constexpr int stepSamples = 2560;
     /** Scores per step: one per 20 ms frame. */
-    static constexpr int kScoresPerStep = 8;
+    static constexpr int scoresPerStep = 8;
     /** The state tensors, in the graph's order: input state_<name>, output new_state_<name>. */
-    static constexpr std::array<const char*, 7> kStateNames = {"audio", "conv1", "conv2", "k", "v", "k_valid", "h6"};
+    static constexpr std::array<const char*, 7> stateNames = {"audio", "conv1", "conv2", "k", "v", "k_valid", "h6"};
 
     /** @param modelPath one of the turn-1-mini.step*.onnx graphs. */
     explicit Turn1MiniStream(std::string modelPath);
@@ -81,7 +81,7 @@ private:
     std::vector<std::vector<int64_t>> _stateShapes;
     std::vector<Ort::Value> _inputs;
 
-    std::vector<float> _stepAudio;   // kStepSamples, the audio tensor's buffer
+    std::vector<float> _stepAudio;   // stepSamples, the audio tensor's buffer
     size_t _pending{0};              // samples of _stepAudio filled so far
     float _lastScore{0.0f};
 };

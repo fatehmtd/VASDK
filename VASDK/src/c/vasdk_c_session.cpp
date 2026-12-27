@@ -67,8 +67,8 @@ public:
     void setOutputAudioConfig(const va::audio::AudioConfig& config) override { _output = config; }
     void setFrameSize(size_t samples) override { _frameSize = samples; }
     void setRingBuffer(std::shared_ptr<va::AudioRingBuffer> buffer) override { _ringBuffer = std::move(buffer); }
-    bool enablePlaybackReference() override {
-        _playbackReference = std::make_unique<va::audio::PlaybackReference>(_output, _input);
+    bool enablePlaybackReference(const va::audio::PlaybackReferenceOptions& options) override {
+        _playbackReference = std::make_unique<va::audio::PlaybackReference>(_output, _input, options);
         return true;
     }
 

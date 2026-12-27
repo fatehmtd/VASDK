@@ -21,7 +21,7 @@ void check(bool ok, const char* what) {
 
 bool contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 intents { name: "book" examples: ["book"] }
 intents { name: "hours" examples: ["hours"] }
@@ -71,7 +71,7 @@ flows {
 
 int main() {
     vasdk::flow::Agent definition;
-    google::protobuf::TextFormat::ParseFromString(kAgent, &definition);
+    google::protobuf::TextFormat::ParseFromString(agentDefinition, &definition);
     std::string error;
     auto agent = CompiledAgent::compile(definition, &error);
     check(agent != nullptr, "the navigation agent compiles");
@@ -114,7 +114,7 @@ int main() {
         deep.handleText("back");
         if (!deep.ended()) ++returns;
     }
-    check(returns == static_cast<int>(FlowRuntime::kMaxFlowDepth), "back as many times as flows were remembered");
+    check(returns == static_cast<int>(FlowRuntime::maxFlowDepth), "back as many times as flows were remembered");
 
     // END_SESSION forgets the way back; the next conversation starts fresh.
     FlowRuntime ending(agent);

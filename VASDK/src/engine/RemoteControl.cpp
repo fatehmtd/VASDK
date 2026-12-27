@@ -20,10 +20,8 @@ namespace engine {
 
 namespace {
 
-constexpr size_t kKeptEvents = 512;   // what a client that connects late, or falls behind, can still read
-
 // The trace page: the token comes in its own address (?token=...), and goes with each request.
-constexpr const char* kPage = R"html(<!doctype html>
+constexpr const char* tracePage = R"html(<!doctype html>
 <html><head><meta charset="utf-8"><title>VASDK session</title>
 <style>
 body { font: 14px system-ui, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; }
@@ -99,6 +97,7 @@ struct RemoteControl::State {
     std::mutex mutex;
     std::condition_variable changed;
     std::deque<std::pair<uint64_t, std::string>> recent;   // event id, its JSON
+    size_t keptEvents = 512;
     uint64_t nextId = 1;
     bool stopping = false;
     int port = 0;
@@ -157,6 +156,7 @@ std::unique_ptr<RemoteControl> RemoteControl::start(Session& session, const vasd
 
     std::unique_ptr<RemoteControl> remote(new RemoteControl(std::make_unique<State>(session, config)));
     State* state = remote->_state.get();
+    if (config.has_kept_events()) state->keptEvents = static_cast<size_t>(std::max(config.kept_events(), 1));
     const bool secure = config.has_tls();
     if (secure) {
         if (config.tls().cert_file().empty() || config.tls().key_file().empty()) return fail("tls needs a cert_file and a key_file");
@@ -181,7 +181,7 @@ std::unique_ptr<RemoteControl> RemoteControl::start(Session& session, const vasd
         return sameToken(given, state->config.token());
     };
 
-    state->server->Get("/", [](const httplib::Request&, httplib::Response& response) { response.set_content(kPage, "text/html"); });
+    state->server->Get("/", [](const httplib::Request&, httplib::Response& response) { response.set_content(tracePage, "text/html"); });
     state->server->Get("/events", [state, authorized](const httplib::Request& request, httplib::Response& response) {
         if (!authorized(request)) {
             response.status = 401;
@@ -241,7 +241,7 @@ std::unique_ptr<RemoteControl> RemoteControl::start(Session& session, const vasd
         {
             std::lock_guard<std::mutex> lock(state->mutex);
             state->recent.emplace_back(state->nextId++, std::move(json));
-            while (state->recent.size() > kKeptEvents) state->recent.pop_front();
+            while (state->recent.size() > state->keptEvents) state->recent.pop_front();
         }
         state->changed.notify_all();
     });

@@ -66,7 +66,7 @@ public:
     std::string reply = R"({"id": "B-42"})";
 };
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 session_params { name: "booking" type: STRUCT }
 session_params { name: "card" type: STRING sensitive: true }
@@ -116,7 +116,7 @@ std::string replaced(std::string text, const std::string& replace, const std::st
 
 std::string compileError(const std::string& replace, const std::string& with) {
     std::string error;
-    return CompiledAgent::compile(parse<vasdk::flow::Agent>(replaced(kAgent, replace, with)), &error, nullptr, registry())
+    return CompiledAgent::compile(parse<vasdk::flow::Agent>(replaced(agentDefinition, replace, with)), &error, nullptr, registry())
                ? "" : error;
 }
 
@@ -139,7 +139,7 @@ int main() {
     check(!ToolRunner::allowed(allow, "https://api.acme.example/a b"), "no spaces");
 
     std::string error;
-    auto agent = CompiledAgent::compile(parse<vasdk::flow::Agent>(kAgent), &error, nullptr, registry());
+    auto agent = CompiledAgent::compile(parse<vasdk::flow::Agent>(agentDefinition), &error, nullptr, registry());
     check(agent != nullptr, "the agent compiles");
     if (!agent) {
         std::fprintf(stderr, "  %s\n", error.c_str());
@@ -189,7 +189,7 @@ int main() {
         auto failsWith = [&](const std::string& what) {
             auto conversation = conversationWithTools(agent);
             auto reply = conversation.handleText(what);
-            const bool ok = reply.event == kEventToolError && contains(reply.text, "Our system is down. Hi.") && !contains(reply.text, "Bye") &&
+            const bool ok = reply.event == eventToolError && contains(reply.text, "Our system is down. Hi.") && !contains(reply.text, "Bye") &&
                             conversation.pageName() == "start" && !reply.toolCalls.empty() && !reply.toolCalls[0].ok;
             if (!ok) std::fprintf(stderr, "  %s → %s\n", what.c_str(), reply.text.c_str());
             return ok;
@@ -218,7 +218,7 @@ int main() {
     // Without a tool-error handler: the built-in reply and the question again.
     {
         auto plain = CompiledAgent::compile(
-            parse<vasdk::flow::Agent>(replaced(kAgent, "handlers { event: \"tool-error\" steps { say { text: \"Our system is down.\" } } }", "")),
+            parse<vasdk::flow::Agent>(replaced(agentDefinition, "handlers { event: \"tool-error\" steps { say { text: \"Our system is down.\" } } }", "")),
             &error, nullptr, registry());
         FlowRuntime conversation(plain);
         conversation.setToolCaller(failing);
@@ -247,7 +247,7 @@ int main() {
               "a sensitive session param is listed");
     }
     {
-        auto paying = CompiledAgent::compile(parse<vasdk::flow::Agent>(replaced(kAgent, "start_page: \"start\"", "start_page: \"pay\"")),
+        auto paying = CompiledAgent::compile(parse<vasdk::flow::Agent>(replaced(agentDefinition, "start_page: \"start\"", "start_page: \"pay\"")),
                                              &error, nullptr, registry());
         check(paying && FlowRuntime(paying).start().expectation.secure_entry(), "a sensitive slot's question: secure entry");
     }
@@ -285,7 +285,7 @@ int main() {
 
     // Step outcomes from other languages: only what a set step may write, all or nothing.
     {
-        auto stepAgent = parse<vasdk::flow::Agent>(kAgent);
+        auto stepAgent = parse<vasdk::flow::Agent>(agentDefinition);
         stepAgent.mutable_flows(0)->mutable_pages(0)->mutable_routes(0)->mutable_steps(0)->mutable_custom()->set_type_url(
             "type.googleapis.com/google.protobuf.Empty");
         auto outcomes = registry();

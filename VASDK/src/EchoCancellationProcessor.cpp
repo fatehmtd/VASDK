@@ -11,8 +11,8 @@ namespace va {
 namespace pipeline {
 
 EchoCancellationProcessor::EchoCancellationProcessor(std::shared_ptr<audio::EchoCancellationProvider> provider,
-                                                     const audio::AudioConfig& microphone)
-    : _provider(std::move(provider)), _microphone(microphone) {}
+                                                     const audio::AudioConfig& microphone, const EchoCancellationOptions& options)
+    : _provider(std::move(provider)), _microphone(microphone), _options(options) {}
 
 bool EchoCancellationProcessor::initialize() {
     if (!FrameProcessor::initialize()) return false;
@@ -22,7 +22,7 @@ bool EchoCancellationProcessor::initialize() {
     }
     _provider->reset();
     _latencySamples = _provider->getLatencySamples();
-    _historySamples = std::max(_latencySamples, static_cast<size_t>(_microphone.sampleRate) / 10);
+    _historySamples = std::max(_latencySamples, static_cast<size_t>(std::max(_options.warmUpMs, 0)) * static_cast<size_t>(_microphone.sampleRate) / 1000);
     _recent.assign(_historySamples * _microphone.getSampleSizeInBytes(), silentByte());
     if (_baseMetrics.config.enabled && _collector) {
         _reduction.initialize(_collector, va::metrics::MetricDescriptor{
@@ -62,13 +62,14 @@ void EchoCancellationProcessor::processFrame(std::shared_ptr<transport::Frame> f
     const auto& played = audioFrame->playedAudio;
     const bool playing = played && played->size() == bytes && !isSilent(*played);
     _silentSamples = playing ? 0 : _silentSamples + numSamples;
-    const bool active = !_failed && _silentSamples < static_cast<size_t>(_microphone.sampleRate);
+    const size_t restAfter = static_cast<size_t>(std::max(_options.restAfterMs, 0)) * static_cast<size_t>(_microphone.sampleRate) / 1000;
+    const bool active = !_failed && (playing || _silentSamples < restAfter);
 
     bool cancelled = false;
     if (active) {
         // Back from a rest: what it last heard is old, so it hears the time just before again
         bool ready = true;
-        if (!_engineActive) {
+        if (!_engineActive && _historySamples > 0) {
             std::vector<char> discarded(historyBytes);
             ready = _provider->cancelEcho(_recent.data(), _silence.data(), discarded.data(), _historySamples);
         }

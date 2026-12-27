@@ -96,18 +96,18 @@ void SupertonicInferenceImpl::warmUp() {
     // real synthesis request.
 #ifdef __ANDROID__
     // Fewer steps on Android: we only need to compile the NNAPI graph, not quality audio.
-    constexpr int kWarmUpSteps = 4;
+    constexpr int warmUpSteps = 4;
 #else
     // On other platforms a cheap run still pre-allocates the ORT memory arena.
-    constexpr int kWarmUpSteps = 2;
+    constexpr int warmUpSteps = 2;
 #endif
     try {
-        spdlog::debug("SupertonicTTS: warm-up inference ({} steps) starting...", kWarmUpSteps);
+        spdlog::debug("SupertonicTTS: warm-up inference ({} steps) starting...", warmUpSteps);
         // Temporarily lower totalSteps so the warm-up is as fast as possible.
         // Direct access to params_ is safe here: warmUp() is only called from
         // initialize(), which runs before any worker threads are started.
         const SynthesisParams saved = params_;
-        params_.totalSteps = kWarmUpSteps;
+        params_.totalSteps = warmUpSteps;
         synthesize("hello");
         params_ = saved;
         spdlog::debug("SupertonicTTS: warm-up inference done.");

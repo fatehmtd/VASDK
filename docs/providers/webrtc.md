@@ -19,6 +19,9 @@ In C++, `va::thirdparty::transport::LibDataChannelWebRtcOptions` (in [`LibDataCh
 | `iceServers` | `{"stun:stun.l.google.com:19302"}` | STUN/TURN URLs, e.g. "stun:stun.l.google.com:19302". Empty: host candidates only (same machine or LAN). |
 | `signalingPort` | `8080` | where a peer created from an engine config serves its signaling |
 | `signalingHost` | `"127.0.0.1"` | the address it listens on; there's no authentication, so keep loopback unless the network is trusted |
+| `gatheringTimeoutMs` | `10000` | the answer waits this long for the network addresses (ICE), then goes with those it has |
+| `mediaTimeoutMs` | `5000` | a connected peer that sends no audio for this long is dropped |
+| `maxConcealedPackets` | `5` | lost packets (20 ms each from a browser) made up for in a row; the rest of a gap is skipped |
 
 In an engine config, `vasdk.providers.LibDataChannelWebRtcOptions`:
 
@@ -28,6 +31,7 @@ In an engine config, `vasdk.providers.LibDataChannelWebRtcOptions`:
 | `port` | `VASDK_WEBRTC_PORT`, then 8080 | the signaling server's port: `POST /offer`, `GET /pipeline` (404 here: the page says so) and the page |
 | `host` | 127.0.0.1 | as `signalingHost` |
 | `page` | `VASDK_WEBRTC_PAGE`, then VASDK's demo page (`assets/webrtc/index.html`, from the source tree) | the HTML served at `GET /` |
+| `gathering_timeout_ms`, `media_timeout_ms`, `max_concealed_packets` | the struct's defaults | as above |
 
 **Not beside SonioxPP.** SonioxPP's libwebsockets runs on mbedTLS with an OpenSSL-compatible wrapper that defines `X509_new`, `SSL_CTX_new` and others. Linked into the same binary as libdatachannel (which uses OpenSSL), those names take over some of libdatachannel's calls, and its DTLS handshake crashes. CMake warns when both are on; build with one or the other.
 

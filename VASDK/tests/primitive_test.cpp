@@ -32,7 +32,7 @@ void check(bool ok, const char* what) {
 
 bool contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 session_params { name: "turns" type: NUMBER default { number_value: 0 } }
 session_params { name: "name" type: STRING default { string_value: "Sam" } }
@@ -109,7 +109,7 @@ std::shared_ptr<const CompiledAgent> compileText(const std::string& text, std::s
 }
 
 std::string compileError(const std::string& replace, const std::string& with, std::shared_ptr<const FlowRegistry> extensions) {
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     const auto at = text.find(replace);
     if (at == std::string::npos) return "test bug: '" + replace + "' not found";
     text.replace(at, replace.size(), with);
@@ -121,7 +121,7 @@ std::string compileError(const std::string& replace, const std::string& with, st
 
 int main() {
     std::string error;
-    auto agent = compileText(kAgent, &error, registry());
+    auto agent = compileText(agentDefinition, &error, registry());
     check(agent != nullptr, "the agent compiles");
     if (!agent) {
         std::fprintf(stderr, "  %s\n", error.c_str());
@@ -188,7 +188,7 @@ flows { name: "main" start_page: "start" pages {
           "an unknown envelope");
     {
         vasdk::flow::Agent definition;
-        google::protobuf::TextFormat::ParseFromString(kAgent, &definition);
+        google::protobuf::TextFormat::ParseFromString(agentDefinition, &definition);
         auto* custom = definition.mutable_flows(0)->mutable_pages(1)->add_on_enter()->mutable_custom();
         custom->set_type_url("type.googleapis.com/acme.Missing");
         std::string missing;

@@ -35,7 +35,7 @@ int main(int argc, char** argv)
 
     va::thirdparty::speaker::KaldiFbank fbank;
     auto features = fbank.compute(signal.data(), n);
-    if (bins != va::thirdparty::speaker::KaldiFbank::kNumBins || features.size() != frames * bins) {
+    if (bins != va::thirdparty::speaker::KaldiFbank::numBins || features.size() != frames * bins) {
         std::fprintf(stderr, "shape mismatch: got %zu values, expected %zu x %zu\n", features.size(), frames, bins);
         return 1;
     }

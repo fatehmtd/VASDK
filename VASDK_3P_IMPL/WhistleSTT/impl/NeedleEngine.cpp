@@ -29,8 +29,8 @@ namespace va::thirdparty::stt {
 
 namespace {
 
-constexpr size_t kInitialOutputBytes = 64 * 1024;
-constexpr size_t kMaxOutputBytes     = 16 * 1024 * 1024;
+constexpr size_t initialOutputBytes = 64 * 1024;
+constexpr size_t maxOutputBytes     = 16 * 1024 * 1024;
 
 #if !defined(VASDK_WHISTLE_STATIC_ENGINE)
 void* openLibrary(const std::filesystem::path& path)
@@ -181,7 +181,7 @@ bool NeedleEngine::load(const std::string& modelPath, const std::string& engineP
 
     _archive   = std::move(archive);
     _modelPath = modelPath;
-    _out.assign(kInitialOutputBytes, '\0');
+    _out.assign(initialOutputBytes, '\0');
     return true;
 }
 
@@ -215,7 +215,7 @@ bool NeedleEngine::transcribe(const std::vector<float>& pcm, const std::string& 
         }
         const char* e = _lastError();
         error = e ? e : "needle_transcribe failed";
-        if (error.find("too small") == std::string::npos || _out.size() >= kMaxOutputBytes) return false;
+        if (error.find("too small") == std::string::npos || _out.size() >= maxOutputBytes) return false;
         _out.assign(_out.size() * 4, '\0');
     }
 }

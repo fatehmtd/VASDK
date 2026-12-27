@@ -12,9 +12,9 @@ namespace audio {
 
 namespace {
 
-constexpr uint16_t kFormatPcm = 1;
-constexpr uint16_t kFormatFloat = 3;
-constexpr uint16_t kFormatExtensible = 0xFFFE;
+constexpr uint16_t formatPcm = 1;
+constexpr uint16_t formatFloat = 3;
+constexpr uint16_t formatExtensible = 0xFFFE;
 
 uint16_t little16(const unsigned char* bytes) { return static_cast<uint16_t>(bytes[0] | (bytes[1] << 8)); }
 uint32_t little32(const unsigned char* bytes) {
@@ -59,7 +59,7 @@ bool readWav(const std::string& path, WavAudio& audio, std::string* error) {
             channels = little16(data + body + 2);
             rate = little32(data + body + 4);
             bits = little16(data + body + 14);
-            if (format == kFormatExtensible && available >= 26) format = little16(data + body + 24);   // the subformat's first 2 bytes
+            if (format == formatExtensible && available >= 26) format = little16(data + body + 24);   // the subformat's first 2 bytes
         } else if (std::memcmp(data + at, "data", 4) == 0) {
             samples = data + body;
             sampleBytes = available;
@@ -68,7 +68,7 @@ bool readWav(const std::string& path, WavAudio& audio, std::string* error) {
     }
     if (!channels || !rate) return fail(error, path + ": no fmt chunk");
     if (!samples) return fail(error, path + ": no data chunk");
-    if (!(format == kFormatPcm && (bits == 8 || bits == 16 || bits == 24 || bits == 32)) && !(format == kFormatFloat && bits == 32))
+    if (!(format == formatPcm && (bits == 8 || bits == 16 || bits == 24 || bits == 32)) && !(format == formatFloat && bits == 32))
         return fail(error, path + ": format " + std::to_string(format) + " with " + std::to_string(bits) + " bits isn't read");
 
     const size_t width = bits / 8;
@@ -79,7 +79,7 @@ bool readWav(const std::string& path, WavAudio& audio, std::string* error) {
     for (size_t i = 0; i < count; ++i) {
         const unsigned char* sample = samples + i * width;
         float value = 0.0f;
-        if (format == kFormatFloat) {
+        if (format == formatFloat) {
             const uint32_t raw = little32(sample);
             std::memcpy(&value, &raw, sizeof(value));
         } else if (bits == 8) {
@@ -111,7 +111,7 @@ bool writeWav(const std::string& path, const float* samples, size_t count, int s
     putLittle32(out, 36 + dataBytes);
     out += "WAVEfmt ";
     putLittle32(out, 16);
-    putLittle16(out, format == AudioFormat::FLOAT ? kFormatFloat : kFormatPcm);
+    putLittle16(out, format == AudioFormat::FLOAT ? formatFloat : formatPcm);
     putLittle16(out, static_cast<uint16_t>(channels));
     putLittle32(out, static_cast<uint32_t>(sampleRate));
     putLittle32(out, static_cast<uint32_t>(sampleRate * channels * (bits / 8)));

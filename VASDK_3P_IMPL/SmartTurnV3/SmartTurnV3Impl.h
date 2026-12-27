@@ -235,7 +235,7 @@ namespace va {
             // Mel filterbank - Slaney normalization, row-major [_nMels x nFreqs]
             _melFilterBankFlat.assign(_nMels * _nFreqs, 0.0f);
             {
-                const float kSR = 16000.0f;
+                const float modelSampleRate = 16000.0f;
                 std::vector<float> melPts(_nMels + 2), hzPts(_nMels + 2);
                 float melMin = hzToMelSlaney(0.0f), melMax = hzToMelSlaney(8000.0f);
                 for (int i = 0; i < _nMels + 2; ++i) {
@@ -246,7 +246,7 @@ namespace va {
                     float lHz = hzPts[m], cHz = hzPts[m+1], rHz = hzPts[m+2];
                     float enorm = 2.0f / (rHz - lHz);
                     for (int k = 0; k < _nFreqs; ++k) {
-                        float freq = k * kSR / _nFFT;
+                        float freq = k * modelSampleRate / _nFFT;
                         float v = 0.0f;
                         if (freq >= lHz && freq <= cHz && cHz > lHz)
                             v = (freq - lHz) / (cHz - lHz) * enorm;

@@ -67,7 +67,7 @@ Value fromJson(const nlohmann::json& json) {
     if (!google::protobuf::util::JsonStringToMessage(json.dump(), &value).ok()) return nullValue();
     return value;
 }
-constexpr size_t kMaxSlotChoices = 5;   // a slot with more values offers no buttons
+constexpr size_t maxSlotChoices = 5;   // a slot with more values offers no buttons
 
 using Expectation = vasdk::flow::Expectation;
 
@@ -762,8 +762,8 @@ void FlowRuntime::takeTurn(const std::string& text, Reply& reply) {
         if (answerFromKnowledge(std::max(intentScore + 0.01f, 0.45f), reply)) return;
     }
     if (best && _alternatives.size() > 1) {   // as likely one as another: ask which, when the agent says how
-        if (const auto* clarify = findHandler(kEventClarify)) {
-            reply.event = kEventClarify;
+        if (const auto* clarify = findHandler(eventClarify)) {
+            reply.event = eventClarify;
             follow(runHandler(*clarify, reply), reply);
             return;
         }
@@ -772,10 +772,10 @@ void FlowRuntime::takeTurn(const std::string& text, Reply& reply) {
     if (!best) {
         if (formActive()) {
             // An answer the slots can't read: the LLM may find their values in it.
-            static const std::string kReadForm = "The user is filling in a form and said something its rules can't read.";
+            static const std::string readForm = "The user is filling in a form and said something its rules can't read.";
             const auto turn = generative ? askLlm(generative->instructions(), &generative->allowed_targets(), true, reply,
                                                   &generative->filler(), generative, generative->profile())
-                                         : askLlm(kReadForm, nullptr, false, reply);
+                                         : askLlm(readForm, nullptr, false, reply);
             if (turn && (turn->filled > 0 || turn->said || turn->outcome.moves())) {
                 _misses = 0;
                 follow(answered(turn->outcome, reply), reply);
@@ -795,7 +795,7 @@ void FlowRuntime::takeTurn(const std::string& text, Reply& reply) {
             }
         }
         reply.matched = false;
-        follow(miss(kEventNoMatch, reply), reply);
+        follow(miss(eventNoMatch, reply), reply);
         return;
     }
     _misses = 0;
@@ -851,7 +851,7 @@ Reply FlowRuntime::handleNoInput() {
     _intent.clear();
     _entity.reset();
     reply.matched = false;
-    follow(miss(kEventNoInput, reply), reply);
+    follow(miss(eventNoInput, reply), reply);
     runAfterEnvelopes(reply);
     deliverDue(reply);
     finish(reply);
@@ -863,7 +863,7 @@ int FlowRuntime::noInputMs() const {
     if (_expectation.has_no_input_ms()) return _expectation.no_input_ms();
     for (const auto& layer : _agent->layers(_position))
         if (layer.settings && layer.settings->has_no_input_ms()) return layer.settings->no_input_ms();
-    return findHandler(kEventNoInput) ? 8000 : 0;
+    return findHandler(eventNoInput) ? 8000 : 0;
 }
 
 int FlowRuntime::maxReprompts() const {
@@ -883,11 +883,11 @@ const vasdk::flow::Handler* FlowRuntime::findHandler(const std::string& event) c
 // No route understood the user, or they said nothing: the handler for it, or for max-reprompts
 // once too many came in a row; without one, the built-in reply and the question again.
 FlowRuntime::Outcome FlowRuntime::miss(const std::string& event, Reply& reply) {
-    const auto* handler = ++_misses > maxReprompts() ? findHandler(kEventMaxReprompts) : nullptr;
-    reply.event = handler ? kEventMaxReprompts : event;
+    const auto* handler = ++_misses > maxReprompts() ? findHandler(eventMaxReprompts) : nullptr;
+    reply.event = handler ? eventMaxReprompts : event;
     if (!handler) handler = findHandler(event);
     if (handler) return runHandler(*handler, reply);
-    if (event == kEventNoMatch) append(reply, replies().not_understood());
+    if (event == eventNoMatch) append(reply, replies().not_understood());
     askAgain(reply);
     return {};
 }
@@ -1075,9 +1075,9 @@ const vasdk::flow::Route* FlowRuntime::matchRoute(const google::protobuf::Repeat
 FlowRuntime::Outcome FlowRuntime::toTarget(const std::string& target, std::string reason) const {
     Outcome outcome;
     if (target.empty()) return outcome;
-    if (target == kTargetEndSession) {
+    if (target == targetEndSession) {
         outcome.ended = true;
-    } else if (target == kTargetEndFlow) {
+    } else if (target == targetEndFlow) {
         outcome.endFlow = true;
     } else {
         outcome.jump = _agent->resolve(target, _position);
@@ -1091,7 +1091,7 @@ FlowRuntime::Outcome FlowRuntime::takeRoute(const vasdk::flow::Route& route, Rep
     reply.intent = _intent = route.intent();
     auto outcome = run(route.steps(), reply);
     if (outcome.moves()) return outcome;
-    if (route.target() == kTargetLlm) {   // the LLM's to answer; offline, the steps were the answer
+    if (route.target() == targetLlm) {   // the LLM's to answer; offline, the steps were the answer
         reply.toLlm = true;
         reply.llmProfile = route.llm_profile();
         return outcome;
@@ -1111,8 +1111,8 @@ void FlowRuntime::follow(Outcome outcome, Reply& reply) {
 }
 
 void FlowRuntime::pushFrame() {
-    if (_stack.size() >= kMaxFlowDepth) {
-        spdlog::error("[FlowRuntime] {} flows deep: \"{}\" won't be returned to", kMaxFlowDepth, pageName());
+    if (_stack.size() >= maxFlowDepth) {
+        spdlog::error("[FlowRuntime] {} flows deep: \"{}\" won't be returned to", maxFlowDepth, pageName());
         return;
     }
     _stack.push_back({_position, _lastQuestion, _questionChoices, _expectation, _form, _pageLocals});
@@ -1274,7 +1274,7 @@ FlowRuntime::Outcome FlowRuntime::refuseOutOfRange(const vasdk::flow::SessionPar
         if (bounds.max) high = toText(numberValue(*bounds.max));
     }
     spdlog::info("[FlowRuntime] session param \"{}\": out of range, on page \"{}\"", param.name(), pageName());
-    return raiseEvent(kEventOutOfRange, withValues(replies().out_of_range(), {{"min", low}, {"max", high}}), reply);
+    return raiseEvent(eventOutOfRange, withValues(replies().out_of_range(), {{"min", low}, {"max", high}}), reply);
 }
 
 // increase and decrease: a NUMBER by `by` (else its step) within its min and max; an ENUM to its
@@ -1287,7 +1287,7 @@ FlowRuntime::Outcome FlowRuntime::adjust(const vasdk::flow::Adjust& adjust, bool
     const auto by = adjust.by().empty() ? std::nullopt : numberIn(evaluate(adjust.by()));
     auto atLimit = [&](const std::string& said) {
         spdlog::info("[FlowRuntime] session param \"{}\" is already at its {}", param->name(), up ? "max" : "min");
-        return raiseEvent(kEventAtLimit, withValues(replies().at_limit(), {{"value", said}}), reply);
+        return raiseEvent(eventAtLimit, withValues(replies().at_limit(), {{"value", said}}), reply);
     };
     if (param->type() == vasdk::flow::SessionParam::ENUM) {
         const auto values = enumValues(*param);
@@ -1349,9 +1349,9 @@ FlowRuntime::Outcome FlowRuntime::callTool(const vasdk::flow::CallTool& call, Re
         return {};
     }
     spdlog::warn("[FlowRuntime] tool \"{}\" failed on page \"{}\": {}", call.name(), pageName(), result.error);
-    reply.event = kEventToolError;
+    reply.event = eventToolError;
     Outcome outcome;
-    if (const auto* handler = findHandler(kEventToolError)) {
+    if (const auto* handler = findHandler(eventToolError)) {
         outcome = runHandler(*handler, reply);
     } else {
         append(reply, replies().tool_failed());
@@ -1388,7 +1388,7 @@ const nlu::NluResult& FlowRuntime::understanding() {
 void FlowRuntime::remember(llm::MessageRole role, const std::string& text) {
     if (text.empty()) return;
     _transcript.push_back({role, text, 0});
-    while (_transcript.size() > kTranscriptSize) _transcript.pop_front();
+    while (_transcript.size() > transcriptSize) _transcript.pop_front();
 }
 
 // The answer to a sensitive slot: kept from the LLM.
@@ -2058,7 +2058,7 @@ std::vector<ReplyChoice> FlowRuntime::slotChoices(const vasdk::goal::Slot& slot)
     } else if (slot.type() == vasdk::goal::Slot::ENUM) {
         for (const auto& value : slot.values()) choices.push_back({value, value});
     }
-    if (choices.size() > kMaxSlotChoices) choices.clear();
+    if (choices.size() > maxSlotChoices) choices.clear();
     return choices;
 }
 
@@ -2265,15 +2265,15 @@ FlowRuntime::Outcome FlowRuntime::advanceForm(Reply& reply) {
 FlowRuntime::Outcome FlowRuntime::repromptForm(Reply& reply) {
     auto& form = *_form;
     reply.matched = false;
-    reply.event = kEventNoMatch;
+    reply.event = eventNoMatch;
     const int limit = form.goal->max_reprompts() > 0 && !_expectation.has_max_reprompts() ? form.goal->max_reprompts()
                                                                                           : maxReprompts();
     if (++form.reprompts > limit && !form.failed) {
         form.failed = true;
         auto outcome = conditionRoute(reply);
         if (outcome.moves() || !reply.text.empty()) return outcome;
-        if (const auto* handler = findHandler(kEventMaxReprompts)) {
-            reply.event = kEventMaxReprompts;
+        if (const auto* handler = findHandler(eventMaxReprompts)) {
+            reply.event = eventMaxReprompts;
             return runHandler(*handler, reply);
         }
     }
@@ -2332,9 +2332,9 @@ PageChange FlowRuntime::changeTo(CompiledAgent::PageRef target, std::string reas
 void FlowRuntime::moveTo(CompiledAgent::PageRef target, std::string reason, Reply& reply) {
     std::optional<CompiledAgent::PageRef> next = target;
     for (int transitions = 0; next; ++transitions) {
-        if (transitions == kMaxTransitions) {
+        if (transitions == maxTransitions) {
             spdlog::error("[FlowRuntime] {} pages entered in one turn (a goto loop?): staying on \"{}\"",
-                          kMaxTransitions, pageName());
+                          maxTransitions, pageName());
             return;
         }
         // A page its envelopes' guards keep the user from: the guard's steps, and its target instead.

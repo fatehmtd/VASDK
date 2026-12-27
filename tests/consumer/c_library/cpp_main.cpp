@@ -19,7 +19,7 @@ void check(bool condition, const std::string& what) {
     }
 }
 
-const char* kAgent =
+const char* agentDefinition =
     "start_flow: \"main\"\n"
     "session_params { name: \"booking\" type: STRUCT }\n"
     "intents { name: \"book\" examples: [\"book\", \"book a service\"] }\n"
@@ -43,7 +43,7 @@ int main() {
         return std::string(arguments.find("oil") != std::string_view::npos ? R"({"reference": "B-1"})" : R"({})");
     });
     try {
-        const vasdk::Agent agent = vasdk::Agent::parse(kAgent, VASDK_FORMAT_TEXT, &registry);
+        const vasdk::Agent agent = vasdk::Agent::parse(agentDefinition, VASDK_FORMAT_TEXT, &registry);
         vasdk::Conversation conversation(agent);
         check(conversation.start().find("Hi, how can I help?") != std::string::npos, "greeting");
         const std::string reply = conversation.say("book a service");

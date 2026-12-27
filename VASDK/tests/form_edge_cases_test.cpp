@@ -20,7 +20,7 @@ void check(bool ok, const std::string& what) {
     if (!ok) { ++failures; std::fprintf(stderr, "FAIL %s\n", what.c_str()); }
 }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 entity_types { name: "extra" list { values { value: "wash" spoken: "a car wash" synonyms: ["wash", "car wash"] }
                                     values { value: "wax" spoken: "a wax" synonyms: ["wax"] } } }
@@ -43,7 +43,7 @@ flows { name: "main" start_page: "visit"
 
 int main() {
     vasdk::flow::Agent definition;
-    if (!google::protobuf::TextFormat::ParseFromString(kAgent, &definition)) check(false, "parse");
+    if (!google::protobuf::TextFormat::ParseFromString(agentDefinition, &definition)) check(false, "parse");
     std::string error;
     auto agent = CompiledAgent::compile(definition, &error);
     check(agent != nullptr, "the agent compiles: " + error);
@@ -83,7 +83,7 @@ int main() {
     check(reply.text == "What tire size?", "a new value alone changes it, and the size is asked again: " + reply.text);
 
     // Load errors
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     text.replace(text.find("slots { name: \"name\" prompt"), std::string("slots { name: \"name\" prompt").size(),
                  "slots { name: \"name\" list: true prompt");
     vasdk::flow::Agent broken;

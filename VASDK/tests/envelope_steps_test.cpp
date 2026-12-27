@@ -23,7 +23,7 @@ void check(bool ok, const char* what) {
 
 bool contains(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 session_params { name: "verified" type: BOOL default { bool_value: false } }
 session_params { name: "turns" type: NUMBER default { number_value: 0 } }
@@ -93,7 +93,7 @@ std::shared_ptr<const CompiledAgent> compileText(const std::string& text, std::s
 }
 
 std::string lintError(const std::string& replace, const std::string& with) {
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     const auto at = text.find(replace);
     if (at == std::string::npos) return "test bug: '" + replace + "' not found";
     text.replace(at, replace.size(), with);
@@ -116,7 +116,7 @@ std::chrono::system_clock::time_point thursdayNoon() {
 
 int main() {
     std::string error;
-    auto agent = compileText(kAgent, &error);
+    auto agent = compileText(agentDefinition, &error);
     check(agent != nullptr, "the agent compiles");
     if (!agent) {
         std::fprintf(stderr, "%s\n", error.c_str());

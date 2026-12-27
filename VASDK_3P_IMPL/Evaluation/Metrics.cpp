@@ -124,7 +124,7 @@ float cosine(const std::vector<float>& a, const std::vector<float>& b) {
 void LipSyncCounts::add(const std::vector<MouthSpan>& labelled, const std::vector<va::audio::VisemeWeights>& shapes, double step, double latency) {
     using va::audio::Viseme;
     if (labelled.empty() || shapes.empty()) return;
-    constexpr double kGrid = 0.01, kReach = 0.03;
+    constexpr double grid = 0.01, reach = 0.03;
     std::vector<Viseme> strongest;
     for (const auto& shape : shapes) strongest.push_back(static_cast<Viseme>(std::max_element(shape.begin(), shape.end()) - shape.begin()));
     const auto shownAt = [&](double time) {
@@ -132,13 +132,13 @@ void LipSyncCounts::add(const std::vector<MouthSpan>& labelled, const std::vecto
         return index >= 0 && index < static_cast<double>(strongest.size()) ? strongest[static_cast<size_t>(index)] : Viseme::Silence;
     };
     for (const auto& span : labelled) {
-        for (double time = span.start + kGrid / 2; time < span.end; time += kGrid) {
+        for (double time = span.start + grid / 2; time < span.end; time += grid) {
             const Viseme shown = shownAt(time);
-            _times[static_cast<size_t>(span.viseme)].labelled += kGrid;
-            _times[static_cast<size_t>(shown)].shown += kGrid;
-            if (shown == span.viseme) _times[static_cast<size_t>(shown)].right += kGrid;
+            _times[static_cast<size_t>(span.viseme)].labelled += grid;
+            _times[static_cast<size_t>(shown)].shown += grid;
+            if (shown == span.viseme) _times[static_cast<size_t>(shown)].right += grid;
             if (span.viseme == Viseme::Silence) continue;
-            for (size_t i = 0; i < _agreement.size(); ++i) _agreement[i] += shownAt(time + (static_cast<int>(i) - 20) * kGrid) == span.viseme;
+            for (size_t i = 0; i < _agreement.size(); ++i) _agreement[i] += shownAt(time + (static_cast<int>(i) - 20) * grid) == span.viseme;
         }
     }
     for (const Viseme closure : {Viseme::PP, Viseme::FF}) {
@@ -150,7 +150,7 @@ void LipSyncCounts::add(const std::vector<MouthSpan>& labelled, const std::vecto
         wanted = merged(wanted, 1e-6);
         shown = merged(shown, 1e-6);
         const auto meetsOne = [&](const Interval& one, const std::vector<Interval>& others) {
-            return std::any_of(others.begin(), others.end(), [&](const Interval& other) { return one.start < other.end + kReach && other.start < one.end + kReach; });
+            return std::any_of(others.begin(), others.end(), [&](const Interval& other) { return one.start < other.end + reach && other.start < one.end + reach; });
         };
         _labelledClosures += static_cast<int>(wanted.size());
         _closureRuns += static_cast<int>(shown.size());

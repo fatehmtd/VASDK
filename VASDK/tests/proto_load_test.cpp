@@ -37,7 +37,7 @@ fs::path writeFile(const std::string& name, const std::string& content) {
     return path;
 }
 
-const char* kText = R"(
+const char* configText = R"(
 # proto-message: vasdk.engine.EngineConfig
 models_dir: "models"
 providers {
@@ -56,7 +56,7 @@ void testFormatsAgree() {
 
     vasdk::engine::EngineConfig fromText;
     std::string error;
-    check(loadEngineConfig(writeFile("vasdk_engine.txtpb", kText).string(), fromText, &error), "text loads");
+    check(loadEngineConfig(writeFile("vasdk_engine.txtpb", configText).string(), fromText, &error), "text loads");
     check(fromText.llm().endpoint() == "http://localhost:8080", "env: ${NAME} expanded");
     check(fromText.llm().model() == "qwen", "env: ${NAME:-fallback} used when unset");
     check(fromText.providers().stt().fallback_size() == 1, "repeated field parsed");

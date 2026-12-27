@@ -22,7 +22,7 @@ struct LocalIds {
     const char* stage;
     const char* ids[5];
 };
-constexpr LocalIds kLocal[] = {
+constexpr LocalIds localProviderIds[] = {
     {"stt", {"whistle", "moonshine", "parakeet", nullptr}},
     {"tts", {"pocket", "phonon", "supertonic", "moss", "neutts"}},
     {"vad", {"silero", nullptr, nullptr, nullptr}},
@@ -34,12 +34,12 @@ constexpr LocalIds kLocal[] = {
 };
 
 // Judges, most accurate first
-constexpr const char* kJudges[] = {"parakeet", "whistle", "moonshine"};
+constexpr const char* judges[] = {"parakeet", "whistle", "moonshine"};
 
 template <class Interface>
 std::vector<std::string> builtLocal(const va::engine::ProviderRegistry& registry, const std::string& stage) {
     std::vector<std::string> found;
-    for (const auto& local : kLocal) {
+    for (const auto& local : localProviderIds) {
         if (stage != local.stage) continue;
         for (const char* id : local.ids)
             if (id && isBuilt<Interface>(registry, id)) found.push_back(id);
@@ -64,7 +64,7 @@ std::vector<std::string> localProviders(const va::engine::ProviderRegistry& regi
 std::string judgeFor(const StageContext& stage, const std::string& wanted) {
     using Stt = va::audio::GenericTranscriptionProvider;
     if (!wanted.empty()) return isBuilt<Stt>(*stage.registry, wanted) ? wanted : std::string();
-    for (const char* id : kJudges) {
+    for (const char* id : judges) {
         if (!isBuilt<Stt>(*stage.registry, id)) continue;
         std::string reason;
         auto judge = createProvider<Stt>(stage, id, &reason);

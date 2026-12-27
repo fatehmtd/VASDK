@@ -137,7 +137,7 @@ bool spoke(fakes::FakeTts& tts, const std::string& text) {
     return false;
 }
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   intents { name: "hours" examples: ["hours", "when are you open"] }
   flows { name: "main" start_page: "welcome"
@@ -172,7 +172,7 @@ int main() {
           tts { id: "cloud-tts" fallback: ["local-tts"] }
         })", engine::ProtoFormat::Text, config, &error);
     vasdk::flow::Agent definition;
-    engine::parseProto(kAgent, engine::ProtoFormat::Text, definition, &error);
+    engine::parseProto(agentDefinition, engine::ProtoFormat::Text, definition, &error);
     auto agent = flow::CompiledAgent::compile(definition, &error);
     check(agent != nullptr, "the agent compiles: " + error);
     if (!agent) return 1;
@@ -329,6 +329,19 @@ int main() {
         late->slow = false;
         check(ask("my horn is quiet", 3) && late->calls == 3, "a request that fails at once");
         check(ask("my seat is wobbly", 4) && late->calls == 3, "rests the LLM: not asked on the next turn");
+        lateSession->stop();
+
+        // llm.retry_after_ms: 0 never rests it.
+        lateConfig.mutable_llm()->set_retry_after_ms(0);
+        auto failing = std::make_shared<LateLlm>();
+        failing->slow = false;
+        lateOptions.llmCompletion = failing;
+        lateOptions.transport = std::make_shared<fakes::FakeTransport>();
+        lateSession = VAEngine::create(lateConfig, lateRegistry, lateOptions, &error);
+        if (!lateSession) { std::fprintf(stderr, "  %s\n", error.c_str()); return 1; }
+        lateSession->addListener(lateEvents.listener());
+        check(lateSession->start(&error), "starts: " + error);
+        check(ask("my horn is quiet", 5) && ask("my seat is wobbly", 6) && failing->calls == 2, "retry_after_ms 0: asked on every turn");
         lateSession->stop();
     }
 

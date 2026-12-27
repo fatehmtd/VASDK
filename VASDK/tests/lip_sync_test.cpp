@@ -23,7 +23,7 @@ using va::test::waitUntil;
 
 namespace {
 
-constexpr int kStepMs = 20;
+constexpr int stepMilliseconds = 20;
 
 // One shape per 20 ms at 16 kHz, its AA weight the step's number since the last reset.
 class FakeLipSync : public audio::LipSyncProvider {
@@ -41,7 +41,7 @@ public:
         }
         return shapes;
     }
-    int frameStepMs() const override { return kStepMs; }
+    int frameStepMs() const override { return stepMilliseconds; }
     int latencyMs() const override { return latency; }
     void reset() override { _pending = 0; _steps = 0; ++resets; }
 
@@ -130,7 +130,7 @@ TEST_F(LipSyncTest, ShapesGoOutBeforeTheirAudioAndUpstream) {
     ASSERT_NE(shapes, nullptr) << "the shapes come first";
     EXPECT_EQ(shapes->provider, provider->getName());
     EXPECT_EQ(shapes->shapes.size(), 5u);
-    EXPECT_EQ(shapes->stepMs, kStepMs);
+    EXPECT_EQ(shapes->stepMs, stepMilliseconds);
     EXPECT_EQ(shapes->offsetMs, 0);
     EXPECT_EQ(shapes->delayMs, 70);
     EXPECT_EQ(frames[1], speech) << "the audio itself passes on";

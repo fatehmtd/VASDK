@@ -44,8 +44,8 @@ using namespace va::thirdparty::evaluation;
 
 namespace {
 
-constexpr int kSkipped = 77;
-constexpr const char* kStages[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "echo", "lipsync"};
+constexpr int skippedExitCode = 77;
+constexpr const char* stages[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "echo", "lipsync"};
 
 struct Arguments {
     std::string stage, provider, mode = "both", tier = "full", models, data, store, manifest = VASDK_EVAL_MANIFEST, judge, report, check,
@@ -90,7 +90,7 @@ bool parse(int argc, char** argv, Arguments& arguments) {
             return false;
         }
     }
-    const bool knownStage = arguments.stage == "all" || std::find(std::begin(kStages), std::end(kStages), arguments.stage) != std::end(kStages);
+    const bool knownStage = arguments.stage == "all" || std::find(std::begin(stages), std::end(stages), arguments.stage) != std::end(stages);
     return knownStage && (arguments.tier == "smoke" || arguments.tier == "full") &&
            (arguments.mode == "oneshot" || arguments.mode == "streaming" || arguments.mode == "both");
 }
@@ -112,7 +112,7 @@ int main(int argc, char** argv) {
     const std::string folder = locateData(arguments.data, arguments.store, arguments.manifest, &error);
     if (folder.empty()) {
         std::fprintf(stderr, "skipped: %s\n", error.c_str());
-        return kSkipped;
+        return skippedExitCode;
     }
     EvalData data;
     if (!data.load(folder, &error)) {
@@ -125,8 +125,8 @@ int main(int argc, char** argv) {
     StageContext stage;
     stage.registry = &registry;
     stage.context.modelsDir = std::filesystem::absolute(modelsFolder(arguments.models)).string();
-    stage.context.audio = va::audio::AudioConfig{kSampleRate, va::audio::AudioFormat::SHORT, 1};
-    stage.context.frameSize = kSampleRate / 10;
+    stage.context.audio = va::audio::AudioConfig{clipSampleRate, va::audio::AudioFormat::SHORT, 1};
+    stage.context.frameSize = clipSampleRate / 10;
     stage.data = &data;
     stage.tier = arguments.tier == "smoke" ? vasdk::eval::SMOKE : vasdk::eval::FULL;
     stage.outputFolder = arguments.report;
@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
     Report report;
     int ran = 0;
     std::vector<std::string> skipped;
-    for (const char* name : kStages) {
+    for (const char* name : stages) {
         const std::string stageName = name;
         if (arguments.stage != "all" && arguments.stage != stageName) continue;
         if ((stageName == "tts" || stageName == "denoise" || stageName == "echo") && stage.judge.empty()) {
@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
         report.writeJson((path / "report.json").string());
         std::printf("report: %s\n", (path / "report.md").string().c_str());
     }
-    if (ran == 0) return kSkipped;
+    if (ran == 0) return skippedExitCode;
 
     int status = 0;
     if (!arguments.check.empty()) {

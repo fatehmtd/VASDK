@@ -85,7 +85,7 @@ static void contacts(const char* request_json, vasdk_result* result, void* user)
     vasdk_result_set(result, json);
 }
 
-static const char* kAgent =
+static const char* agentDefinition =
     "start_flow: \"main\"\n"
     "session_params { name: \"tier\" type: STRING default { string_value: \"standard\" } }\n"
     "session_params { name: \"points\" type: NUMBER }\n"
@@ -112,7 +112,7 @@ static const char* kAgent =
     "  pages { name: \"calling\" form { goal: \"calling\" }\n"
     "    routes { condition: \"$form.complete\" steps { say { text: \"Calling $form.who ($form.who.label).\" } } target: \"welcome\" } } }\n";
 
-static const char* kCase =
+static const char* testCaseText =
     "name: \"points by tier\"\n"
     "session { fields { key: \"tier\" value { string_value: \"gold\" } } }\n"
     "turns { expect { page: \"welcome\" } }\n"
@@ -133,7 +133,7 @@ int main(void) {
     check(broken == NULL && error != NULL, "a broken agent fails, with the reason");
     vasdk_free(error);
     error = NULL;
-    vasdk_agent* agent = vasdk_agent_parse(kAgent, strlen(kAgent), VASDK_FORMAT_TEXT, registry, &error);
+    vasdk_agent* agent = vasdk_agent_parse(agentDefinition, strlen(agentDefinition), VASDK_FORMAT_TEXT, registry, &error);
     if (!agent) {
         fprintf(stderr, "agent: %s\n", error ? error : "?");
         return 1;
@@ -211,7 +211,7 @@ int main(void) {
     /* A test case file, played through the same agent. */
     FILE* file = fopen("vasdk_c_test_case.txtpb", "w");
     if (file) {
-        fputs(kCase, file);
+        fputs(testCaseText, file);
         fclose(file);
     }
     char* report = NULL;

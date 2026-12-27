@@ -2,7 +2,7 @@
 // ptts/src/preprocess/rewrite/tlds.rs TLDS) by a script; do not edit by hand.
 
 // Letter with a diacritic -> the ASCII letter it folds to, in FOLDS order (first match wins).
-static const FoldPair kFolds[] = {
+static const FoldPair foldPairs[] = {
     {0xCC, 'I'}, {0xD2, 'O'}, {0xDD, 'Y'}, {0xEC, 'i'}, {0xF2, 'o'}, {0xFD, 'y'}, {0xFF, 'y'}, {0x100, 'A'},
     {0x101, 'a'}, {0x102, 'A'}, {0x103, 'a'}, {0x104, 'A'}, {0x105, 'a'}, {0x106, 'C'}, {0x107, 'c'}, {0x108, 'C'},
     {0x109, 'c'}, {0x10A, 'C'}, {0x10B, 'c'}, {0x10C, 'C'}, {0x10D, 'c'}, {0x10E, 'D'}, {0x10F, 'd'}, {0x112, 'E'},
@@ -62,7 +62,7 @@ static const FoldPair kFolds[] = {
 };
 
 // IANA top-level domains, uppercase, sorted bytewise (binary-searched).
-static const char* const kTlds[] = {
+static const char* const topLevelDomains[] = {
     "AAA", "AARP", "ABB", "ABBOTT", "ABBVIE", "ABC", "ABLE", "ABOGADO", "ABUDHABI", "AC",
     "ACADEMY", "ACCENTURE", "ACCOUNTANT", "ACCOUNTANTS", "ACO", "ACTOR", "AD", "ADS", "ADULT", "AE",
     "AEG", "AERO", "AETNA", "AF", "AFL", "AFRICA", "AG", "AGAKHAN", "AGENCY", "AI",

@@ -64,13 +64,13 @@ Each `ProviderSpec` has:
   | `vasdk.providers.MossOptions` | `moss` | `model_dir`, `voice`, `prebuffer_ms`, `threads`, `silence_duration_seconds`, `max_new_frames`, `max_chunk_tokens`, `text_normalization`, `pause_short_seconds`, `pause_long_seconds` |
   | `vasdk.providers.NeuttsOptions` | `neutts` | `model_dir`, `voice`, `language`, `data_dir`, `prebuffer_ms`, `threads`, `seed`, `clone_audio`, `clone_transcript` |
   | `vasdk.providers.PhononOptions` | `phonon` | `model_dir`, `voice`, `language`, `prebuffer_ms`, `normalization_rules`, `temperature`, `duration_delta`, `stream_chunk_frames`, `max_tokens_per_chunk`, `silence_duration_seconds` |
-  | `vasdk.providers.PocketOptions` | `pocket` | `model_dir`, `voice`, `steps`, `prebuffer_ms`, `temperature`, `silence_duration_seconds`, `decoder_batch_frames` |
+  | `vasdk.providers.PocketOptions` | `pocket` | `model_dir`, `voice`, `steps`, `prebuffer_ms`, `temperature`, `silence_duration_seconds`, `decoder_batch_frames`, `max_chunk_tokens`, `chunk_pause_seconds` |
   | `vasdk.providers.Turn1MiniOptions` | `turn-1-mini` | `model_path`, `threshold`, `post_audio_frames`, `evaluate_on_pause`, `pause_threshold` |
   | `vasdk.providers.SmartTurnOptions` | `smartturn-v3` | `model_path`, `threshold`, `max_audio_duration_seconds`, `post_audio_frames`, `evaluate_on_pause`, `pause_threshold` |
   | `vasdk.providers.MiniLmOptions` | `minilm` (`sentence_encoder`) | `model_dir`, `threads` |
   | `vasdk.providers.GlinerOptions` | `gliner` (`entity_model`) | `model_dir`, `threshold`, `threads` |
-  | `vasdk.providers.LibDataChannelWebRtcOptions` | `libdatachannel` (`webrtc`) | `ice_servers`, `port` (8080), `host`, `page` ([WebRTC](../providers/webrtc.md#options)) |
-  | `vasdk.providers.MiniAudioOptions` | `miniaudio` (`audio_input`) | `buffer_seconds` |
+  | `vasdk.providers.LibDataChannelWebRtcOptions` | `libdatachannel` (`webrtc`) | `ice_servers`, `port` (8080), `host`, `page`, `gathering_timeout_ms`, `media_timeout_ms`, `max_concealed_packets` ([WebRTC](../providers/webrtc.md#options)) |
+  | `vasdk.providers.MiniAudioOptions` | `miniaudio` (`audio_input`, `audio_output`) | `buffer_seconds` (microphone), `speaker_buffer_bytes` |
   | `vasdk.providers.AAudioOptions` | `aaudio` (`audio_input`, `audio_output`) | `buffer_bytes` |
   | `vasdk.providers.RNNoiseOptions` | `rnnoise` (`audio_dsp`) | `model_path`, `vad_threshold`, `normalize_output`, `normalization_multiplier` ([RNNoise](../providers/rnnoise.md#options)) |
   | `vasdk.providers.LocalVqeOptions` | `localvqe` (`echo_cancellation`) | `model_path`, `threads` ([LocalVQE](../providers/localvqe.md#options)) |
@@ -168,7 +168,23 @@ class Mine:
         self.engine.reset()
 ```
 
-- The engine rests while nothing has played for a second, so the user's voice is untouched then. If it fails, the microphone passes with its echo until the session ends, and the log says so.
+The defaults suit most devices. To tune how the engine is driven and how what the speaker plays is [lined up](transports.md#the-playback-reference) with what the microphone hears:
+
+```textproto
+echo_cancellation { rest_after_ms: 1500 clock_report_seconds: 0 }   # beside providers, not in it
+```
+
+| `echo_cancellation` field | Meaning | Default |
+| --- | --- | --- |
+| `rest_after_ms` | the engine rests once the speaker has been silent this long; longer than the room's echo | 1000 |
+| `warm_up_ms` | microphone audio from just before that the engine hears first when it is back from a rest | 100 |
+| `longest_unread_ms` | played audio kept while the microphone doesn't read, at least 100 | 2000 |
+| `clock_check_ms` | how often played audio that is always late is dropped, and the clocks compared | 2000 |
+| `spare_ms` | played audio left waiting after that, for the threads' timing | 2 |
+| `stall_ms` | a larger correction at once is a stalled device, not its clock | 20 |
+| `clock_report_seconds` | how often the clocks' difference is logged; 0: never | 60 |
+
+- The engine rests while nothing has played for `rest_after_ms`, so the user's voice is untouched then. If it fails, the microphone passes with its echo until the session ends, and the log says so.
 - Leave [`reject_echo`](#turn-taking) on: it catches words an engine lets through, in the first seconds above all, while it learns the room.
 - On Android, [`aaudio`](../providers/aaudio.md) opens the microphone in the voice-communication mode, where most devices cancel echo themselves: try without an engine first.
 
@@ -308,6 +324,8 @@ llm {
 | `history` | Messages kept in the conversation; default 10. |
 | `speculative_firing`, `speculative_min_words` | Start the request on the partial at a pause of at least `speculative_min_words` words (default 3); the reply is held until the final transcript matches. Needs `streaming_transcription`. |
 | `tool_filler_phrases` | Said in turn while a tool runs, so the caller doesn't hear silence. |
+| `max_tool_call_depth` | Rounds of tool calls the conversation's LLM may ask for in one turn, so it can't loop forever. Default 5. |
+| `retry_after_ms` | With an agent: after a request that fails, the LLM isn't asked again for this long, so each turn doesn't wait out the timeout of an LLM that can't be reached. Default 30000; 0 asks every time. |
 | `intent_timeout_ms` | With an agent: how long a turn waits for the LLM's intent check (asked only when the rules and the on-device model aren't sure). After that the rules' guess stands. A late answer doesn't rest the LLM. Default 1500; 0 or less waits up to the LLM's own 8 s. `vasdk_agentc` always waits. |
 | `api` | `OPENAI_COMPATIBLE` (default): chat completions, as OpenAI, OpenRouter, LM Studio, vLLM, a llama.cpp server or Ollama speak it. `ANTHROPIC`: Claude through the Messages API (`anthropic-version: 2026-10-21`), for the conversation and the agent; `endpoint` defaults to `https://api.anthropic.com/v1/messages` and `model` to `claude-opus-5-5`. No sampling settings are sent on that API version. On models that have one, a request a safety classifier declines is retried on another model (`fallbacks: "default"`). |
 | `effort` | Reasoning effort (`none`, `low`, `medium`, `high`) for the agent's requests, and for the conversation's on OpenAI-compatible endpoints (sent as `reasoning_effort`). `none` makes a thinking model (in LM Studio, say) answer at once, as a voice turn needs. Unset: `low` for the agent on current Claude models; the endpoint's own default otherwise. |
@@ -384,7 +402,7 @@ remote_control { enabled: true token: "${VASDK_RC_TOKEN}" mode: CONTROL }   # bi
 | Request | What |
 |---|---|
 | `GET /` | A page with the live trace (what the user said, the replies, page changes, state changes) and a box to type as the user. Open `http://127.0.0.1:8765/?token=<token>`. |
-| `GET /events` | Every [event](engine.md#events) as Server-Sent Events, one JSON object each (`{"pageChanged": {...}}`). The last 512 come first, then the live ones. |
+| `GET /events` | Every [event](engine.md#events) as Server-Sent Events, one JSON object each (`{"pageChanged": {...}}`). The last `kept_events` (512 unless set) come first, then the live ones. |
 | `POST /command` | A `vasdk.engine.Command` as JSON: `{"injectText": "book"}`, `{"selectChoice": 0}`, `{"say": "Hello"}`, `{"interrupt": true}`, `{"fireTrigger": {"name": "car-ready", "payload": {...}}}`, `{"setSessionParam": {"name": "tier", "value": "gold"}}`. |
 
 - **Every request** (but the page) needs the token: `Authorization: Bearer <token>`, or `?token=<token>`, since a browser's `EventSource` can't send headers. A wrong token gets 401.

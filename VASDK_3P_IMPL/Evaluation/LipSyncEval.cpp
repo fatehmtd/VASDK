@@ -38,8 +38,8 @@ StageResult evaluateLipSync(const StageContext& stage, const std::string& provid
             std::vector<short> pcm;
             if (!stage.data->audio(*clip, pcm, &reason)) return {false, reason};
             auto samples = va::audio::fromPcm16(pcm.data(), pcm.size());
-            spoken += static_cast<double>(samples.size()) / kSampleRate;
-            samples.resize(samples.size() + kSampleRate / 5);   // the last shapes come `latency` later
+            spoken += static_cast<double>(samples.size()) / clipSampleRate;
+            samples.resize(samples.size() + clipSampleRate / 5);   // the last shapes come `latency` later
             lipSync->reset();
             std::vector<va::audio::VisemeWeights> shapes;
             const double started = now();
@@ -69,7 +69,7 @@ StageResult evaluateLipSync(const StageContext& stage, const std::string& provid
         report.add({"lipsync", provider, "", language, "closure_precision", counts.closurePrecision(), true, gate, Unit::Rate, count});
         report.add({"lipsync", provider, "", language, "timing_offset", counts.timingOffset(), false, false, Unit::Seconds, count});
         std::string each = language + " F1:";
-        for (size_t i = 0; i < va::audio::kVisemeCount; ++i)
+        for (size_t i = 0; i < va::audio::visemeCount; ++i)
             each += " " + vasdk::engine::LipSync::Viseme_Name(static_cast<int>(i)).substr(7) + " " + formatValue(counts.f1(static_cast<va::audio::Viseme>(i)), Unit::Rate);
         report.note("lipsync", provider, each);
         total += count;

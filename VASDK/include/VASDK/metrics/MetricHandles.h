@@ -99,8 +99,8 @@ private:
 };
 
 namespace timing_stages {
-static constexpr const char* kEncoder = "encoder";
-static constexpr const char* kDecoder = "decoder";
+static constexpr const char* encoder = "encoder";
+static constexpr const char* decoder = "decoder";
 }  // namespace timing_stages
 
 }  // namespace metrics

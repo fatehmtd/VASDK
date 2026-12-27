@@ -15,7 +15,7 @@ namespace va::thirdparty::evaluation {
 
 namespace {
 
-constexpr float kProcessorThreshold = 0.3f;   // SpeakerIdentificationProcessor's default threshold
+constexpr float processorThreshold = 0.3f;   // SpeakerIdentificationProcessor's default threshold
 
 } // namespace
 
@@ -61,8 +61,8 @@ StageResult evaluateSpeaker(const StageContext& stage, const std::string& provid
     const auto clips = static_cast<int>(voices.size());
     report.add({"speaker", provider, "", "", "eer", eer, false, true, Unit::Rate, clips});
     report.add({"speaker", provider, "", "", "eer_threshold", threshold, true, false, Unit::Ratio, clips});
-    const double sameAccepted = accuracyAt(same, {}, kProcessorThreshold);
-    const double differentRejected = accuracyAt({}, different, kProcessorThreshold);
+    const double sameAccepted = accuracyAt(same, {}, processorThreshold);
+    const double differentRejected = accuracyAt({}, different, processorThreshold);
     report.add({"speaker", provider, "", "", "same_accepted", sameAccepted, true, false, Unit::Rate, static_cast<int>(same.size())});
     report.add({"speaker", provider, "", "", "different_rejected", differentRejected, true, false, Unit::Rate, static_cast<int>(different.size())});
     report.note("speaker", provider, std::to_string(same.size()) + " same-speaker and " + std::to_string(different.size()) +

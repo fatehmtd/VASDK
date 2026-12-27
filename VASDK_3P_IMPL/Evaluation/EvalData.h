@@ -11,9 +11,9 @@
 
 namespace va::thirdparty::evaluation {
 
-constexpr int kSampleRate = 16000;           // every clip: 16 kHz mono 16-bit
-constexpr const char* kSetFolder = "vasdk_eval_v1";
-constexpr const char* kSetModel = "eval_audio_v1";
+constexpr int clipSampleRate = 16000;           // every clip: 16 kHz mono 16-bit
+constexpr const char* setFolder = "vasdk_eval_v1";
+constexpr const char* setModel = "eval_audio_v1";
 
 class EvalData {
 public:

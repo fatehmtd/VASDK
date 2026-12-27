@@ -12,6 +12,14 @@
 namespace va {
 namespace pipeline {
 
+/** Settings of EchoCancellationProcessor; every field has a default. */
+struct EchoCancellationOptions {
+    /** The engine rests once the speaker has been silent this long; longer than the room's echo. */
+    int restAfterMs = 1000;
+    /** Microphone audio from just before that the engine hears first when it is back from a rest. */
+    int warmUpMs = 100;
+};
+
 /**
  * @brief Takes the assistant's own voice out of the microphone's audio, with any
  * EchoCancellationProvider.
@@ -21,16 +29,17 @@ namespace pipeline {
  * microphone's audio with AudioFrame::playedAudio, and writes the result to the clean ring buffer
  * at the same offset. The frame goes on unchanged; later stages read the clean buffer.
  *
- * While the speaker has been silent for over a second (the first second of a session excepted)
+ * While the speaker has been silent for longer than restAfterMs (the start of a session excepted)
  * there is no echo, so the engine rests and the microphone passes untouched, behind by the engine's
  * latency so nothing jumps. When the assistant speaks again the engine first hears the audio just
- * before. A frame without playedAudio counts as silence. An engine that fails is left out for the
+ * before (warmUpMs). A frame without playedAudio counts as silence. An engine that fails is left out for the
  * rest of the session.
  */
 class VASDK_EXPORT EchoCancellationProcessor : public FrameProcessor {
 public:
     /** @param microphone The format of both ring buffers' audio. */
-    EchoCancellationProcessor(std::shared_ptr<audio::EchoCancellationProvider> provider, const audio::AudioConfig& microphone);
+    EchoCancellationProcessor(std::shared_ptr<audio::EchoCancellationProvider> provider, const audio::AudioConfig& microphone,
+                              const EchoCancellationOptions& options = {});
 
     std::string getName() const override { return "EchoCancellationProcessor"; }
     std::string getProviderName() const override { return _provider ? _provider->getName() : std::string(); }
@@ -56,6 +65,7 @@ private:
 
     std::shared_ptr<audio::EchoCancellationProvider> _provider;
     audio::AudioConfig _microphone;
+    EchoCancellationOptions _options;
     std::shared_ptr<AudioRingBuffer> _rawBuffer;
     std::shared_ptr<AudioRingBuffer> _cleanBuffer;
 
@@ -65,7 +75,7 @@ private:
     std::vector<char> _silence;
     std::vector<char> _output;
     size_t _silentSamples = 0;       // since the speaker last played
-    bool _engineActive = true;       // it hears the session's first second, to know the room's noise
+    bool _engineActive = true;       // it hears the session's start, to know the room's noise
     bool _failed = false;
 
     std::vector<float> _samples, _mono;

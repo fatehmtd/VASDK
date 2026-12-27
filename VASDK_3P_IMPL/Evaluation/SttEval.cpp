@@ -22,14 +22,14 @@ struct Languages {
     const char* provider;
     const char* codes[2];
 };
-constexpr Languages kSttLanguages[] = {
+constexpr Languages sttLanguages[] = {
     {"whistle", {"en-US", "fr-FR"}},
     {"parakeet", {"en-US", "fr-FR"}},
     {"moonshine", {"en-US", nullptr}},
 };
 
 bool speaks(const std::string& provider, const std::string& language) {
-    for (const auto& entry : kSttLanguages) {
+    for (const auto& entry : sttLanguages) {
         if (provider != entry.provider) continue;
         for (const char* code : entry.codes)
             if (code && language == code) return true;
@@ -106,12 +106,12 @@ std::string streamClip(va::audio::GenericTranscriptionProvider& recognizer, List
     const size_t frame = static_cast<size_t>(stage.context.frameSize);
     const double start = now();
     std::vector<short> padded(pcm);
-    padded.resize(pcm.size() + kSampleRate / 2, 0);   // half a second of silence, as before a VAD's end
+    padded.resize(pcm.size() + clipSampleRate / 2, 0);   // half a second of silence, as before a VAD's end
     for (size_t at = 0; at < padded.size(); at += frame) {
         const size_t count = std::min(frame, padded.size() - at);
         recognizer.writeAudioData(reinterpret_cast<const uint8_t*>(padded.data() + at), count * sizeof(short));
         if (stage.realtime) {
-            const double due = start + static_cast<double>(at + count) / kSampleRate;
+            const double due = start + static_cast<double>(at + count) / clipSampleRate;
             const double wait = due - now();
             if (wait > 0) std::this_thread::sleep_for(std::chrono::duration<double>(wait));
         }
@@ -171,7 +171,7 @@ StageResult evaluateStt(const StageContext& stage, const std::string& provider, 
                 }
             }
             busySeconds += now() - start;
-            audioSeconds += static_cast<double>(pcm.size()) / kSampleRate;
+            audioSeconds += static_cast<double>(pcm.size()) / clipSampleRate;
             const auto score = va::metrics::scoreWords(clip->text(), heard);
             words += score;
             characters += va::metrics::scoreCharacters(clip->text(), heard);

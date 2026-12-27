@@ -41,7 +41,7 @@ Message parse(const std::string& text) {
     return message;
 }
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   intents { name: "book"   examples: ["book", "appointment"] }
   intents { name: "cancel" examples: ["cancel", "cancel my appointment"] }
@@ -169,7 +169,7 @@ int main() {
         check(orphan && unused, "unreachable page and unused intent warned");
     }
 
-    auto agent = compile(kAgent);
+    auto agent = compile(agentDefinition);
     check(agent != nullptr, "the test agent compiles");
     if (!agent) return 1;
 
@@ -218,7 +218,7 @@ int main() {
                     pages { name: "b" on_enter { goto { target: "a" } } } }
         )");
         flow::FlowRuntime looping(loop);
-        check(looping.start().pageChanges.size() == flow::FlowRuntime::kMaxTransitions, "a goto loop stops");
+        check(looping.start().pageChanges.size() == flow::FlowRuntime::maxTransitions, "a goto loop stops");
     }
 
     // Conditions and stored values: checked at load, then set/branch/switch, route conditions,

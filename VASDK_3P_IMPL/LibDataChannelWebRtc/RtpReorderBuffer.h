@@ -27,7 +27,7 @@ public:
         if (!_started) { _started = true; _next = seq; }
 
         int16_t ahead = static_cast<int16_t>(seq - _next);
-        if (ahead > kResyncDistance || ahead < -kResyncDistance) {  // sender restarted its sequence
+        if (ahead > resyncDistance || ahead < -resyncDistance) {  // sender restarted its sequence
             _held.clear();
             _next = seq;
         } else if (ahead < 0) {
@@ -51,7 +51,7 @@ public:
     void reset() { _started = false; _held.clear(); }
 
 private:
-    static constexpr int kResyncDistance = 1000;
+    static constexpr int resyncDistance = 1000;
 
     template <class Deliver>
     void drain(Deliver& deliver) {

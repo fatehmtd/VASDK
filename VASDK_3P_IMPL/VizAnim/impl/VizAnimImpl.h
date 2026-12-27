@@ -93,7 +93,7 @@ static void Mac(float* HWY_RESTRICT out,
 // Constants
 // 
 
-static constexpr float kPi = 3.14159265358979f;
+static constexpr float pi = 3.14159265358979f;
 
 // 
 // Scalar utilities
@@ -103,7 +103,7 @@ static std::vector<float> hann_window(int n)
 {
     std::vector<float> w(n);
     for (int i = 0; i < n; ++i)
-        w[i] = 0.5f * (1.0f - std::cos(2.0f * kPi * i / (n - 1)));
+        w[i] = 0.5f * (1.0f - std::cos(2.0f * pi * i / (n - 1)));
     return w;
 }
 
@@ -287,10 +287,10 @@ static std::pair<float, float> yin_pitch(const float* samples, int n,
     }
 
     // First dip below threshold, then local minimum
-    constexpr float kThreshold = 0.1f;
+    constexpr float threshold = 0.1f;
     int bestTau = -1;
     for (int tau = tauMin; tau <= tauMax; ++tau) {
-        if (dp[tau] < kThreshold) {
+        if (dp[tau] < threshold) {
             while (tau + 1 <= tauMax && dp[tau + 1] < dp[tau]) ++tau;
             bestTau = tau;
             break;

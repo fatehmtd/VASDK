@@ -72,7 +72,7 @@ TEST(NeuttsTextSplitter, ALongReplyIsCutWithinTheDefaultLimitAndNothingIsLost) {
     const auto pieces = splitText(reply);
     EXPECT_GT(pieces.size(), 1u);
     for (const auto& piece : pieces) {
-        EXPECT_LE(piece.size(), va::thirdparty::tts::neutts::kMaxTextWeight);
+        EXPECT_LE(piece.size(), va::thirdparty::tts::neutts::maxTextWeight);
         EXPECT_EQ(piece.back(), '.');   // every cut at a sentence end
     }
     EXPECT_EQ(withoutSpaces(joined(pieces)), withoutSpaces(reply));

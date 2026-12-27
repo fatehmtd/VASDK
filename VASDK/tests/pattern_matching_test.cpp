@@ -42,7 +42,7 @@ protected:
     std::shared_ptr<const flow::CompiledAgent> _agent;
 };
 
-constexpr const char* kLights = R"agent(
+constexpr const char* lights = R"agent(
 start_flow: "main"
 phrase_sets { name: "light" phrases: ["flashlight", "torch", "(light|lights)"] }
 intents { name: "light_on"  examples: ["(turn|switch) on [the] ${light}", "(turn|switch) [the] ${light} on", "${light} on"] }
@@ -54,7 +54,7 @@ flows { name: "main" start_page: "idle" pages { name: "idle"
 )agent";
 
 TEST_F(PatternMatchingTest, EverySpelledSentenceIsUnderstood) {
-    compile(kLights);
+    compile(lights);
     EXPECT_EQ(understood("turn on the lights"), "light_on");
     EXPECT_EQ(understood("switch the torch on please"), "light_on");
     EXPECT_EQ(understood("flashlight on"), "light_on");
@@ -63,13 +63,13 @@ TEST_F(PatternMatchingTest, EverySpelledSentenceIsUnderstood) {
 }
 
 TEST_F(PatternMatchingTest, TheLongestSentenceWins) {
-    compile(kLights);
+    compile(lights);
     EXPECT_EQ(understood("turn on the light"), "light_on") << "4 words beat \"turn on\"'s 2";
     EXPECT_EQ(understood("turn on the radio"), "turn_on") << "only \"turn on\" is in the words";
 }
 
 TEST_F(PatternMatchingTest, NegationStillRulesAnIntentOut) {
-    compile(kLights);
+    compile(lights);
     EXPECT_EQ(understood("don't turn on the light"), "") << "a negation just before";
     EXPECT_NE(understood("do not switch off the torch"), "light_off") << "a negative example, spelled by a pattern";
 }
@@ -86,7 +86,7 @@ flows { name: "main" start_page: "idle" pages { name: "idle" routes { intent: "s
     EXPECT_EQ(understood("never mind"), "sys.cancel");
 }
 
-constexpr const char* kWildcards = R"agent(
+constexpr const char* wildcards = R"agent(
 start_flow: "main"
 intents { name: "light_on"  examples: ["turn _ (light|lights) on"] }
 intents { name: "turn_on"   examples: ["turn * on"] }
@@ -99,7 +99,7 @@ flows { name: "main" start_page: "idle" pages { name: "idle"
 )agent";
 
 TEST_F(PatternMatchingTest, OneWordWildcardIsExactlyOneWord) {
-    compile(kWildcards);
+    compile(wildcards);
     EXPECT_EQ(understood("turn my light on"), "light_on");
     EXPECT_EQ(understood("please turn the lights on now"), "light_on");
     EXPECT_NE(understood("turn light on"), "light_on") << "no word where _ is";
@@ -107,13 +107,13 @@ TEST_F(PatternMatchingTest, OneWordWildcardIsExactlyOneWord) {
 }
 
 TEST_F(PatternMatchingTest, AnyWordsWildcardTakesNoneOrMany) {
-    compile(kWildcards);
+    compile(wildcards);
     EXPECT_EQ(understood("turn on"), "turn_on") << "none";
     EXPECT_EQ(understood("turn the big fan on"), "turn_on") << "many";
 }
 
 TEST_F(PatternMatchingTest, OneOrMoreWildcardNeedsAWord) {
-    compile(kWildcards);
+    compile(wildcards);
     EXPECT_EQ(understood("call my brother back"), "call_back");
     EXPECT_EQ(understood("call back"), "") << "+ needs at least one word";
     EXPECT_EQ(understood("remind me to stretch"), "remind") << "_ at the end: a word after";
@@ -121,7 +121,7 @@ TEST_F(PatternMatchingTest, OneOrMoreWildcardNeedsAWord) {
 }
 
 TEST_F(PatternMatchingTest, ASpecificExampleBeatsAWildcardOne) {
-    compile(kWildcards);
+    compile(wildcards);
     EXPECT_EQ(understood("turn the radio on"), "specific") << "4 words found beat \"turn * on\"'s 2";
     EXPECT_EQ(understood("turn the light on"), "light_on") << "3 words beat \"turn * on\"'s 2";
 }

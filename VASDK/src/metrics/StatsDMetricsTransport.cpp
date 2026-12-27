@@ -15,7 +15,7 @@
 #  include <ws2tcpip.h>
 #  pragma comment(lib, "ws2_32.lib")
    using SocketType = SOCKET;
-   static constexpr SocketType kInvalidSocket = INVALID_SOCKET;
+   static constexpr SocketType invalidSocket = INVALID_SOCKET;
    static inline void closeSocket(SocketType s) { closesocket(s); }
 #else
 #  include <sys/socket.h>
@@ -23,7 +23,7 @@
 #  include <arpa/inet.h>
 #  include <unistd.h>
    using SocketType = int;
-   static constexpr SocketType kInvalidSocket = -1;
+   static constexpr SocketType invalidSocket = -1;
    static inline void closeSocket(SocketType s) { ::close(s); }
 #endif
 
@@ -57,7 +57,7 @@ void StatsDMetricsTransport::start()
 #endif
 
     _sockFd = static_cast<int>(::socket(AF_INET, SOCK_DGRAM, 0));
-    if (_sockFd == static_cast<int>(kInvalidSocket)) {
+    if (_sockFd == static_cast<int>(invalidSocket)) {
         spdlog::error("StatsDMetricsTransport: failed to create UDP socket");
         _running = false;
         return;
@@ -72,9 +72,9 @@ void StatsDMetricsTransport::stop()
     if (!_running.exchange(false)) return;
     _cv.notify_one();
     if (_flushThread.joinable()) _flushThread.join();
-    if (_sockFd != static_cast<int>(kInvalidSocket)) {
+    if (_sockFd != static_cast<int>(invalidSocket)) {
         closeSocket(static_cast<SocketType>(_sockFd));
-        _sockFd = static_cast<int>(kInvalidSocket);
+        _sockFd = static_cast<int>(invalidSocket);
     }
 #ifdef _WIN32
     WSACleanup();
@@ -160,7 +160,7 @@ void StatsDMetricsTransport::sendSnapshot(const MetricsSnapshot& snapshot)
 
 void StatsDMetricsTransport::sendUDP(const std::string& payload)
 {
-    if (_sockFd == static_cast<int>(kInvalidSocket)) return;
+    if (_sockFd == static_cast<int>(invalidSocket)) return;
 
     std::string host;
     uint16_t    port;

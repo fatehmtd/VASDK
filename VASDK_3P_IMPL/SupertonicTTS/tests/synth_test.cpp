@@ -74,9 +74,9 @@ int main(int argc, char** argv) {
         return 77;
     }
 
-    constexpr int kRate = 16000;
+    constexpr int testSampleRate = 16000;
     va::audio::AudioConfig cfg;
-    cfg.sampleRate = kRate;
+    cfg.sampleRate = testSampleRate;
     cfg.channels   = 1;
     cfg.format     = va::audio::AudioFormat::SHORT;
 
@@ -111,13 +111,13 @@ int main(int argc, char** argv) {
     double sumSq = 0.0;
     int peak = 0;
     for (int16_t s : collector.samples) { sumSq += double(s) * s; peak = std::max(peak, std::abs(int(s))); }
-    const double seconds = double(collector.samples.size()) / kRate;
+    const double seconds = double(collector.samples.size()) / testSampleRate;
     const double rms     = collector.samples.empty() ? 0.0 : std::sqrt(sumSq / collector.samples.size()) / 32768.0;
 
     const double elapsed = std::chrono::duration<double>(t1 - t0).count();
     const double ttfa    = std::chrono::duration<double>(collector.firstAudio - t0).count();
 
-    writeWav(outPath, collector.samples, kRate);
+    writeWav(outPath, collector.samples, testSampleRate);
     std::printf("lang=%s steps=%d audio=%.2fs elapsed=%.2fs RTF=%.2f first-audio=%.2fs rms=%.4f peak=%d -> %s\n",
                 lang.c_str(), options.totalSteps, seconds, elapsed, seconds > 0 ? elapsed / seconds : 0.0, ttfa,
                 rms, peak, outPath.c_str());

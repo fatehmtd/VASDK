@@ -81,6 +81,17 @@ TEST_F(MiniAudioSinkTest, ReportsSilenceWhilePaused) {
     EXPECT_TRUE(std::all_of(all.begin() + static_cast<std::ptrdiff_t>(before), all.end(), [](short sample) { return sample == 0; }));
 }
 
+TEST_F(MiniAudioSinkTest, ASmallBufferMakesTheVoiceWait) {
+    va::thirdparty::audio::MiniAudioSinkOptions options;
+    options.bufferBytes = 8000;   // a quarter second
+    va::thirdparty::audio::MiniAudioSink small(options);
+    if (!small.initializeAudioSink({16000, va::audio::AudioFormat::SHORT, 1}) || !small.startAudioSink()) GTEST_SKIP() << "no second stream";
+    const std::vector<short> speech = faintSpeech(16000);
+    EXPECT_EQ(small.writeAudio(reinterpret_cast<const char*>(speech.data()), 0, 16000), 16000) << "all of it, as it plays";
+    EXPECT_LE(small.getPendingAudioBytes(), 8000);
+    small.releaseAudioSink();
+}
+
 TEST_F(MiniAudioSinkTest, FadesACutOffReplyWithinFiftyMilliseconds) {
     write(faintSpeech(32000));
     _sink.fadeAndFlush();

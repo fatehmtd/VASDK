@@ -50,11 +50,11 @@ Custom sinks get a no-op default; reuse `PlaybackHoldEnvelope` (header-only, `VA
 
 ### The playback reference
 
-`enablePlaybackReference()` (on `AudioTransport`, after the audio configs and before `initialize()`) attaches what the speaker played to each microphone frame, as `AudioFrame::playedAudio`, for [echo cancellation](processors.md#echocancellationprocessor). It returns `false` when the transport can't know what is played, which is the default.
+`enablePlaybackReference(options)` (on `AudioTransport`, after the audio configs and before `initialize()`) attaches what the speaker played to each microphone frame, as `AudioFrame::playedAudio`, for [echo cancellation](processors.md#echocancellationprocessor). It returns `false` when the transport can't know what is played, which is the default.
 
-`LocalTransport` can when its sink reports what it plays (`GenericAudioSink::setReferenceCallback`): MiniAudio and AAudio do, SDL doesn't. It pairs the two with a [`PlaybackReference`](../../VASDK/include/VASDK/PlaybackReference.h): the sink's thread writes each block as it plays it, silence included, and the capture thread reads as many samples as it captured, at the microphone's rate. The two devices' clocks differ a little, so silence fills a gap, and audio that keeps waiting is dropped every two seconds.
+`LocalTransport` can when its sink reports what it plays (`GenericAudioSink::setReferenceCallback`): MiniAudio and AAudio do, SDL doesn't. It pairs the two with a [`PlaybackReference`](../../VASDK/include/VASDK/PlaybackReference.h): the sink's thread writes each block as it plays it, silence included, and the capture thread reads as many samples as it captured, at the microphone's rate. The two devices' clocks differ a little, so silence fills a gap, and audio that keeps waiting is dropped every two seconds. [`PlaybackReferenceOptions`](../../VASDK/include/VASDK/PlaybackReferenceOptions.h) sets those times; in a session, [`echo_cancellation`](engine-config.md#echo-cancellation) does.
 
-The log says how far the clocks differ, once a minute: `The speaker's clock runs +42 ppm against the microphone's, over 10 min (13 corrections)`. 100 ppm is 6 ms a minute. The first minutes are rough, because devices play in blocks: a block of 10 ms is up to 170 ppm after one minute and 17 after ten. A device that stalls is logged when it happens, and the measurement starts afresh; each correction is logged at debug level. A delay that changes without losing samples, as Bluetooth's can, doesn't show here.
+The log says how far the clocks differ, once a minute (`clockReportSeconds`): `The speaker's clock runs +42 ppm against the microphone's, over 10 min (13 corrections)`. 100 ppm is 6 ms a minute. The first minutes are rough, because devices play in blocks: a block of 10 ms is up to 170 ppm after one minute and 17 after ten. A device that stalls is logged when it happens, and the measurement starts afresh; each correction is logged at debug level. A delay that changes without losing samples, as Bluetooth's can, doesn't show here.
 
 ```mermaid
 flowchart LR
@@ -98,7 +98,7 @@ Without writing C++: an engine config's `providers { webrtc { id: "libdatachanne
 - Signaling is one non-trickle SDP exchange: `handleOffer(offerSdp)` returns the answer once ICE gathering completes. `startSignalingServer(port, host, pagePath)` exposes it as `POST /offer` (WHIP-shaped; `409` while a peer is connected) and serves a page at `GET /`. `setPipelineDescription(fn)` adds `GET /pipeline` with `fn()`'s JSON, for example `Pipeline::describeAsJson()`; the demo page uses it to list the processors and providers. **No authentication** - it binds `127.0.0.1` by default; put it behind your own auth before exposing it.
 - Events go out on the data channel the browser creates with its offer (the demo page calls it `events`). `sendEvent` returns false until that channel is open, so events from before then are lost.
 - Opus runs directly at the transport's rates, which must be 8/12/16/24/48 kHz (`open()` fails otherwise - there is no resampler).
-- Inbound packets pass a 3-packet reorder buffer; gaps get Opus packet-loss concealment. A peer that sends no media for 5 s is dropped (browsers stream continuously even when muted), which catches closed tabs long before the ~30 s ICE timeout.
+- Inbound packets pass a 3-packet reorder buffer; gaps get Opus packet-loss concealment. A peer that sends no media for 5 s (`mediaTimeoutMs`) is dropped (browsers stream continuously even when muted), which catches closed tabs long before the ~30 s ICE timeout.
 - DTLS uses OpenSSL (Homebrew `openssl@3` is found automatically on macOS); pass `-DUSE_MBEDTLS=ON` or `-DUSE_GNUTLS=ON` to use those instead.
 
 ```cpp

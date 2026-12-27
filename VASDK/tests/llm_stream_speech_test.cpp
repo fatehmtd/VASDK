@@ -305,6 +305,18 @@ void toolCallSpeaksNothing() {
     check(rig.recorder->snapshot().empty(), "tool-call reply speaks nothing");
 }
 
+// A model that only ever asks for tools is stopped after setMaxToolCallDepth rounds.
+void toolRoundsAreLimited() {
+    Rig rig("", false, true);
+    for (const char* order : {"1", "2", "3", "4", "5"})   // the same call again would be stopped earlier
+        rig.http->replies.push_back(std::string(R"({"tools": [{"tool": "lookup_order", "args": {"id": ")") + order + R"("}}]})");
+    rig.llm->setMaxToolCallDepth(2);
+    rig.userSays("Where is my order?");
+    waitUntil([&] { return rig.http->finished == 3; });
+    std::this_thread::sleep_for(300ms);
+    check(rig.http->requests == 3, "the turn's request and two rounds, no more");
+}
+
 void toolRoundTripWithFiller() {
     Rig rig("", false, true);
     rig.http->replies = {R"({"tools": [{"tool": "lookup_order", "args": {}}]})",
@@ -322,10 +334,10 @@ void toolRoundTripWithFiller() {
     }
 }
 
-const char* kReply = R"({"text": "Your order shipped yesterday. It arrives on Friday."})";
+const char* replyEnvelope = R"({"text": "Your order shipped yesterday. It arrives on Friday."})";
 
 void speculationConfirmed() {
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     rig.llm->setSpeculativeFiring(true, 3);
     rig.userPausesAfter("Where is my order");
     waitUntil([&] { return rig.http->finished == 1; });   // the speculative reply has fully streamed
@@ -345,7 +357,7 @@ void speculationConfirmed() {
 }
 
 void speculationReplacedWhenFinalDiffers() {
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     rig.llm->setSpeculativeFiring(true, 3);
     rig.userPausesAfter("Where is my");
     std::this_thread::sleep_for(400ms);
@@ -358,7 +370,7 @@ void speculationReplacedWhenFinalDiffers() {
 }
 
 void speculationCancelledWhenUserResumes() {
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     rig.llm->setSpeculativeFiring(true, 3);
     rig.userPausesAfter("Where is my order");
     std::this_thread::sleep_for(200ms);
@@ -548,7 +560,7 @@ void agentRepliesGoInHistory() {
 
 void followUpMergedWithInterruptedTurn() {
     for (const bool enabled : {true, false}) {
-        Rig rig(kReply);
+        Rig rig(replyEnvelope);
         if (!enabled) rig.assembler->setResumeMergeMs(0);
         rig.userSays("Book a flight");
         std::this_thread::sleep_for(100ms);  // request in flight, nothing spoken yet
@@ -567,7 +579,7 @@ void followUpMergedWithInterruptedTurn() {
 
 void followUpKeepsStagedUnsentFinal() {
     // The turn detector judged "...a flight to" unfinished: its final is staged, never sent.
-    Rig rig(kReply);
+    Rig rig(replyEnvelope);
     auto staged = std::make_shared<transport::TranscriptionFrame>();
     staged->isFinal = true;
     staged->transcriptionResult.text = "Book a flight to";
@@ -588,6 +600,7 @@ int main() {
     streamsSentencesThenTail(true);
     bargeInAbortsAndRollsBack();
     toolCallSpeaksNothing();
+    toolRoundsAreLimited();
     toolRoundTripWithFiller();
     speculationConfirmed();
     speculationReplacedWhenFinalDiffers();

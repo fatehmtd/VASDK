@@ -17,8 +17,8 @@ namespace flow {
 
 namespace {
 
-constexpr int kDefaultTimeoutMs = 8000;
-constexpr int kDefaultMaxResponseKb = 256;
+constexpr int defaultTimeoutMs = 8000;
+constexpr int defaultMaxResponseKb = 256;
 
 ToolResult failed(std::string error) {
     ToolResult result;
@@ -83,11 +83,11 @@ std::string queryOf(const nlohmann::json& args) {
 
 // $secrets.<name> in a header, from the engine config.
 bool withSecrets(std::string& text, const google::protobuf::Map<std::string, std::string>& secrets, std::string& error) {
-    static const std::string kPrefix = "$secrets.";
-    for (size_t at = text.find(kPrefix); at != std::string::npos; at = text.find(kPrefix, at)) {
-        size_t end = at + kPrefix.size();
+    static const std::string secretsPrefix = "$secrets.";
+    for (size_t at = text.find(secretsPrefix); at != std::string::npos; at = text.find(secretsPrefix, at)) {
+        size_t end = at + secretsPrefix.size();
         while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) || text[end] == '_')) ++end;
-        const std::string name = text.substr(at + kPrefix.size(), end - at - kPrefix.size());
+        const std::string name = text.substr(at + secretsPrefix.size(), end - at - secretsPrefix.size());
         const auto found = secrets.find(name);
         if (found == secrets.end()) {
             error = "no secret \"" + name + "\" in the engine config's security.secrets";
@@ -110,7 +110,7 @@ ToolRunner::ToolRunner(std::shared_ptr<const CompiledAgent> agent, vasdk::engine
         curl->setFollowRedirects(false);   // a redirect could lead outside http_allow
         curl->setVerifyTls(true);
         curl->setMaxResponseBytes(static_cast<size_t>(
-            _security.has_max_response_kb() ? _security.max_response_kb() : kDefaultMaxResponseKb) * 1024);
+            _security.has_max_response_kb() ? _security.max_response_kb() : defaultMaxResponseKb) * 1024);
         _http = std::move(curl);
     }
 #endif
@@ -131,7 +131,7 @@ bool ToolRunner::allowed(const google::protobuf::RepeatedPtrField<std::string>& 
 }
 
 ToolResult ToolRunner::call(const std::string& name, const nlohmann::json& args) const {
-    const auto timeout = std::chrono::milliseconds(_security.has_timeout_ms() ? _security.timeout_ms() : kDefaultTimeoutMs);
+    const auto timeout = std::chrono::milliseconds(_security.has_timeout_ms() ? _security.timeout_ms() : defaultTimeoutMs);
     if (const auto* tool = _agent->registry().tool(name)) {
         // On its own thread, so a stuck tool can't hold the conversation past the timeout.
         auto promise = std::make_shared<std::promise<nlohmann::json>>();
@@ -175,7 +175,7 @@ ToolResult ToolRunner::callHttp(const vasdk::flow::Tool& tool, const nlohmann::j
         if (!withSecrets(filled, _security.secrets(), error)) return failed(error);
         headers[header] = filled;
     }
-    const int timeoutMs = _security.has_timeout_ms() ? _security.timeout_ms() : kDefaultTimeoutMs;
+    const int timeoutMs = _security.has_timeout_ms() ? _security.timeout_ms() : defaultTimeoutMs;
     network::HttpResponse response;
     if (get) {
         response = _http->get(url, headers, timeoutMs);
@@ -186,7 +186,7 @@ ToolResult ToolRunner::callHttp(const vasdk::flow::Tool& tool, const nlohmann::j
     if (response.error) return failed(response.error.message);
     if (response.statusCode < 200 || response.statusCode >= 300)
         return failed("HTTP " + std::to_string(response.statusCode));
-    const size_t maxBytes = static_cast<size_t>(_security.has_max_response_kb() ? _security.max_response_kb() : kDefaultMaxResponseKb) * 1024;
+    const size_t maxBytes = static_cast<size_t>(_security.has_max_response_kb() ? _security.max_response_kb() : defaultMaxResponseKb) * 1024;
     if (response.body.size() > maxBytes) return failed("the reply is longer than " + std::to_string(maxBytes / 1024) + " KB");
     auto value = nlohmann::json::parse(response.body, nullptr, false);
     return succeeded(value.is_discarded() ? nlohmann::json(response.body) : std::move(value));

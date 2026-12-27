@@ -25,8 +25,8 @@ using audio::AudioFormat;
 
 namespace {
 
-constexpr audio::AudioConfig kFloat16k{16000, AudioFormat::FLOAT, 1};
-constexpr audio::AudioConfig kShort16k{16000, AudioFormat::SHORT, 1};
+constexpr audio::AudioConfig float16k{16000, AudioFormat::FLOAT, 1};
+constexpr audio::AudioConfig short16k{16000, AudioFormat::SHORT, 1};
 
 // A speaker that plays 1, 2, 3, ...: every sample tells when it was played (floats hold them exactly).
 class CountingSpeaker {
@@ -58,7 +58,7 @@ std::vector<float> counting(int64_t from, size_t samples) {
 }
 
 TEST(PlaybackReference, PairsTheNewestPlayedWithTheNewestCaptured) {
-    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    audio::PlaybackReference reference(float16k, float16k);
     CountingSpeaker speaker(reference);
     speaker.play(5000);   // the speaker started long before the microphone
     EXPECT_EQ(read(reference, 1600), counting(3401, 1600));
@@ -67,7 +67,7 @@ TEST(PlaybackReference, PairsTheNewestPlayedWithTheNewestCaptured) {
 }
 
 TEST(PlaybackReference, SilenceForWhatWasCapturedBeforeTheSpeakerStarted) {
-    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    audio::PlaybackReference reference(float16k, float16k);
     CountingSpeaker speaker(reference);
     EXPECT_EQ(read(reference, 1600), std::vector<float>(1600, 0.0f));
     speaker.play(600);
@@ -78,7 +78,7 @@ TEST(PlaybackReference, SilenceForWhatWasCapturedBeforeTheSpeakerStarted) {
 }
 
 TEST(PlaybackReference, SeveralFramesCapturedAtOnceKeepTheirPlace) {
-    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    audio::PlaybackReference reference(float16k, float16k);
     CountingSpeaker speaker(reference);
     speaker.play(4800);
     for (int frame = 0; frame < 3; ++frame)
@@ -86,7 +86,7 @@ TEST(PlaybackReference, SeveralFramesCapturedAtOnceKeepTheirPlace) {
 }
 
 TEST(PlaybackReference, SilenceWhileTheSpeakerIsLate) {
-    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    audio::PlaybackReference reference(float16k, float16k);
     CountingSpeaker speaker(reference);
     speaker.play(1600);
     read(reference, 1600);
@@ -99,7 +99,7 @@ TEST(PlaybackReference, SilenceWhileTheSpeakerIsLate) {
 }
 
 TEST(PlaybackReference, KeepsOnlyTheNewestWhenNobodyReads) {
-    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    audio::PlaybackReference reference(float16k, float16k);
     CountingSpeaker speaker(reference);
     for (int second = 0; second < 10; ++second) speaker.play(16000);
     EXPECT_EQ(read(reference, 32000), counting(8 * 16000 + 1, 32000));
@@ -110,7 +110,7 @@ TEST(PlaybackReference, KeepsOnlyTheNewestWhenNobodyReads) {
 class PlaybackReferenceClockTest : public ::testing::TestWithParam<int> {};
 
 TEST_P(PlaybackReferenceClockTest, DoesNotDriftApart) {
-    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    audio::PlaybackReference reference(float16k, float16k);
     CountingSpeaker speaker(reference);
     int64_t furthestBehind = 0;
     for (int frame = 0; frame < 6000; ++frame) {
@@ -128,7 +128,7 @@ INSTANTIATE_TEST_SUITE_P(Clocks, PlaybackReferenceClockTest, ::testing::Values(1
                          [](const auto& info) { return "SpeakerPlays" + std::to_string(info.param) + "Per1600"; });
 
 TEST(PlaybackReference, AStalledSpeakerIsNotTakenForItsClock) {
-    audio::PlaybackReference reference(kFloat16k, kFloat16k);
+    audio::PlaybackReference reference(float16k, float16k);
     CountingSpeaker speaker(reference);
     const auto run = [&](int frames, size_t perFrame) {
         for (int frame = 0; frame < frames; ++frame) {
@@ -141,6 +141,28 @@ TEST(PlaybackReference, AStalledSpeakerIsNotTakenForItsClock) {
     run(600, 1601);
     ASSERT_TRUE(reference.clockDifferencePpm().has_value());
     EXPECT_NEAR(*reference.clockDifferencePpm(), 625.0, 20.0);
+}
+
+TEST(PlaybackReference, ItsOptionsReplaceTheDefaults) {
+    audio::PlaybackReferenceOptions options;
+    options.longestUnreadMs = 1000;
+    options.clockCheckMs = 500;
+    options.spareMs = 5;
+    options.stallMs = 200;
+    audio::PlaybackReference reference(float16k, float16k, options);
+    CountingSpeaker speaker(reference);
+    for (int second = 0; second < 3; ++second) speaker.play(16000);
+    EXPECT_EQ(read(reference, 32000).back(), 48000.0f) << "the newest";
+    speaker.play(16000 * 2);
+    EXPECT_EQ(read(reference, 1600).front(), 64001.0f) << "one second kept, not two";
+    // 900 ms wait now: after a whole half second of that, a check leaves 5 ms
+    for (int frame = 0; frame < 10; ++frame) {
+        speaker.play(1600);
+        read(reference, 1600);
+    }
+    speaker.play(1600);
+    const auto newest = static_cast<int64_t>(read(reference, 1600).back());
+    EXPECT_EQ(speaker.played() - newest, 80);
 }
 
 TEST(PlaybackReference, GivesTheMicrophonesRateChannelsAndFormat) {
@@ -193,9 +215,9 @@ TEST(AudioRingBuffer, WriteAtFollowsAnotherBuffer) {
 
 // ---- The processor
 
-constexpr size_t kEchoDelay = 480;   // 30 ms from the speaker to the microphone
+constexpr size_t echoDelay = 480;   // 30 ms from the speaker to the microphone
 
-// Takes out exactly half of what was played kEchoDelay earlier; its output is `latency` behind.
+// Takes out exactly half of what was played echoDelay earlier; its output is `latency` behind.
 class FakeEchoCancellation : public audio::EchoCancellationProvider {
 public:
     explicit FakeEchoCancellation(size_t latencySamples) : _latency(latencySamples) { reset(); }
@@ -209,7 +231,7 @@ public:
         auto* out = reinterpret_cast<int16_t*>(output);
         for (size_t i = 0; i < count; ++i) {
             _played.push_back(spoken[i]);
-            _cleaned.push_back(static_cast<int16_t>(heard[i] - _played[_played.size() - 1 - kEchoDelay] / 2));
+            _cleaned.push_back(static_cast<int16_t>(heard[i] - _played[_played.size() - 1 - echoDelay] / 2));
             out[i] = _cleaned[_cleaned.size() - 1 - _latency];
         }
         return true;
@@ -217,7 +239,7 @@ public:
     size_t getLatencySamples() const override { return _latency; }
     void reset() override {
         ++resets;
-        _played.assign(kEchoDelay, 0);
+        _played.assign(echoDelay, 0);
         _cleaned.assign(_latency, 0);
     }
 
@@ -241,7 +263,7 @@ protected:
         start();
     }
     void start() {
-        processor = std::make_shared<pipeline::EchoCancellationProcessor>(engine, kShort16k);
+        processor = std::make_shared<pipeline::EchoCancellationProcessor>(engine, short16k, options);
         processor->setRawAudioRingBuffer(raw);
         processor->setCleanAudioRingBuffer(clean);
         ASSERT_TRUE(processor->initialize());
@@ -256,7 +278,7 @@ protected:
                 spoken[s] = playing ? static_cast<int16_t>(6000 + 2 * (now * 37 % 2000)) : 0;
                 playedSoFar.push_back(spoken[s]);
                 const int16_t said = userSpeaks ? static_cast<int16_t>(1 + now * 13 % 5000) : 0;
-                const int16_t echo = now >= kEchoDelay ? static_cast<int16_t>(playedSoFar[now - kEchoDelay] / 2) : int16_t{0};
+                const int16_t echo = now >= echoDelay ? static_cast<int16_t>(playedSoFar[now - echoDelay] / 2) : int16_t{0};
                 user.push_back(said);
                 microphone.push_back(static_cast<int16_t>(said + echo));
                 heard[s] = microphone.back();
@@ -288,6 +310,7 @@ protected:
         return -1;
     }
 
+    pipeline::EchoCancellationOptions options;
     size_t frame = 1600;
     size_t now = 0;
     std::vector<int16_t> playedSoFar, user, microphone, output;
@@ -329,6 +352,16 @@ TEST_P(EchoCancellationRestTest, NothingJumpsWhenTheEngineRests) {
 INSTANTIATE_TEST_SUITE_P(Shapes, EchoCancellationRestTest,
                          ::testing::Values(Shape{0, 1600}, Shape{256, 1600}, Shape{500, 160}, Shape{4000, 1600}),
                          [](const auto& info) { return "Latency" + std::to_string(info.param.latency) + "Frame" + std::to_string(info.param.frame); });
+
+TEST_F(EchoCancellationTest, RestsAsSoonAsItsOptionsSay) {
+    options.restAfterMs = 0;
+    options.warmUpMs = 0;
+    build(0, 1600);
+    run(5, false);
+    EXPECT_EQ(engine->calls, 0) << "nothing played yet";
+    run(5, true);
+    EXPECT_EQ(engine->calls, 5) << "only while the speaker plays, and nothing before it";
+}
 
 TEST_F(EchoCancellationTest, AnEngineThatFailsLetsTheMicrophoneThrough) {
     build(256, 1600);
@@ -372,9 +405,9 @@ TEST_F(EchoCancellationTest, AnotherSessionStartsAfresh) {
 }
 
 TEST_F(EchoCancellationTest, NeedsAProviderAndBothBuffers) {
-    pipeline::EchoCancellationProcessor withoutProvider(nullptr, kShort16k);
+    pipeline::EchoCancellationProcessor withoutProvider(nullptr, short16k);
     EXPECT_FALSE(withoutProvider.initialize());
-    pipeline::EchoCancellationProcessor withoutBuffers(std::make_shared<FakeEchoCancellation>(0), kShort16k);
+    pipeline::EchoCancellationProcessor withoutBuffers(std::make_shared<FakeEchoCancellation>(0), short16k);
     EXPECT_FALSE(withoutBuffers.initialize());
 }
 

@@ -31,13 +31,13 @@ struct Room {
     double echoOverUser;       // dB
     double drive;              // how hard the speaker is driven: more distorts more
 };
-constexpr Room kRooms[] = {
+constexpr Room simulatedRooms[] = {
     {"small_room", 0.060, 0.25, 0, 1.0},
     {"living_room", 0.120, 0.50, 10, 2.0},
 };
-constexpr double kSpeechRms = 0.05;    // -26 dBFS
-constexpr float kHiss = 0.001f;        // the microphone's own noise, -60 dBFS
-constexpr size_t kAlone = 15 * kSampleRate, kLearning = 3 * kSampleRate;
+constexpr double speechRms = 0.05;    // -26 dBFS
+constexpr float hissLevel = 0.001f;        // the microphone's own noise, -60 dBFS
+constexpr size_t aloneSamples = 15 * clipSampleRate, learningSamples = 3 * clipSampleRate;
 
 void scaleTo(Samples& samples, double wanted) {
     const double loudness = rms(samples);
@@ -53,11 +53,11 @@ Samples echoOf(const Samples& played, const Room& room, std::mt19937& random) {
         before = played[i];
         driven[i] = static_cast<float>(std::tanh(high * room.drive * 3) / 3);
     }
-    const auto length = static_cast<size_t>(room.decaySeconds * kSampleRate * 0.8), delay = static_cast<size_t>(room.delaySeconds * kSampleRate);
+    const auto length = static_cast<size_t>(room.decaySeconds * clipSampleRate * 0.8), delay = static_cast<size_t>(room.delaySeconds * clipSampleRate);
     std::normal_distribution<float> gauss;
     Samples echo(played.size(), 0.0f);
     for (size_t k = 0; k < length; k += k < 480 ? 1 : 3) {   // a sparser tail keeps this quick
-        const double decay = std::exp(-6.9 * static_cast<double>(k) / (room.decaySeconds * kSampleRate));
+        const double decay = std::exp(-6.9 * static_cast<double>(k) / (room.decaySeconds * clipSampleRate));
         const float reflection = k == 0 ? 1.0f : gauss(random) * 0.1f * static_cast<float>(decay);
         for (size_t i = delay + k; i < echo.size(); ++i) echo[i] += reflection * driven[i - delay - k];
     }
@@ -93,23 +93,23 @@ StageResult evaluateEcho(const StageContext& stage, const std::string& provider,
         std::vector<short> pcm;
         if (!stage.data->audio(*clip, pcm, &reason)) return {false, reason};
         Samples audio = va::audio::fromPcm16(pcm.data(), pcm.size());
-        scaleTo(audio, kSpeechRms);
+        scaleTo(audio, speechRms);
         if (assistants.emplace(clip->speaker(), assistants.size() % 2 == 0).first->second) {
             assistant.insert(assistant.end(), audio.begin(), audio.end());
-            assistant.insert(assistant.end(), kSampleRate / 5, 0.0f);
+            assistant.insert(assistant.end(), clipSampleRate / 5, 0.0f);
         } else {
             users.push_back({clip->text(), std::move(audio)});
         }
     }
     if (users.empty() || assistant.empty()) return {false, "no English speech of two speakers in the set"};
 
-    size_t end = kSampleRate + kAlone;   // a quiet second first
-    for (auto& said : users) said.over = end + kSampleRate, end = said.over + said.audio.size();
-    const size_t assistantEnds = end + kSampleRate / 2;
-    end = assistantEnds + 2 * kSampleRate;
-    for (auto& said : users) said.alone = end, end += said.audio.size() + kSampleRate;
+    size_t end = clipSampleRate + aloneSamples;   // a quiet second first
+    for (auto& said : users) said.over = end + clipSampleRate, end = said.over + said.audio.size();
+    const size_t assistantEnds = end + clipSampleRate / 2;
+    end = assistantEnds + 2 * clipSampleRate;
+    for (auto& said : users) said.alone = end, end += said.audio.size() + clipSampleRate;
     Samples played(end, 0.0f), user(end, 0.0f);
-    for (size_t i = kSampleRate; i < assistantEnds; ++i) played[i] = assistant[(i - kSampleRate) % assistant.size()];
+    for (size_t i = clipSampleRate; i < assistantEnds; ++i) played[i] = assistant[(i - clipSampleRate) % assistant.size()];
     for (const auto& said : users) {
         std::copy(said.audio.begin(), said.audio.end(), user.begin() + static_cast<std::ptrdiff_t>(said.over));
         std::copy(said.audio.begin(), said.audio.end(), user.begin() + static_cast<std::ptrdiff_t>(said.alone));
@@ -122,7 +122,7 @@ StageResult evaluateEcho(const StageContext& stage, const std::string& provider,
     const auto errors = [&](const std::vector<short>& pcm, size_t Said::*start, size_t late, const std::string& what) {
         va::metrics::EditCounts counts;
         for (const auto& said : users) {
-            const size_t from = said.*start + late, to = std::min(from + said.audio.size() + kSampleRate / 5, pcm.size());
+            const size_t from = said.*start + late, to = std::min(from + said.audio.size() + clipSampleRate / 5, pcm.size());
             const auto heard = transcribeOnce(*judge, {pcm.begin() + static_cast<std::ptrdiff_t>(from), pcm.begin() + static_cast<std::ptrdiff_t>(to)}, &reason);
             if (stage.verbose) std::printf("echo %s %s: \"%s\", heard \"%s\"\n", provider.c_str(), what.c_str(), said.text.c_str(), heard.c_str());
             counts += va::metrics::scoreWords(said.text, heard);
@@ -134,11 +134,11 @@ StageResult evaluateEcho(const StageContext& stage, const std::string& provider,
     double engineSeconds = 0;
     std::mt19937 random(7);
     const auto playedPcm = va::audio::toPcm16(played.data(), played.size());
-    for (const Room& room : kRooms) {
+    for (const Room& room : simulatedRooms) {
         Samples microphone = echoOf(played, room, random);
-        const Samples whileItSpeaks(microphone.begin() + kSampleRate, microphone.begin() + static_cast<std::ptrdiff_t>(assistantEnds));
-        const double gain = kSpeechRms * std::pow(10, room.echoOverUser / 20) / rms(whileItSpeaks);
-        std::normal_distribution<float> hiss(0.0f, kHiss);
+        const Samples whileItSpeaks(microphone.begin() + clipSampleRate, microphone.begin() + static_cast<std::ptrdiff_t>(assistantEnds));
+        const double gain = speechRms * std::pow(10, room.echoOverUser / 20) / rms(whileItSpeaks);
+        std::normal_distribution<float> hiss(0.0f, hissLevel);
         for (size_t i = 0; i < end; ++i)
             microphone[i] = std::clamp(static_cast<float>(microphone[i] * gain) + user[i] + hiss(random), -1.0f, 1.0f);
         const auto heard = va::audio::toPcm16(microphone.data(), microphone.size());
@@ -154,7 +154,7 @@ StageResult evaluateEcho(const StageContext& stage, const std::string& provider,
         engineSeconds += now() - started;
 
         const std::string name = room.name;
-        const size_t learned = kSampleRate + kLearning, aloneEnds = kSampleRate + kAlone;
+        const size_t learned = clipSampleRate + learningSamples, aloneEnds = clipSampleRate + aloneSamples;
         const double reduction = 20 * std::log10(loudness(heard, learned, aloneEnds) / std::max(1e-6, loudness(cleaned, learned + latency, aloneEnds)));
         report.add({"echo", provider, "", "", "echo_reduction_db_" + name, reduction, true, true, Unit::Ratio, 1});
         report.add({"echo", provider, judged, "en-US", "wer_over_echo_" + name, errors(heard, &Said::over, 0, name).errorRate(), false, false, Unit::Rate, clips});
@@ -166,14 +166,14 @@ StageResult evaluateEcho(const StageContext& stage, const std::string& provider,
             const auto folder = std::filesystem::path(stage.outputFolder) / "echo" / provider;
             std::filesystem::create_directories(folder);
             const auto samples = va::audio::fromPcm16(cleaned.data(), cleaned.size());
-            va::audio::writeWav((folder / (name + "_microphone.wav")).string(), microphone.data(), microphone.size(), kSampleRate, 1);
-            va::audio::writeWav((folder / (name + "_cancelled.wav")).string(), samples.data(), samples.size(), kSampleRate, 1);
+            va::audio::writeWav((folder / (name + "_microphone.wav")).string(), microphone.data(), microphone.size(), clipSampleRate, 1);
+            va::audio::writeWav((folder / (name + "_cancelled.wav")).string(), samples.data(), samples.size(), clipSampleRate, 1);
         }
     }
-    const auto rooms = static_cast<int>(std::size(kRooms));
+    const auto rooms = static_cast<int>(std::size(simulatedRooms));
     report.add({"echo", provider, judged, "en-US", "wer_user_alone", alone.errorRate(), false, false, Unit::Rate, clips * rooms});
     report.add({"echo", provider, judged, "en-US", "wer_user_alone_cancelled", aloneCancelled.errorRate(), false, true, Unit::Rate, clips * rooms});
-    report.add({"echo", provider, "", "", "rtf", engineSeconds * kSampleRate / static_cast<double>(end * std::size(kRooms)), false, false, Unit::Ratio, rooms});
+    report.add({"echo", provider, "", "", "rtf", engineSeconds * clipSampleRate / static_cast<double>(end * std::size(simulatedRooms)), false, false, Unit::Ratio, rooms});
     judge->stopTranscriptionProvider();
     judge->releaseTranscriptionProvider();
     return {true, {}};

@@ -315,16 +315,16 @@ void WebRtcTransport::onPeerDisconnected() {
 
 void WebRtcTransport::senderThreadFunc() {
     using clock = std::chrono::steady_clock;
-    constexpr auto kTick = std::chrono::milliseconds(20);
+    constexpr auto tick = std::chrono::milliseconds(20);
     const size_t chunk = static_cast<size_t>(_outputAudioConfig.sampleRate) / 50;
     std::vector<int16_t> buf(chunk);
 
     auto next = clock::now();
     while (_running) {
-        next += kTick;
+        next += tick;
         std::this_thread::sleep_until(next);
         // After a stall (debugger, suspended laptop) resync instead of bursting to catch up.
-        if (clock::now() - next > 5 * kTick) next = clock::now();
+        if (clock::now() - next > 5 * tick) next = clock::now();
 
         if (!_peer->isConnected()) continue;
 

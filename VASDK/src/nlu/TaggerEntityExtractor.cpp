@@ -102,13 +102,13 @@ TaggerEntityExtractor::TaggerEntityExtractor(std::shared_ptr<const SentenceEncod
     // Softmax regression by gradient descent, in a fixed order so a start trains the same tagger.
     const size_t width = 3 * _dimension + 1, classes = _classes.size();
     _weights.assign(classes * width, 0.0f);
-    constexpr int kEpochs = 40;
-    constexpr float kRate = 0.2f, kEntityWeight = 3.0f;   // entity words are few: they count more
-    for (int epoch = 0; epoch < kEpochs; ++epoch) {
-        const float rate = kRate / (1.0f + 0.1f * static_cast<float>(epoch));
+    constexpr int epochs = 40;
+    constexpr float learningRate = 0.2f, entityWeight = 3.0f;   // entity words are few: they count more
+    for (int epoch = 0; epoch < epochs; ++epoch) {
+        const float rate = learningRate / (1.0f + 0.1f * static_cast<float>(epoch));
         for (const auto& [input, expected] : samples) {
             const auto probability = probabilities(input);
-            const float weight = expected == 0 ? 1.0f : kEntityWeight;
+            const float weight = expected == 0 ? 1.0f : entityWeight;
             for (size_t c = 0; c < classes; ++c) {
                 const float error = (probability[c] - (c == expected ? 1.0f : 0.0f)) * weight * rate;
                 float* row = &_weights[c * width];

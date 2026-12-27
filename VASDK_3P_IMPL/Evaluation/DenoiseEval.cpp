@@ -18,8 +18,8 @@ namespace va::thirdparty::evaluation {
 
 namespace {
 
-constexpr double kSnrs[] = {0.0, 5.0, 10.0};
-constexpr const char* kNoises[] = {"pink", "babble"};
+constexpr double signalToNoiseRatios[] = {0.0, 5.0, 10.0};
+constexpr const char* noiseKinds[] = {"pink", "babble"};
 
 std::vector<short> denoised(va::audio::GenericAudioDSPProvider& dsp, const std::vector<short>& pcm, size_t frame) {
     std::vector<short> out(pcm.size(), 0);
@@ -48,7 +48,7 @@ StageResult evaluateDenoise(const StageContext& stage, const std::string& provid
 
     std::vector<std::pair<std::string, std::vector<float>>> noises;
     for (const auto* clip : stage.data->clips(vasdk::eval::NOISE, stage.tier)) {
-        for (const char* wanted : kNoises) {
+        for (const char* wanted : noiseKinds) {
             if (clip->noise() != wanted) continue;
             std::vector<short> pcm;
             if (!stage.data->audio(*clip, pcm, &reason)) return {false, reason};
@@ -81,13 +81,13 @@ StageResult evaluateDenoise(const StageContext& stage, const std::string& provid
                 const auto folder = std::filesystem::path(stage.outputFolder) / "denoise" / provider;
                 std::filesystem::create_directories(folder);
                 const auto samples = va::audio::fromPcm16(out.data(), out.size());
-                va::audio::writeWav((folder / (speech[i]->id() + "_clean.wav")).string(), samples.data(), samples.size(), kSampleRate, 1);
+                va::audio::writeWav((folder / (speech[i]->id() + "_clean.wav")).string(), samples.data(), samples.size(), clipSampleRate, 1);
             }
         }
         report.add({"denoise", provider, judged, "en-US", "wer_clean", plain.errorRate(), false, false, Unit::Rate, clips});
         report.add({"denoise", provider, judged, "en-US", "wer_denoised_clean", through.errorRate(), false, true, Unit::Rate, clips});
     }
-    for (const double snr : kSnrs) {
+    for (const double snr : signalToNoiseRatios) {
         va::metrics::EditCounts noisy, cleaned;
         for (size_t i = 0; i < clean.size(); ++i) {
             const auto& noise = noises[i % noises.size()];

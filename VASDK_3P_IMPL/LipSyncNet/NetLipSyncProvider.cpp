@@ -14,13 +14,13 @@
 
 namespace va::thirdparty::lipsync {
 
-using va::audio::kVisemeCount;
+using va::audio::visemeCount;
 using va::audio::VisemeWeights;
 
 namespace {
 
-constexpr int kSampleRate = 16000;
-constexpr float kQuiet = 0.001f;   // -60 dBFS
+constexpr int modelSampleRate = 16000;
+constexpr float quiet = 0.001f;   // -60 dBFS
 
 } // namespace
 
@@ -46,7 +46,7 @@ struct NetLipSyncProvider::State {
     }
 
     void reset() {
-        resampler.reset(inputRate, kSampleRate);
+        resampler.reset(inputRate, modelSampleRate);
         heard.assign(context - step, 0.0f);   // a reply begins after silence
     }
 
@@ -78,7 +78,7 @@ bool NetLipSyncProvider::initialize(const va::audio::AudioConfig& audioConfig) {
     return true;
 }
 
-int NetLipSyncProvider::frameStepMs() const { return _state ? static_cast<int>(_state->step * 1000 / kSampleRate) : 20; }
+int NetLipSyncProvider::frameStepMs() const { return _state ? static_cast<int>(_state->step * 1000 / modelSampleRate) : 20; }
 int NetLipSyncProvider::latencyMs() const { return _state ? _state->lookAheadMs : 0; }
 void NetLipSyncProvider::reset() {
     if (_state) _state->reset();
@@ -94,23 +94,23 @@ std::vector<VisemeWeights> NetLipSyncProvider::process(const float* samples, siz
     const std::array<int64_t, 2> shape{1, static_cast<int64_t>(state.context + (count - 1) * state.step)};
     const auto memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     const auto audio = Ort::Value::CreateTensor<float>(memory, state.heard.data(), static_cast<size_t>(shape[1]), shape.data(), shape.size());
-    constexpr const char* kInput = "audio";
-    constexpr const char* kOutput = "weights";
-    const auto outputs = state.session.Run(Ort::RunOptions{nullptr}, &kInput, &audio, 1, &kOutput, 1);
-    if (outputs[0].GetTensorTypeAndShapeInfo().GetElementCount() != count * kVisemeCount) throw std::runtime_error("LipSyncNet: the model gives other shapes");
+    constexpr const char* inputName = "audio";
+    constexpr const char* outputName = "weights";
+    const auto outputs = state.session.Run(Ort::RunOptions{nullptr}, &inputName, &audio, 1, &outputName, 1);
+    if (outputs[0].GetTensorTypeAndShapeInfo().GetElementCount() != count * visemeCount) throw std::runtime_error("LipSyncNet: the model gives other shapes");
 
     std::vector<VisemeWeights> shapes(count);
     const float* weights = outputs[0].GetTensorData<float>();
     for (auto& mouth : shapes) {
-        std::copy_n(weights, kVisemeCount, mouth.begin());
-        weights += kVisemeCount;
+        std::copy_n(weights, visemeCount, mouth.begin());
+        weights += visemeCount;
     }
     // After a voice that stops dead the net goes on with its last sound for up to 0.4 s: where it is quiet for
     // the look-ahead before a shape and after it, the mouth is closed. The gap inside a "p" or a "t" is shorter.
-    const size_t around = 2 * static_cast<size_t>(state.lookAheadMs * kSampleRate / 1000) + state.step;
+    const size_t around = 2 * static_cast<size_t>(state.lookAheadMs * modelSampleRate / 1000) + state.step;
     for (size_t i = 0; i < count; ++i) {
         const auto end = state.heard.begin() + static_cast<std::ptrdiff_t>(state.context + i * state.step);
-        if (std::any_of(end - static_cast<std::ptrdiff_t>(std::min(around, state.context)), end, [](float sample) { return std::fabs(sample) > kQuiet; })) continue;
+        if (std::any_of(end - static_cast<std::ptrdiff_t>(std::min(around, state.context)), end, [](float sample) { return std::fabs(sample) > quiet; })) continue;
         shapes[i].fill(0.0f);
         shapes[i][static_cast<size_t>(va::audio::Viseme::Silence)] = 1.0f;
     }

@@ -47,7 +47,7 @@ protected:
 };
 
 // The volume: 0 to the max a tool gives ($session.audio.max), step 2. "set to N" clamps.
-constexpr const char* kVolume = R"agent(
+constexpr const char* volume = R"agent(
 start_flow: "main"
 session_params { name: "audio" type: STRUCT default { struct_value { fields { key: "max" value { number_value: 15 } } } } }
 session_params { name: "volume" type: NUMBER default { number_value: 10 } min: "0" max: "$session.audio.max" step: "2"
@@ -78,25 +78,25 @@ flows { name: "main" start_page: "idle" pages { name: "idle"
 )agent";
 
 TEST_F(BoundedValuesTest, IncreaseAndDecreaseByTheStepWithinTheBounds) {
-    start(kVolume);
+    start(volume);
     EXPECT_EQ(say("louder").text, "Volume 12.");
     EXPECT_EQ(say("louder").text, "Volume 14.");
     EXPECT_EQ(say("louder").text, "Volume 15.") << "14 + 2 stops at the max, 15";
     const auto atMax = say("louder");
-    EXPECT_EQ(atMax.event, kEventAtLimit);
+    EXPECT_EQ(atMax.event, eventAtLimit);
     EXPECT_EQ(atMax.text, "That's as loud as it goes.") << "the page's at-limit handler; \"Volume\" isn't said";
     EXPECT_EQ(number("volume"), 15);
     EXPECT_EQ(say("quieter").text, "Volume 13.");
 }
 
 TEST_F(BoundedValuesTest, ByOverridesTheStep) {
-    start(kVolume);
+    start(volume);
     EXPECT_EQ(say("much louder").text, "Volume 15.") << "10 + 5";
-    EXPECT_EQ(say("much louder").event, kEventAtLimit);
+    EXPECT_EQ(say("much louder").event, eventAtLimit);
 }
 
 TEST_F(BoundedValuesTest, BoundsAreReadWhenUsed) {
-    start(kVolume);
+    start(volume);
     Value audio;
     (*audio.mutable_struct_value()->mutable_fields())["max"].set_number_value(25);
     ASSERT_TRUE(_conversation->setSessionParam("audio", audio));
@@ -105,34 +105,34 @@ TEST_F(BoundedValuesTest, BoundsAreReadWhenUsed) {
 }
 
 TEST_F(BoundedValuesTest, ClampTakesTheNearestBound) {
-    start(kVolume);
+    start(volume);
     EXPECT_EQ(say("volume 50").text, "Volume 15.");
     EXPECT_EQ(say("volume 7").text, "Volume 7.");
 }
 
 TEST_F(BoundedValuesTest, RejectKeepsTheValueAndRaisesOutOfRange) {
-    start(kVolume);
+    start(volume);
     const auto refused = say("strict 50");
-    EXPECT_EQ(refused.event, kEventOutOfRange);
+    EXPECT_EQ(refused.event, eventOutOfRange);
     EXPECT_EQ(refused.text, "That goes from 1 to 10.") << "no handler: the engine's words; the steps after it don't run";
     EXPECT_EQ(number("strict"), 5) << "the value it had";
     EXPECT_EQ(say("strict 8").text, "Strict 8.");
 }
 
 TEST_F(BoundedValuesTest, AllowKeepsTheValueAsGiven) {
-    start(kVolume);
+    start(volume);
     EXPECT_EQ(say("loose 50").text, "Loose 50.") << "out_of_range unset is ALLOW: bounds only for increase and decrease";
 }
 
 TEST_F(BoundedValuesTest, BoundsAreReadInReplies) {
-    start(kVolume);
+    start(volume);
     EXPECT_EQ(say("volume status").text, "0 to 15, step 2, at the max: false.");
     say("volume 15");
     EXPECT_EQ(say("volume status").text, "0 to 15, step 2, at the max: true.");
 }
 
 // Screen brightness: levels in order, synonyms, attributes for the device; and fan modes that wrap.
-constexpr const char* kLevels = R"agent(
+constexpr const char* levels = R"agent(
 start_flow: "main"
 entity_types { name: "level" list {
   values { value: "dim"  synonyms: ["dark", "lowest"] attributes { fields { key: "percent" value { number_value: 5 } } } }
@@ -164,20 +164,20 @@ flows { name: "main" start_page: "idle" pages { name: "idle"
 )agent";
 
 TEST_F(BoundedValuesTest, AnEnumMovesAlongItsValues) {
-    start(kLevels);
+    start(levels);
     EXPECT_EQ(say("brighter").text, "Brightness high, 100 percent.");
     const auto atMax = say("brighter");
-    EXPECT_EQ(atMax.event, kEventAtLimit);
+    EXPECT_EQ(atMax.event, eventAtLimit);
     EXPECT_EQ(atMax.text, "It's already at high.") << "no handler: the engine's words";
     EXPECT_EQ(say("dimmer").text, "Brightness mid.");
     say("dimmer");
     say("dimmer");
     EXPECT_EQ(text("brightness"), "dim");
-    EXPECT_EQ(say("dimmer").event, kEventAtLimit);
+    EXPECT_EQ(say("dimmer").event, eventAtLimit);
 }
 
 TEST_F(BoundedValuesTest, ASynonymIsStoredAsItsValue) {
-    start(kLevels);
+    start(levels);
     EXPECT_EQ(say("brightness half").text, "Brightness mid, level 3 of 4.");
     EXPECT_EQ(say("brightness dark").text, "Brightness dim, level 1 of 4.");
     std::string error;
@@ -186,19 +186,19 @@ TEST_F(BoundedValuesTest, ASynonymIsStoredAsItsValue) {
 }
 
 TEST_F(BoundedValuesTest, AValueNotAmongTheEnumsIsRefused) {
-    start(kLevels);
+    start(levels);
     EXPECT_EQ(say("brightness to anything").text, "Brightness mid.") << "ALLOW: refused, logged, the value it had";
     std::string error;
     EXPECT_FALSE(_conversation->setSessionParam("brightness", stringValue("blinding"), &error));
     EXPECT_NE(error.find("isn't one of"), std::string::npos) << error;
     const auto refused = say("picky");
-    EXPECT_EQ(refused.event, kEventOutOfRange) << "REJECT: the event";
+    EXPECT_EQ(refused.event, eventOutOfRange) << "REJECT: the event";
     EXPECT_EQ(refused.text, "That goes from dim to high.");
     EXPECT_EQ(text("picky"), "low");
 }
 
 TEST_F(BoundedValuesTest, WrapGoesRound) {
-    start(kLevels);
+    start(levels);
     EXPECT_EQ(say("next mode").text, "Mode cool.");
     EXPECT_EQ(say("next mode").text, "Mode heat.");
     EXPECT_EQ(say("next mode").text, "Mode auto.") << "past the last: the first";
@@ -206,7 +206,7 @@ TEST_F(BoundedValuesTest, WrapGoesRound) {
 }
 
 TEST_F(BoundedValuesTest, IndexOfFindsAValueInAList) {
-    start(kLevels);
+    start(levels);
     const auto expression = Expression::parse("index_of($bounds.brightness.values, 'high')");
     ASSERT_NE(expression, nullptr);
     const Lookup none = [](const Path&) { return nullValue(); };

@@ -20,7 +20,7 @@ std::string inQuotes(const std::string& text) { return "\"" + text + "\""; }
 
 // How alike a word must be to a value's, inside a span an entity model marked as that entity,
 // unless the entity sets its own min_similarity.
-constexpr float kInSpanSimilarity = 0.6f;
+constexpr float defaultInSpanSimilarity = 0.6f;
 
 bool isDigits(const std::string& word, bool decimals) {
     bool digit = false, point = false;
@@ -66,7 +66,7 @@ std::string upper(std::string text) {
 }
 
 bool isSystem(const std::string& name) {
-    return std::any_of(std::begin(kSystemEntities), std::end(kSystemEntities), [&](const char* system) { return name == system; });
+    return std::any_of(std::begin(systemEntities), std::end(systemEntities), [&](const char* system) { return name == system; });
 }
 
 std::string withoutAt(const std::string& reference) { return !reference.empty() && reference[0] == '@' ? reference.substr(1) : reference; }
@@ -307,7 +307,7 @@ std::vector<EntityMatch> EntityCatalog::matches(const std::string& name, const s
                 // decide, so a looser likeness does ("tyers" for "tyres"), fuzzy off excepted. An
                 // entity's own min_similarity holds there too: a name the model marks that isn't a
                 // contact ("jimmy") mustn't become the nearest one ("mommy").
-                const float inSpanSimilarity = matching.has_min_similarity() ? minSimilarity : std::min(minSimilarity, kInSpanSimilarity);
+                const float inSpanSimilarity = matching.has_min_similarity() ? minSimilarity : std::min(minSimilarity, defaultInSpanSimilarity);
                 if (spans && minSimilarity < 1.0f)
                     for (const auto& spot : nlu::findPhrase(words, phraseWords, inSpanSimilarity)) add(spot);
                 if (matching.phonetic())   // "Catherine" for "Katherine", "Schmidt" for "Smith"
@@ -324,11 +324,11 @@ std::vector<EntityMatch> EntityCatalog::matches(const std::string& name, const s
         const auto& pattern = entity->pattern();
         const auto regex = _patterns.find(name);
         if (regex == _patterns.end()) return {};
-        constexpr size_t kMaxWords = 16;
+        constexpr size_t maxWords = 16;
         for (size_t start = 0; start < words.size(); ++start) {
             std::string candidate;
             std::optional<EntityMatch> longest;
-            for (size_t length = 1; length <= kMaxWords && start + length <= words.size(); ++length) {
+            for (size_t length = 1; length <= maxWords && start + length <= words.size(); ++length) {
                 const auto& word = words[start + length - 1];
                 if (pattern.spelled()) {
                     std::optional<std::string> spelled;   // "alpha" → "a", "five" → "5", "ab" → "ab"

@@ -65,6 +65,9 @@ public:
     /** Words the assistant said that the LLM didn't write (the app's say()): in its history, as
      *  the agent's replies are. Thread-safe. */
     void noteSaid(const std::string& text);
+    /** Rounds of tool calls the LLM may ask for in one turn, against endless loops; 5 by default.
+     *  Set before the pipeline starts. */
+    void setMaxToolCallDepth(int rounds) { _maxToolCallDepth = rounds; }
     void setHistoryEnabled(bool enabled);
     void clearHistory();
     void setMaxHistoryLength(size_t maxMessages);
@@ -248,7 +251,7 @@ private:
     void pushSpeech(const std::string& text, bool isFinal, bool isExpecting = false,
                     std::vector<transport::TextFrame::Choice> choices = {});
     std::atomic<int> _toolCallDepth{0};
-    static constexpr int kMaxToolCallDepth = 5;
+    int _maxToolCallDepth = 5;
 
     std::atomic<int> _pendingToolCount{0};
     std::vector<std::pair<std::string,std::string>> _collectedToolResults;

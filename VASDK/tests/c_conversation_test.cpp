@@ -36,7 +36,7 @@ struct Seen {
     std::string flow, page, rendered, replySoFar;
 };
 
-const char* kAgent = R"(
+const char* agentDefinition = R"(
   start_flow: "main"
   session_params { name: "tier" }
   entity_types { name: "contact" dynamic: true list { values { value: "nobody" } } }
@@ -88,7 +88,7 @@ int main() {
     vasdk_registry* registry = vasdk_registry_create();
     check(vasdk_registry_add_page_type(registry, "probe", nullptr, probeEnter, probeTurn, &seen), "a page type registers");
     char* error = nullptr;
-    vasdk_agent* agent = vasdk_agent_parse(kAgent, std::string(kAgent).size(), VASDK_FORMAT_TEXT, registry, &error);
+    vasdk_agent* agent = vasdk_agent_parse(agentDefinition, std::string(agentDefinition).size(), VASDK_FORMAT_TEXT, registry, &error);
     check(agent != nullptr, std::string("the agent compiles: ") + (error ? error : ""));
     vasdk_free(error);
     error = nullptr;

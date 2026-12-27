@@ -24,15 +24,15 @@ using va::thirdparty::turn::Turn1MiniProvider;
 using va::thirdparty::turn::Turn1MiniStream;
 using Decision = va::audio::TurnDetectionProvider::Decision;
 
-constexpr int kRate = 16000;
-constexpr int kSteps = 30;
-constexpr double kSpeechSeconds = 3.0;
+constexpr int testSampleRate = 16000;
+constexpr int steps = 30;
+constexpr double speechSeconds = 3.0;
 // The golden comes from the same ONNX Runtime version (gen_scores_golden.py): the same scores on x86-64.
 // The int8 graph's integer kernels differ by CPU and by version: 0.0046 on Arm (Pixel 9 Pro XL),
 // 0.0106 on a GitHub linux-x64 runner, 0.0012 for ONNX Runtime 1.31. A state handled wrong moves
 // the scores by about 0.4, far beyond either bound.
-constexpr float kTolerance = 3e-2f;
-constexpr float kStateEffect = 0.2f;
+constexpr float tolerance = 3e-2f;
+constexpr float stateEffect = 0.2f;
 
 int failures = 0;
 
@@ -45,17 +45,17 @@ void check(bool ok, const std::string& what) {
 // falling over the last 0.6 s) on a faint noise floor, then the noise floor alone
 std::vector<float> signal() {
     std::vector<float> samples;
-    samples.reserve(static_cast<size_t>(kSteps) * Turn1MiniStream::kStepSamples);
+    samples.reserve(static_cast<size_t>(steps) * Turn1MiniStream::stepSamples);
     double phase = 0.0;
     unsigned long long seed = 1;
     const double pi = std::acos(-1.0);
-    for (int i = 0; i < kSteps * Turn1MiniStream::kStepSamples; ++i) {
-        const double t = static_cast<double>(i) / kRate;
+    for (int i = 0; i < steps * Turn1MiniStream::stepSamples; ++i) {
+        const double t = static_cast<double>(i) / testSampleRate;
         seed = (1103515245ULL * seed + 12345ULL) % 2147483648ULL;
         double value = (static_cast<double>(seed) / 2147483648.0 - 0.5) * 0.002;
-        if (t < kSpeechSeconds) {
+        if (t < speechSeconds) {
             const double f0 = t < 2.4 ? 140.0 : 140.0 - 50.0 * (t - 2.4) / 0.6;
-            phase += 2.0 * pi * f0 / kRate;
+            phase += 2.0 * pi * f0 / testSampleRate;
             const double envelope = 0.5 * (1.0 - std::cos(2.0 * pi * 4.0 * t));
             double voice = 0.0;
             for (int k = 1; k <= 10; ++k) voice += std::sin(k * phase) / k;
@@ -100,7 +100,7 @@ float largestDifference(const std::vector<float>& a, const std::vector<float>& b
 // ---- The provider, fed as TurnDetectionProcessor feeds it: VAD states and offset-only audio frames ----
 
 struct Feed {
-    std::shared_ptr<va::AudioRingBuffer> ring = std::make_shared<va::AudioRingBuffer>(30 * kRate, static_cast<int>(sizeof(short)));
+    std::shared_ptr<va::AudioRingBuffer> ring = std::make_shared<va::AudioRingBuffer>(30 * testSampleRate, static_cast<int>(sizeof(short)));
     uint64_t absolute = 0;
 
     std::shared_ptr<va::transport::AudioFrame> audio(const std::vector<float>& samples, size_t at, size_t count) {
@@ -111,7 +111,7 @@ struct Feed {
         frame->ringbufferOffset = static_cast<uint64_t>(ring->getOffset());
         ring->write(reinterpret_cast<const char*>(pcm.data()), 0, static_cast<int>(count));
         frame->numSamples = static_cast<uint32_t>(count);
-        frame->sampleRate = kRate;
+        frame->sampleRate = testSampleRate;
         frame->channels = 1;
         frame->sampleSizeInBytes = sizeof(short);
         frame->format = static_cast<int>(va::audio::AudioFormat::SHORT);
@@ -128,7 +128,7 @@ std::shared_ptr<va::transport::VADStateFrame> vad(va::transport::VADState state)
     return frame;
 }
 
-va::audio::AudioConfig mono16k() { return {kRate, va::audio::AudioFormat::SHORT, 1}; }
+va::audio::AudioConfig mono16k() { return {testSampleRate, va::audio::AudioFormat::SHORT, 1}; }
 
 // Plays the signal in 100 ms frames: STARTING at 0, PAUSED after the voice, ENDING 0.5 s later, ENDED
 // 0.5 s after that. Returns the time (s) of the first TURN_END and whether it came during the pause.
@@ -139,23 +139,23 @@ struct Played {
 };
 
 Played play(Turn1MiniProvider& provider, Feed& feed, const std::vector<float>& audio, bool agentIsSpeaking) {
-    constexpr size_t kFrame = kRate / 10;
+    constexpr size_t frameSamples = testSampleRate / 10;
     Played played;
     auto state = va::transport::VADState::QUIET;
-    for (size_t at = 0; at + kFrame <= audio.size(); at += kFrame) {
-        const double time = static_cast<double>(at + kFrame) / kRate;
+    for (size_t at = 0; at + frameSamples <= audio.size(); at += frameSamples) {
+        const double time = static_cast<double>(at + frameSamples) / testSampleRate;
         auto next = state;
         if (state == va::transport::VADState::QUIET) next = va::transport::VADState::STARTING;
         else if (state == va::transport::VADState::STARTING) next = va::transport::VADState::ONGOING;
-        if (next == va::transport::VADState::ONGOING && time > kSpeechSeconds) next = va::transport::VADState::PAUSED;
-        if (next == va::transport::VADState::PAUSED && time >= kSpeechSeconds + 0.5) next = va::transport::VADState::ENDING;
-        if (next == va::transport::VADState::ENDING && time >= kSpeechSeconds + 1.0) next = va::transport::VADState::ENDED;
+        if (next == va::transport::VADState::ONGOING && time > speechSeconds) next = va::transport::VADState::PAUSED;
+        if (next == va::transport::VADState::PAUSED && time >= speechSeconds + 0.5) next = va::transport::VADState::ENDING;
+        if (next == va::transport::VADState::ENDING && time >= speechSeconds + 1.0) next = va::transport::VADState::ENDED;
         if (next != state) {
             state = next;
             const auto evaluation = provider.evaluate(vad(state), agentIsSpeaking);
             if (evaluation.decision == Decision::TURN_START) played.startType = evaluation.type;
         }
-        const auto evaluation = provider.evaluate(feed.audio(audio, at, kFrame), agentIsSpeaking);
+        const auto evaluation = provider.evaluate(feed.audio(audio, at, frameSamples), agentIsSpeaking);
         if (evaluation.decision == Decision::TURN_END && played.endAt < 0) {
             played.endAt = time;
             played.inPause = state == va::transport::VADState::PAUSED || state == va::transport::VADState::ENDING;
@@ -189,7 +189,7 @@ int main(int argc, char** argv) {
         return 77;
     }
     const auto golden = readGolden(argv[2]);
-    if (golden.size() != static_cast<size_t>(kSteps * Turn1MiniStream::kScoresPerStep)) {
+    if (golden.size() != static_cast<size_t>(steps * Turn1MiniStream::scoresPerStep)) {
         std::printf("can't read %s\n", argv[2]);
         return 2;
     }
@@ -203,14 +203,14 @@ int main(int argc, char** argv) {
     }
     const auto chunked = run(stream, audio, 1000);
     const float parity = largestDifference(chunked, golden);
-    check(parity < kTolerance, "scores match the reference streaming loop (largest difference " + std::to_string(parity) + ")");
+    check(parity < tolerance, "scores match the reference streaming loop (largest difference " + std::to_string(parity) + ")");
 
     stream.reset();
     const auto whole = run(stream, audio, audio.size());
     check(whole == chunked, "1,000-sample chunks give the same scores as one push");
 
     stream.reset();
-    const auto again = run(stream, audio, Turn1MiniStream::kStepSamples);
+    const auto again = run(stream, audio, Turn1MiniStream::stepSamples);
     check(again == whole, "reset() starts a stream as fresh as a new one");
 
     // A score between two steps doesn't touch the stream's state
@@ -225,19 +225,19 @@ int main(int argc, char** argv) {
 
     // The state carries the context: without it, the scores move
     std::vector<float> stateless;
-    for (size_t at = 0; at < audio.size(); at += Turn1MiniStream::kStepSamples) {
+    for (size_t at = 0; at < audio.size(); at += Turn1MiniStream::stepSamples) {
         stream.reset();
-        stream.push(audio.data() + at, Turn1MiniStream::kStepSamples, &stateless);
+        stream.push(audio.data() + at, Turn1MiniStream::stepSamples, &stateless);
     }
     const float withoutState = largestDifference(stateless, golden);
-    check(withoutState > kStateEffect, "dropping the state changes the scores (by " + std::to_string(withoutState) + ")");
+    check(withoutState > stateEffect, "dropping the state changes the scores (by " + std::to_string(withoutState) + ")");
 
     // Time per step, one thread
     stream.reset();
     std::vector<double> milliseconds;
-    for (size_t at = 0; at < audio.size(); at += Turn1MiniStream::kStepSamples) {
+    for (size_t at = 0; at < audio.size(); at += Turn1MiniStream::stepSamples) {
         const auto start = std::chrono::steady_clock::now();
-        stream.push(audio.data() + at, Turn1MiniStream::kStepSamples);
+        stream.push(audio.data() + at, Turn1MiniStream::stepSamples);
         milliseconds.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
     }
     std::sort(milliseconds.begin() + 1, milliseconds.end());   // the first step warms up
@@ -256,7 +256,7 @@ int main(int argc, char** argv) {
         Feed feed;
         auto turn = provider(model, feed, 1.0f, 0.0f, true);
         const auto played = turn ? play(*turn, feed, audio, false) : Played{};
-        check(turn && played.inPause && played.endAt > kSpeechSeconds && played.endAt <= kSpeechSeconds + 0.2,
+        check(turn && played.inPause && played.endAt > speechSeconds && played.endAt <= speechSeconds + 0.2,
               "a pause threshold of 0 ends the turn on the pause's first frame");
         check(played.startType == va::transport::TurnStateFrame::TurnType::NORMAL, "the user starts a NORMAL turn");
     }
@@ -264,7 +264,7 @@ int main(int argc, char** argv) {
         Feed feed;
         auto turn = provider(model, feed, 0.0f, 0.0f, false);
         const auto played = turn ? play(*turn, feed, audio, true) : Played{};
-        check(turn && !played.inPause && played.endAt >= kSpeechSeconds + 1.0 && played.endAt <= kSpeechSeconds + 1.2,
+        check(turn && !played.inPause && played.endAt >= speechSeconds + 1.0 && played.endAt <= speechSeconds + 1.2,
               "without evaluate_on_pause, the turn ends only after the VAD's end");
         check(played.startType == va::transport::TurnStateFrame::TurnType::INTERRUPT, "speech over the agent starts an INTERRUPT");
     }

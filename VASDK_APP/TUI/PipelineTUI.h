@@ -79,7 +79,7 @@ private:
 
     std::string             _status = "Initializing...";
     std::deque<std::string> _logs;
-    static constexpr size_t kMaxLogs = 8;
+    static constexpr size_t maxLogs = 8;
 
     uint64_t _initialTimestamp = 0; // for relative timestamps in logs
 };

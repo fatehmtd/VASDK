@@ -8,7 +8,7 @@
 namespace va::thirdparty::tts::neutts {
 
 /// Text weight of about 20 s of speech: libneutts speaks at most 30 s a call.
-constexpr size_t kMaxTextWeight = 300;
+constexpr size_t maxTextWeight = 300;
 
 /**
  * @brief Cuts UTF-8 text into pieces of at most `maxWeight`, each spoken by its own libneutts call.
@@ -20,7 +20,7 @@ constexpr size_t kMaxTextWeight = 300;
  * ASCII . , ; : ! ? counts only before a space, so 3.14 and 10:30 stay whole. Empty pieces are
  * dropped.
  */
-std::vector<std::string> splitText(const std::string& text, size_t maxWeight = kMaxTextWeight);
+std::vector<std::string> splitText(const std::string& text, size_t maxWeight = maxTextWeight);
 
 } // namespace va::thirdparty::tts::neutts
 

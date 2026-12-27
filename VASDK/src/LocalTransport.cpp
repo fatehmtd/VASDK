@@ -257,9 +257,9 @@ std::shared_ptr<AudioFrame> LocalTransport::bufferToFrame(const char*buffer, uin
     return frame;
 }
 
-bool LocalTransport::enablePlaybackReference() {
+bool LocalTransport::enablePlaybackReference(const audio::PlaybackReferenceOptions& options) {
     if (!_audioSink) return false;
-    auto reference = std::make_shared<audio::PlaybackReference>(_outputAudioConfig, _inputAudioConfig);
+    auto reference = std::make_shared<audio::PlaybackReference>(_outputAudioConfig, _inputAudioConfig, options);
     if (!_audioSink->setReferenceCallback([reference](const char* data, size_t bytes) { reference->write(data, bytes); }))
         return false;
     _playbackReference = std::move(reference);

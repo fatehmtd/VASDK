@@ -14,8 +14,8 @@ namespace va::thirdparty::turn {
 
 namespace {
 
-constexpr const char* kAudioInput = "audio";
-constexpr const char* kScoresOutput = "probs";
+constexpr const char* audioInput = "audio";
+constexpr const char* scoresOutput = "probs";
 
 size_t elementCount(const std::vector<int64_t>& shape) {
     size_t count = 1;
@@ -52,9 +52,9 @@ bool Turn1MiniStream::initialize() {
     }
 
     // Bind by name: audio + state_<name> in, probs + new_state_<name> out
-    _inputNameStorage = {kAudioInput};
-    _outputNameStorage = {kScoresOutput};
-    for (const char* state : kStateNames) {
+    _inputNameStorage = {audioInput};
+    _outputNameStorage = {scoresOutput};
+    for (const char* state : stateNames) {
         _inputNameStorage.push_back(std::string("state_") + state);
         _outputNameStorage.push_back(std::string("new_state_") + state);
     }
@@ -81,8 +81,8 @@ bool Turn1MiniStream::initialize() {
             return false;
         }
         if (i == 0) {
-            if (elementCount(shape) != static_cast<size_t>(kStepSamples)) {
-                spdlog::error("[Turn1Mini] input 'audio' takes {} samples, not {}", elementCount(shape), kStepSamples);
+            if (elementCount(shape) != static_cast<size_t>(stepSamples)) {
+                spdlog::error("[Turn1Mini] input 'audio' takes {} samples, not {}", elementCount(shape), stepSamples);
                 return false;
             }
         } else {
@@ -101,7 +101,7 @@ bool Turn1MiniStream::initialize() {
     for (const auto& name : _outputNameStorage) _outputNames.push_back(name.c_str());
 
     _memoryInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
-    _stepAudio.assign(kStepSamples, 0.0f);
+    _stepAudio.assign(stepSamples, 0.0f);
     reset();
     return true;
 }
@@ -109,7 +109,7 @@ bool Turn1MiniStream::initialize() {
 void Turn1MiniStream::reset() {
     if (!_session) return;
     _inputs.clear();
-    const std::array<int64_t, 2> audioShape = {1, kStepSamples};
+    const std::array<int64_t, 2> audioShape = {1, stepSamples};
     _inputs.push_back(Ort::Value::CreateTensor<float>(_memoryInfo, _stepAudio.data(), _stepAudio.size(),
                                                       audioShape.data(), audioShape.size()));
     Ort::AllocatorWithDefaultOptions allocator;
@@ -127,9 +127,9 @@ float Turn1MiniStream::runStep(bool keepState, std::vector<float>* scores) {
     auto outputs = _session->Run(Ort::RunOptions{nullptr}, _inputNames.data(), _inputs.data(), _inputs.size(),
                                  _outputNames.data(), _outputNames.size());
     const float* stepScores = outputs[0].GetTensorData<float>();
-    const float now = stepScores[kScoresPerStep - 1];
+    const float now = stepScores[scoresPerStep - 1];
     if (!keepState) return now;
-    if (scores) scores->insert(scores->end(), stepScores, stepScores + kScoresPerStep);
+    if (scores) scores->insert(scores->end(), stepScores, stepScores + scoresPerStep);
     // The new state is the next step's state, unchanged
     for (size_t i = 1; i < outputs.size(); ++i) _inputs[i] = std::move(outputs[i]);
     _lastScore = now;
@@ -140,12 +140,12 @@ int Turn1MiniStream::push(const float* samples, size_t count, std::vector<float>
     if (!_session || !samples) return 0;
     int steps = 0;
     while (count > 0) {
-        const size_t take = std::min(count, static_cast<size_t>(kStepSamples) - _pending);
+        const size_t take = std::min(count, static_cast<size_t>(stepSamples) - _pending);
         std::memcpy(_stepAudio.data() + _pending, samples, take * sizeof(float));
         _pending += take;
         samples += take;
         count -= take;
-        if (_pending == static_cast<size_t>(kStepSamples)) {
+        if (_pending == static_cast<size_t>(stepSamples)) {
             runStep(true, scores);
             _pending = 0;
             ++steps;

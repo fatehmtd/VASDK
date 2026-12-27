@@ -584,9 +584,9 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
     // than hardcoded so this stays correct if a format's markers ever change or
     // a new format adopts the same convention. Empty for formats with no such
     // wrapper (JSON tool calls have no markers to watch for).
-    const auto [kToolCallStart, kToolCallEnd] =
+    const auto [toolCallStart, toolCallEnd] =
         va::llm::PromptTemplate::create(getPromptChatFormat())->toolCallTags();
-    const bool hasToolCallTags = !kToolCallStart.empty();
+    const bool hasToolCallTags = !toolCallStart.empty();
 
     // The mid-gen chunker below has no idea what a tool call looks like - it
     // just splits on punctuation for low-latency TTS streaming - so once the
@@ -604,13 +604,13 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
     llama_token bannedToolCallToken = -1;
     const bool forcingFinalAnswer = _forcingFinalAnswer.load(std::memory_order_relaxed);
     if (forcingFinalAnswer && hasToolCallTags) {
-        const auto markerTokens = Impl::tokenize(vocab, kToolCallStart, false, true);
+        const auto markerTokens = Impl::tokenize(vocab, toolCallStart, false, true);
         if (markerTokens.size() == 1) {
             bannedToolCallToken = markerTokens[0];
         } else {
             spdlog::warn("[LlamaCppTransport] Tool-call start marker '{}' is not a "
                          "single token ({}) - cannot suppress tool calls this turn",
-                         kToolCallStart, markerTokens.size());
+                         toolCallStart, markerTokens.size());
         }
     }
 
@@ -661,7 +661,7 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
             response.append(piece, static_cast<size_t>(n_piece));
 
             if (hasToolCallTags && !toolCallStarted &&
-                response.find(kToolCallStart) != std::string::npos) {
+                response.find(toolCallStart) != std::string::npos) {
                 toolCallStarted = true;
             }
 
@@ -722,16 +722,16 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
     //    When present, emit any speech text (before OR after the markers) as a
     //    final TextFrame, parse the JSON array, and emit one ToolCallFrame per
     //    tool. The normal tail-frame path is skipped entirely.
-    //    (kToolCallStart/kToolCallEnd declared above, before the generation loop.)
+    //    (toolCallStart/toolCallEnd declared above, before the generation loop.)
     // -------------------------------------------------------------------------
 
-    const size_t tcStart = hasToolCallTags ? response.find(kToolCallStart) : std::string::npos;
+    const size_t tcStart = hasToolCallTags ? response.find(toolCallStart) : std::string::npos;
     if (tcStart != std::string::npos) {
-        const size_t tcEnd = response.find(kToolCallEnd, tcStart);
+        const size_t tcEnd = response.find(toolCallEnd, tcStart);
         if (tcEnd != std::string::npos) {
             // Collect any speech text surrounding the tool call markers.
             const std::string preSpeech  = response.substr(0, tcStart);
-            const size_t      afterEnd   = tcEnd + kToolCallEnd.size();
+            const size_t      afterEnd   = tcEnd + toolCallEnd.size();
             const std::string postSpeech = afterEnd < response.size()
                                                ? response.substr(afterEnd)
                                                : std::string{};
@@ -748,8 +748,8 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
             // the first end marker (e.g. "[tool()]<|tool_call_end|>"); anything
             // still containing a marker is not speech - drop it rather than
             // handing it to TTS to be read aloud.
-            if (speechPart.find(kToolCallStart) != std::string::npos ||
-                speechPart.find(kToolCallEnd)   != std::string::npos) {
+            if (speechPart.find(toolCallStart) != std::string::npos ||
+                speechPart.find(toolCallEnd)   != std::string::npos) {
                 spdlog::warn("[LlamaCppTransport] Dropping malformed speech text "
                              "around tool call: \"{}\"", speechPart);
                 speechPart.clear();
@@ -779,7 +779,7 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
             }
 
             // Parse the JSON array between the tokens.
-            const size_t jsonStart = tcStart + kToolCallStart.size();
+            const size_t jsonStart = tcStart + toolCallStart.size();
             const std::string toolJson = response.substr(jsonStart, tcEnd - jsonStart);
             try {
                 auto arr = nlohmann::json::parse(toolJson);
@@ -816,7 +816,7 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
             // backstop above), so keeping the call visible is safe.
             // The speech text is sent to TTS but excluded from history.
             addMessageToHistory(va::llm::MessageRole::ASSISTANT,
-                                kToolCallStart + toolJson + kToolCallEnd);
+                                toolCallStart + toolJson + toolCallEnd);
             // The KV cache contains the raw generated tokens (speech + tool-call markers),
             // but cachedFormattedLen would only cover the speech part via the chat template.
             // These are different byte sequences, so incremental decoding would misalign.

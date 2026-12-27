@@ -19,6 +19,13 @@ struct LibDataChannelWebRtcOptions {
      *  signaling: startSignalingServer(signalingPort, signalingHost, page). */
     uint16_t signalingPort = 8080;
     std::string signalingHost = "127.0.0.1";
+    /** The answer waits this long for the network addresses (ICE), then goes with those it has. */
+    int gatheringTimeoutMs = 10000;
+    /** A connected peer that sends no audio for this long is gone and dropped. Browsers send
+     *  continuously, even muted; ICE itself takes about 30 s to notice. */
+    int mediaTimeoutMs = 5000;
+    /** Lost packets (20 ms each from a browser) made up for in a row; the rest of a gap is skipped. */
+    int maxConcealedPackets = 5;
 };
 
 /**
@@ -46,7 +53,7 @@ public:
 
     /**
      * @brief Answer a remote SDP offer, replacing any peer that is not yet connected.
-     * Blocks until ICE gathering completes (up to ~10 s) so the answer carries all candidates.
+     * Blocks until ICE gathering completes (up to gatheringTimeoutMs) so the answer carries all candidates.
      * @return answer SDP, or empty if the offer is unusable, a peer is already connected,
      *         or open() has not been called
      */

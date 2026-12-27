@@ -48,7 +48,7 @@ extern "C" int fuzzWords(const uint8_t* data, size_t size) {
     const auto english = va::nlu::Language::builtIn();
     const va::flow::EntityCatalog catalog(std::make_shared<const va::nlu::Languages>(va::nlu::Languages({english})));
     const std::string said = text(data, size);
-    for (const char* entity : va::flow::kSystemEntities) (void)catalog.find(entity, said);
+    for (const char* entity : va::flow::systemEntities) (void)catalog.find(entity, said);
     (void)catalog.findAll(said);
     (void)english->speakable(said);
     return 0;

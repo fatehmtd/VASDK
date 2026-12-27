@@ -54,7 +54,7 @@ bool EvalData::audio(const vasdk::eval::Clip& clip, std::vector<short>& pcm, std
     va::audio::WavAudio wav;
     const auto path = (std::filesystem::path(_folder) / clip.path()).string();
     if (!va::audio::readWav(path, wav, error)) return false;
-    if (wav.sampleRate != kSampleRate || wav.channels != 1)
+    if (wav.sampleRate != clipSampleRate || wav.channels != 1)
         return fail(error, path + ": " + std::to_string(wav.sampleRate) + " Hz, " + std::to_string(wav.channels) + " channels; the set is 16 kHz mono");
     pcm = va::audio::toPcm16(wav.samples.data(), wav.samples.size());
     return true;
@@ -82,11 +82,11 @@ std::string locateData(const std::string& data, const std::string& store, const 
     options.manifest = text.str();
     va::ModelStore models(options);
     std::string reason;
-    if (models.status(kSetModel) != va::ModelStatus::Present && !models.pull(kSetModel, {}, &reason)) {
+    if (models.status(setModel) != va::ModelStatus::Present && !models.pull(setModel, {}, &reason)) {
         fail(error, "the evaluation data didn't download: " + reason);
         return {};
     }
-    return (std::filesystem::path(store) / kSetFolder).string();
+    return (std::filesystem::path(store) / setFolder).string();
 }
 
 } // namespace va::thirdparty::evaluation

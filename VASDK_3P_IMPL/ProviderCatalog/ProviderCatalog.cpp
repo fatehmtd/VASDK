@@ -532,6 +532,8 @@ void registerTts([[maybe_unused]] engine::ProviderRegistry& registry) {
             if (options.has_temperature()) pocket.temperature = options.temperature();
             if (options.has_silence_duration_seconds()) pocket.silenceDurationSeconds = options.silence_duration_seconds();
             if (options.has_decoder_batch_frames()) pocket.decoderBatchFrames = options.decoder_batch_frames();
+            if (options.has_max_chunk_tokens()) pocket.maxChunkTokens = options.max_chunk_tokens();
+            if (options.has_chunk_pause_seconds()) pocket.chunkPauseSeconds = options.chunk_pause_seconds();
             return configured(std::make_shared<tts::PocketVoiceSynthesisProvider>(pocket), context);
         },
         [](const LocalTtsOptions& shared) {
@@ -713,6 +715,9 @@ void registerWebRtc([[maybe_unused]] engine::ProviderRegistry& registry) {
             const std::string port = orEnvironment(options.port() ? std::to_string(options.port()) : "", "VASDK_WEBRTC_PORT");
             if (!port.empty()) webrtc.signalingPort = static_cast<uint16_t>(std::atoi(port.c_str()));
             if (!options.host().empty()) webrtc.signalingHost = options.host();
+            if (options.has_gathering_timeout_ms()) webrtc.gatheringTimeoutMs = options.gathering_timeout_ms();
+            if (options.has_media_timeout_ms()) webrtc.mediaTimeoutMs = options.media_timeout_ms();
+            if (options.has_max_concealed_packets()) webrtc.maxConcealedPackets = options.max_concealed_packets();
             const std::string page = orEnvironment(options.page(), "VASDK_WEBRTC_PAGE", VASDK_WEBRTC_DEMO_PAGE);
             auto peer = std::make_shared<transport::LibDataChannelWebRtcProvider>(webrtc);
             if (!peer->startSignalingServer(webrtc.signalingPort, webrtc.signalingHost, page)) return nullptr;
@@ -731,8 +736,12 @@ void registerAudioDevices([[maybe_unused]] engine::ProviderRegistry& registry) {
             if (options.has_buffer_seconds()) source.bufferSeconds = std::max(1, options.buffer_seconds());
             return std::make_shared<audio::MiniAudioSource>(source);
         });
-    registry.add<va::audio::GenericAudioSink>("miniaudio",
-        [](const ProviderContext&) -> std::shared_ptr<va::audio::GenericAudioSink> { return std::make_shared<audio::MiniAudioSink>(); });
+    registry.add<va::audio::GenericAudioSink, providers::MiniAudioOptions>("miniaudio",
+        [](const providers::MiniAudioOptions& options, const ProviderContext&) -> std::shared_ptr<va::audio::GenericAudioSink> {
+            audio::MiniAudioSinkOptions sink;
+            if (options.has_speaker_buffer_bytes()) sink.bufferBytes = static_cast<size_t>(std::max(0, options.speaker_buffer_bytes()));
+            return std::make_shared<audio::MiniAudioSink>(sink);
+        });
 #endif
 #ifdef VASDK_HAS_AAUDIO
     registry.add<va::audio::GenericAudioSource, providers::AAudioOptions>("aaudio",
@@ -754,11 +763,11 @@ void registerAudioDevices([[maybe_unused]] engine::ProviderRegistry& registry) {
 std::optional<va::llm::ChatFormat> chatFormatNamed(std::string name) {
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     using va::llm::ChatFormat;
-    constexpr std::pair<const char*, ChatFormat> kFormats[] = {
+    constexpr std::pair<const char*, ChatFormat> formats[] = {
         {"chatml", ChatFormat::CHATML}, {"llama3", ChatFormat::LLAMA3}, {"llama2", ChatFormat::LLAMA2},
         {"mistral", ChatFormat::MISTRAL}, {"gemma", ChatFormat::GEMMA},  {"phi3", ChatFormat::PHI3},
         {"lfm2", ChatFormat::LFM2},       {"lfm2.5", ChatFormat::LFM2_5}, {"lfm2_5", ChatFormat::LFM2_5}};
-    for (const auto& [known, format] : kFormats)
+    for (const auto& [known, format] : formats)
         if (name == known) return format;
     return std::nullopt;
 }

@@ -30,7 +30,7 @@ bool contains(const std::string& text, const std::string& part) { return text.fi
 
 void write(const fs::path& path, const std::string& text) { std::ofstream(path) << text; }
 
-const char* kInfoProto = R"proto(
+const char* infoProto = R"proto(
 syntax = "proto3";
 package acme;
 message InfoParams {
@@ -39,7 +39,7 @@ message InfoParams {
 }
 )proto";
 
-const char* kAgent = R"agent(
+const char* agentDefinition = R"agent(
 start_flow: "main"
 proto_imports: ["acme.proto"]
 intents { name: "more" examples: ["more"] }
@@ -90,7 +90,7 @@ std::shared_ptr<FlowRegistry> registry() {
             const int number = std::atoi(turn.text().c_str());
             if (number < 1 || number > most.value()) return false;
             turn.say("You picked " + turn.text() + ".");
-            turn.goTo(kTargetEndSession);
+            turn.goTo(targetEndSession);
             return true;
         });
     return registry;
@@ -98,7 +98,7 @@ std::shared_ptr<FlowRegistry> registry() {
 
 std::string loadError(const fs::path& directory, const std::string& replace, const std::string& with,
                       std::shared_ptr<const FlowRegistry> extensions) {
-    std::string text = kAgent;
+    std::string text = agentDefinition;
     const auto at = text.find(replace);
     if (at == std::string::npos) return "test bug: '" + replace + "' not found";
     text.replace(at, replace.size(), with);
@@ -113,8 +113,8 @@ int main() {
     const fs::path directory =
         fs::temp_directory_path() / ("vasdk_page_type_test_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(directory);
-    write(directory / "acme.proto", kInfoProto);
-    write(directory / "agent.txtpb", kAgent);
+    write(directory / "acme.proto", infoProto);
+    write(directory / "agent.txtpb", agentDefinition);
 
     std::string error;
     std::vector<std::string> warnings;

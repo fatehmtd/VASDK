@@ -20,7 +20,7 @@ struct CloudProvider {
     const char* keyVariable;
 };
 
-constexpr CloudProvider kCloudProviders[] = {
+constexpr CloudProvider cloudProviders[] = {
     {"gradium", "GRADIUM_API_KEY"}, {"soniox", "SONIOX_API_KEY"},       {"deepgram", "DEEPGRAM_API_KEY"},
     {"cartesia", "CARTESIA_API_KEY"}, {"fishaudio", "FISHAUDIO_API_KEY"}, {"gladia", "GLADIA_API_KEY"},
 };
@@ -39,7 +39,7 @@ int checkStage(const va::engine::ProviderRegistry& registry, const char* stage) 
     int failures = 0, checked = 0;
     const auto built = registry.ids<Interface>();
     va::engine::ProviderContext context;
-    for (const auto& provider : kCloudProviders) {
+    for (const auto& provider : cloudProviders) {
         if (std::find(built.begin(), built.end(), provider.id) == built.end()) continue;
         ++checked;
         vasdk::engine::ProviderSpec spec;

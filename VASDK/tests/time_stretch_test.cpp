@@ -10,13 +10,13 @@
 
 namespace {
 
-constexpr int    kSampleRate = 16000;
-constexpr double kTone       = 200.0;   // Hz, a voice's pitch
+constexpr int    modelSampleRate = 16000;
+constexpr double toneHertz       = 200.0;   // Hz, a voice's pitch
 
 std::vector<float> tone(double seconds) {
-    std::vector<float> samples(static_cast<size_t>(seconds * kSampleRate));
+    std::vector<float> samples(static_cast<size_t>(seconds * modelSampleRate));
     for (size_t i = 0; i < samples.size(); ++i)
-        samples[i] = 0.5f * static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * kTone * i / kSampleRate));
+        samples[i] = 0.5f * static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * toneHertz * i / modelSampleRate));
     return samples;
 }
 
@@ -26,7 +26,7 @@ double pitchOf(const std::vector<float>& samples) {
     int crossings = 0;
     for (size_t i = begin + 1; i < end; ++i)
         if (samples[i - 1] < 0 && samples[i] >= 0) ++crossings;
-    return crossings * static_cast<double>(kSampleRate) / static_cast<double>(end - begin);
+    return crossings * static_cast<double>(modelSampleRate) / static_cast<double>(end - begin);
 }
 
 double peakOf(const std::vector<float>& samples) {
@@ -39,32 +39,32 @@ double peakOf(const std::vector<float>& samples) {
 
 TEST(TimeStretch, FasterIsShorterAtTheSamePitch) {
     const auto input  = tone(2.0);
-    const auto output = va::audio::timeStretch(input.data(), input.size(), kSampleRate, 1.25f);
+    const auto output = va::audio::timeStretch(input.data(), input.size(), modelSampleRate, 1.25f);
     EXPECT_NEAR(static_cast<double>(output.size()), input.size() / 1.25, 2.0);
-    EXPECT_NEAR(pitchOf(output), kTone, kTone * 0.03);
+    EXPECT_NEAR(pitchOf(output), toneHertz, toneHertz * 0.03);
     EXPECT_NEAR(peakOf(output), 0.5, 0.08);
 }
 
 TEST(TimeStretch, SlowerIsLongerAtTheSamePitch) {
     const auto input  = tone(2.0);
-    const auto output = va::audio::timeStretch(input.data(), input.size(), kSampleRate, 0.8f);
+    const auto output = va::audio::timeStretch(input.data(), input.size(), modelSampleRate, 0.8f);
     EXPECT_NEAR(static_cast<double>(output.size()), input.size() / 0.8, 2.0);
-    EXPECT_NEAR(pitchOf(output), kTone, kTone * 0.03);
+    EXPECT_NEAR(pitchOf(output), toneHertz, toneHertz * 0.03);
     EXPECT_NEAR(peakOf(output), 0.5, 0.08);
 }
 
 TEST(TimeStretch, SpeedIsClampedToHalfAndDouble) {
     const auto input = tone(1.0);
-    EXPECT_NEAR(static_cast<double>(va::audio::timeStretch(input.data(), input.size(), kSampleRate, 5.0f).size()),
+    EXPECT_NEAR(static_cast<double>(va::audio::timeStretch(input.data(), input.size(), modelSampleRate, 5.0f).size()),
                 input.size() / 2.0, 2.0);
-    EXPECT_NEAR(static_cast<double>(va::audio::timeStretch(input.data(), input.size(), kSampleRate, 0.1f).size()),
+    EXPECT_NEAR(static_cast<double>(va::audio::timeStretch(input.data(), input.size(), modelSampleRate, 0.1f).size()),
                 input.size() / 0.5, 2.0);
 }
 
 TEST(TimeStretch, UsualPaceAndShortInputAreUnchanged) {
     const auto input = tone(1.0);
-    EXPECT_EQ(va::audio::timeStretch(input.data(), input.size(), kSampleRate, 0.0f), input);
-    EXPECT_EQ(va::audio::timeStretch(input.data(), input.size(), kSampleRate, 1.0f), input);
+    EXPECT_EQ(va::audio::timeStretch(input.data(), input.size(), modelSampleRate, 0.0f), input);
+    EXPECT_EQ(va::audio::timeStretch(input.data(), input.size(), modelSampleRate, 1.0f), input);
     const std::vector<float> blip(input.begin(), input.begin() + 100);
-    EXPECT_EQ(va::audio::timeStretch(blip.data(), blip.size(), kSampleRate, 1.5f), blip);
+    EXPECT_EQ(va::audio::timeStretch(blip.data(), blip.size(), modelSampleRate, 1.5f), blip);
 }
