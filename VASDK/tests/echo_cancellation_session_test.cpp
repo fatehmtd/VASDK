@@ -58,6 +58,7 @@ public:
     }
 
     std::atomic<bool> userSpeaks{false};
+    std::chrono::milliseconds lateStart{0};   // its clock's thread wakes this late, then catches up at once
 
     std::mutex mutex;   // guards what follows
     std::deque<int16_t> toPlay, heard;
@@ -68,6 +69,7 @@ private:
         auto next = std::chrono::steady_clock::now();
         std::vector<int16_t> played(echoDelay, 0);
         size_t at = 0;
+        std::this_thread::sleep_for(lateStart);   // fixed wait: a busy machine
         while (_running) {
             next += 10ms;
             std::this_thread::sleep_until(next);   // fixed wait: the devices' clock
@@ -94,6 +96,10 @@ public:
     bool isAudioSourceReady() const override { return true; }
     bool initializeAudioSource(const audio::AudioConfig&) override { return true; }
     void releaseAudioSource() override {}
+    size_t getAvailableAudioSamples() const override {
+        std::lock_guard<std::mutex> lock(_room->mutex);
+        return _room->heard.size();
+    }
     int readAudio(char* buffer, int offset, int length) override {
         std::lock_guard<std::mutex> lock(_room->mutex);
         if (_room->heard.size() < static_cast<size_t>(length)) return 0;
@@ -319,6 +325,16 @@ TEST_F(EchoCancellationSessionTest, TheConfigSetsHowTheReferenceIsLinedUp) {
     EXPECT_EQ(transport->asked.spareMs, 4);
     EXPECT_EQ(transport->asked.clockReportSeconds, 0);
     EXPECT_EQ(transport->asked.stallMs, audio::PlaybackReferenceOptions().stallMs) << "unset: the default";
+}
+
+TEST_F(EchoCancellationSessionTest, AMicrophoneReadLateIsStillLinedUp) {
+    config.mutable_providers()->mutable_echo_cancellation()->set_id("correlating");
+    room->lateStart = 300ms;   // several frames wait at the first read
+    ASSERT_NO_FATAL_FAILURE(start());
+    session->say("A long reply.");
+    EXPECT_TRUE(waitUntil([&] { return repliesFinished == 1; }, 10s)) << "the reply plays to its end";
+    EXPECT_EQ(speechStarts, 0);
+    EXPECT_EQ(interruptions, 0);
 }
 
 TEST_F(EchoCancellationSessionTest, ATransportWithoutAReferenceStillWorks) {

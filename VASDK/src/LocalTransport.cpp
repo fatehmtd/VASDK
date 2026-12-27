@@ -248,7 +248,12 @@ void LocalTransport::captureThreadFunc() {
 std::shared_ptr<AudioFrame> LocalTransport::bufferToFrame(const char*buffer, uint32_t numSamples) {
     auto frame = detail::writeAudioFrame(_ringBuffer.get(), buffer, numSamples, _inputAudioConfig,
                                          _absoluteOffset, _sequenceCounter++, "LocalTransport");
-    if (_playbackReference) frame->playedAudio = _playbackReference->read(numSamples);
+    if (_playbackReference) {
+        // A late first read leaves audio waiting in the source: it was captured after this frame
+        const size_t waiting = _audioSource->getAvailableAudioSamples();
+        const bool known = waiting != static_cast<size_t>(-1);
+        frame->playedAudio = _playbackReference->read(numSamples, numSamples + (known ? waiting : 0));
+    }
     return frame;
 }
 

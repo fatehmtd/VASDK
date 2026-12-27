@@ -31,6 +31,7 @@ public:
     bool isAudioSourceReady()  const override;
     bool initializeAudioSource(const va::audio::AudioConfig& audioConfig) override;
     void releaseAudioSource() override;
+    size_t getAvailableAudioSamples() const override;
     int  readAudio(char* buffer, int offset, int length) override;
     bool startAudioSource() override;
     void stopAudioSource()  override;

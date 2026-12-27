@@ -159,6 +159,11 @@ void MiniAudioSource::releaseAudioSource()
     spdlog::info("MiniAudio capture device released.");
 }
 
+size_t MiniAudioSource::getAvailableAudioSamples() const
+{
+    return _impl->isReady ? ma_rb_available_read(&_impl->rb) / static_cast<size_t>(_impl->bytesPerFrame) : 0;
+}
+
 int MiniAudioSource::readAudio(char *buffer, int offset, int length)
 {
     if (!_impl->isReady) {

@@ -121,6 +121,11 @@ void AAudioSource::stopAudioSource() {
     spdlog::info("[AAudioSource] Stopped.");
 }
 
+size_t AAudioSource::getAvailableAudioSamples() const {
+    std::lock_guard<std::mutex> lock(_fifoMutex);
+    return _fifoSize / static_cast<size_t>(_bytesPerFrame);
+}
+
 int AAudioSource::readAudio(char* buffer, int offset, int length) {
     if (!_ready || !_started) return -1;
 
