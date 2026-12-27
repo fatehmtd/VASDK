@@ -35,7 +35,7 @@ flowchart LR
         I1["Silero · Energy+ZCR"]
         I2["Parakeet · Moonshine · Whisper.cpp · Gladia · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
         I3["Supertonic · PocketTTS · Phonon · MOSS-TTS-Nano · NeuTTS · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
-        I9["none yet: an app's own"]
+        I9["LocalVQE"]
         I4["RNNoise"]
         I5["turn-1-mini · SmartTurn v3"]
         I7["pyannote (WeSpeaker ResNet34)"]
@@ -175,7 +175,7 @@ virtual void reset() {}                                         // another sessi
 - `false` from `cancelEcho()` means it failed: the microphone then passes, echo included, for the rest of the session.
 - One instance per session, called from one thread.
 
-No engine is built in yet. An app can write one in C++ (a `ProviderRegistry` factory for `EchoCancellationProvider`), C, Python or Kotlin: [Echo cancellation](engine-config.md#echo-cancellation) has an example.
+[LocalVQE](../providers/localvqe.md) is built in (config id `localvqe`). An app can write its own in C++ (a `ProviderRegistry` factory for `EchoCancellationProvider`), C, Python or Kotlin: [Echo cancellation](engine-config.md#echo-cancellation) has an example.
 
 ## GenericAudioDSPProvider
 

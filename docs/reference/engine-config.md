@@ -73,6 +73,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.MiniAudioOptions` | `miniaudio` (`audio_input`) | `buffer_seconds` |
   | `vasdk.providers.AAudioOptions` | `aaudio` (`audio_input`, `audio_output`) | `buffer_bytes` |
   | `vasdk.providers.RNNoiseOptions` | `rnnoise` (`audio_dsp`) | `model_path`, `vad_threshold`, `normalize_output`, `normalization_multiplier` ([RNNoise](../providers/rnnoise.md#options)) |
+  | `vasdk.providers.LocalVqeOptions` | `localvqe` (`echo_cancellation`) | `model_path`, `threads` ([LocalVQE](../providers/localvqe.md#options)) |
   | `vasdk.providers.PyannoteOptions` | `pyannote` (`speaker_embedding`) | `model_path` |
   | `vasdk.providers.LipSyncNetOptions` | `lipsync-net` (`lip_sync`) | `model_path`, `threads` |
   | `vasdk.providers.HeadAudioOptions` | `headaudio` (`lip_sync`) | `silence_sensitivity`, `gate_open_db`, `gate_close_db`, `minimum_hold_ms`, `ramp_ms`, `strength` ([HeadAudio](../providers/headaudio.md#options)) |
@@ -85,7 +86,7 @@ Each `ProviderSpec` has:
 - `webrtc` (a stage of its own): a browser brings the audio instead of the app. `providers { webrtc { id: "libdatachannel" } }` makes `VAEngine` (and the C API's and Python's sessions) talk over a [`WebRtcTransport`](transports.md#webrtctransport), serve the signaling and a demo page on its `port`, and send the agent's state to the page. The app's own transport, `vasdk_session_push_audio` and the audio callback then go unused. Needs `-DVASDK_BUILD_LIBDATACHANNEL_WEBRTC=ON`, and not SonioxPP beside it ([why](../providers/webrtc.md#options)).
 - `audio_input` and `audio_output` (stages of their own, set together): the session opens the device's microphone and speaker itself, so an app (a C, Python or Kotlin one included) needs no audio code. `miniaudio` on macOS, Linux and Windows, [`aaudio`](../providers/aaudio.md) on Android. `providers { audio_input { id: "miniaudio" } audio_output { id: "miniaudio" } }`. The app's own transport, `vasdk_session_push_audio` and the audio callback then go unused; `webrtc`, when set, wins over them.
 - `llm` (a stage of its own): the conversation's LLM from a provider instead of the [`llm`](#llm) endpoint: [`llamacpp`](../providers/llamacpp.md) on the device, or one an app wrote (the C API's `vasdk_providers_add_llm`, Python's `Providers.llm`, Kotlin's `Providers.llm`). Each session gets its own. When the provider also answers one-shot asks (llamacpp with `answer_agent`, every app-written one), it answers the agent's too. The `llm` block's other settings (`history`, `tool_filler_phrases`, `failure_replies`) still apply.
-- `echo_cancellation` (a stage of its own): takes the assistant's own voice out of the microphone's audio, for open speakers ([Echo cancellation](#echo-cancellation)). It comes before `audio_dsp` and every other stage. No engine is built in yet: one an app wrote (`vasdk_providers_add_echo_cancellation`, `Providers.echo_cancellation`, `Providers.echoCancellation`). Each session gets its own. Unset: the microphone as it is.
+- `echo_cancellation` (a stage of its own): takes the assistant's own voice out of the microphone's audio, for open speakers ([Echo cancellation](#echo-cancellation)). It comes before `audio_dsp` and every other stage. [`localvqe`](../providers/localvqe.md) (`-DVASDK_BUILD_LOCALVQE=ON`), or one an app wrote (`vasdk_providers_add_echo_cancellation`, `Providers.echo_cancellation`, `Providers.echoCancellation`). Each session gets its own. Unset: the microphone as it is.
 - `audio_dsp` (a stage of its own): processes the microphone's audio before anything hears it: noise suppression. Every stage after it (wake word, VAD, turn model, STT, speaker identification) and the `AfterInput` processors hear its output. [`rnnoise`](../providers/rnnoise.md) (not on Android), or one an app wrote (the C API's `vasdk_providers_add_audio_dsp`, Python's `Providers.audio_dsp`, Kotlin's `Providers.audioDsp`). Each session gets its own. Unset: the audio as it comes.
 - `speaker_embedding` (a stage of its own): who is speaking. Each utterance's voice print is matched against the enrolled speakers, and the result is a `speaker_identified` event ([Speaker identification](#speaker-identification)). [`pyannote`](../providers/pyannote.md), or one an app wrote (`vasdk_providers_add_speaker_embedding`, `Providers.speaker_embedding`, `Providers.speakerEmbedding`). Unset: no speaker identification.
 - `lip_sync` (a stage of its own): mouth movement for an avatar, as `lip_sync` events ([Lip sync](#lip-sync)). [`lipsync-net`](../providers/lipsync-net.md) or [`headaudio`](../providers/headaudio.md), or one an app wrote (`vasdk_providers_add_lip_sync`, `Providers.lip_sync`, `Providers.lipSync`). Unset: no lip sync.
@@ -133,7 +134,7 @@ On open speakers the microphone hears the assistant too, so the assistant may in
 providers {
   audio_input { id: "miniaudio" }
   audio_output { id: "miniaudio" }
-  echo_cancellation { id: "mine" }   # an engine the app adds; none is built in yet
+  echo_cancellation { id: "localvqe" }   # 16 kHz input, the default
 }
 ```
 
@@ -154,7 +155,7 @@ The engine has to know what the speaker played, and when:
 | A browser (`webrtc`) | None, and none needed: browsers cancel their own echo. |
 | A C++ transport or sink that doesn't report it (SDL) | None: a warning in the log, and the microphone passes unchanged. |
 
-An engine in Python; C and Kotlin have the same ([`vasdk_providers_add_echo_cancellation`](c-api.md#providers-written-in-the-app), `Providers.echoCancellation`), and C++ implements an [`EchoCancellationProvider`](providers.md#echocancellationprovider):
+An engine of the app's own, in Python; C and Kotlin have the same ([`vasdk_providers_add_echo_cancellation`](c-api.md#providers-written-in-the-app), `Providers.echoCancellation`), and C++ implements an [`EchoCancellationProvider`](providers.md#echocancellationprovider):
 
 ```python
 @providers.echo_cancellation("mine")          # latency_samples=: how far its output is behind

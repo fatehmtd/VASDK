@@ -17,6 +17,7 @@ add_library(vasdk_evaluation STATIC
     TurnEval.cpp
     SpeakerEval.cpp
     DenoiseEval.cpp
+    EchoEval.cpp
     LipSyncEval.cpp
     proto/vasdk/eval/eval_set.proto
 )
@@ -74,6 +75,7 @@ set(_vasdk_eval_runs
     "turn|turn-1-mini|vasdk_turn1mini|"
     "speaker|pyannote|vasdk_pyannote_speaker|"
     "denoise|rnnoise|vasdk_rnnoise|"
+    "echo|localvqe|vasdk_localvqe|"
     "lipsync|headaudio|vasdk_headaudio|"
     "lipsync|lipsync-net|vasdk_lipsync_net|"
 )

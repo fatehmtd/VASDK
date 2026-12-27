@@ -105,6 +105,7 @@ def main():
     smart_turn = "f766f81d3cfdf7737ac64aad813d91bbfd56bf93"
     turn_1_mini = "41e98810a30e9bfc09ef752d7120fb41561006f1"
     lipsync_net = "9cca7f3e266f7fc11f1c3176313c848c30289cdc"
+    localvqe = "29ca38495cba9d6393a92a4dd890f28dd81f758d"
     # Repositories the build used to follow on main: pinned to the commit the manifest already
     # names, or main's current commit the first time (--refresh moves them all to main's).
     manifest_path = HERE / "manifest.json"
@@ -179,6 +180,11 @@ def main():
               f"{HF}/fatehbmz/vasdk-lipsync-net",
               hf_files("fatehbmz/vasdk-lipsync-net", lipsync_net, [("lipsync_net.onnx", "lipsync_net.onnx")]),
               revision=lipsync_net),
+        # The library takes only files its own allowlist names (model_hash.cpp): move both together
+        model("localvqe", "LocalVQE v1.4 AEC 200K (GGUF), echo cancellation", ["echo_cancellation/localvqe"], "Apache-2.0",
+              f"{HF}/LocalAI-io/LocalVQE",
+              hf_files("LocalAI-io/LocalVQE", localvqe, [("localvqe-v1.4-aec-200K-f32.gguf", "localvqe.gguf")]),
+              revision=localvqe),
         model("minilm", "all-MiniLM-L6-v2 (ONNX, int8), sentence encoder for intents", ["sentence_encoder/minilm"],
               "Apache-2.0", f"{HF}/sentence-transformers/all-MiniLM-L6-v2",
               hf_files("sentence-transformers/all-MiniLM-L6-v2", minilm, [("onnx/model_qint8_arm64.onnx", "minilm/model.onnx")], arch="arm64")

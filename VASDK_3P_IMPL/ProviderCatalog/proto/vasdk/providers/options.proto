@@ -373,6 +373,12 @@ message HeadAudioOptions {
   optional float strength = 6;              // scales every shape; unset: 1
 }
 
+// Echo cancellation: localvqe (providers.echo_cancellation), 16 kHz mono 16-bit input.
+message LocalVqeOptions {
+  string model_path = 1;        // unset: <models_dir>/localvqe.gguf
+  optional int32 threads = 2;   // 0: LocalVQE decides, up to 4; unset: 1
+}
+
 // Lip sync: lipsync-net (providers.lip_sync), any output rate and language.
 message LipSyncNetOptions {
   string model_path = 1;        // unset: <models_dir>/lipsync_net.onnx

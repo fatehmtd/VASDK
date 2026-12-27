@@ -156,6 +156,7 @@ Swapping a provider never touches processor or pipeline code. Read the reference
 | Turn detection | [turn-1-mini](docs/providers/turn-1-mini.md) (English), [SmartTurn v3](docs/providers/smartturn-v3.md) | - |
 | Speaker identification | [pyannote](docs/providers/pyannote.md) (WeSpeaker ResNet34-LM, ONNX) | - |
 | Lip sync (mouth shapes for an avatar) | [LipSyncNet](docs/providers/lipsync-net.md) (ONNX, any language), [HeadAudio](docs/providers/headaudio.md) (no model file, English) | - |
+| Echo cancellation (open speakers) | [LocalVQE](docs/providers/localvqe.md) (GGUF, opt-in) | - |
 | Noise suppression | [RNNoise](docs/providers/rnnoise.md) (not on Android) | - |
 | Intent understanding | [all-MiniLM-L6-v2](docs/providers/minilm.md) sentence encoder (ONNX) | - |
 | Entity finding | [GLiNER](docs/providers/gliner.md) (ONNX, opt-in), a tagger on MiniLM's word vectors | the agent's LLM |

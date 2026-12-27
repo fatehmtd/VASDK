@@ -65,6 +65,7 @@ set(_vasdk_catalog_providers
     vasdk_miniaudio_audio MINIAUDIO
     vasdk_aaudio          AAUDIO
     vasdk_llamacpp        LLAMACPP
+    vasdk_localvqe        LOCALVQE
     vasdk_rnnoise         RNNOISE
     vasdk_pyannote_speaker PYANNOTE_SPEAKER
     vasdk_headaudio       HEADAUDIO
@@ -179,6 +180,14 @@ if(VASDK_BUILD_TESTS AND TARGET vasdk_pyannote_speaker)
     vasdk_label_tests(integration vasdk_dsp_speaker)
     set_tests_properties(vasdk_dsp_speaker PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120)
     vasdk_test_dlls(vasdk_dsp_speaker_test)
+endif()
+
+# Echo cancellation picked by config id: its options, and a session that hears its own speaker.
+if(VASDK_BUILD_TESTS AND TARGET vasdk_localvqe)
+    vasdk_add_gtest(vasdk_localvqe_session LABEL integration TIMEOUT 120
+        SOURCES localvqe_session_test.cpp
+        LIBRARIES vasdk_provider_catalog
+        MODELS_DIR ${CMAKE_CURRENT_BINARY_DIR}/../models)
 endif()
 
 # lip_sync events of a session with a local voice, for each lip sync engine built.

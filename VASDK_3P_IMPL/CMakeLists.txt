@@ -56,6 +56,9 @@ option(VASDK_BUILD_PHONON_TTS "Build Phonon TTS provider (flow-matching GGUF TTS
 option(VASDK_BUILD_MOSS_TTS "Build MOSS-TTS-Nano provider (multilingual autoregressive ONNX TTS at 48 kHz, ~710 MB models)" OFF)
 option(VASDK_BUILD_NEUTTS "Build NeuTTS Mini 1 provider (Neuphonic's GGUF TTS at 24 kHz on its own ggml runtime, nine languages)" OFF)
 
+# Echo cancellation
+option(VASDK_BUILD_LOCALVQE "Build LocalVQE echo cancellation provider (open speakers; GGUF model on ggml)" OFF)
+
 # Audio processing
 option(VASDK_BUILD_RNNOISE "Build RNNoise noise-suppression DSP provider" ON)
 option(VASDK_BUILD_VIZANIM "Build VizAnim audio features for live animations" ON)
@@ -95,7 +98,7 @@ if(DEFINED VASDK_DOWNLOAD_MODELS AND NOT VASDK_DOWNLOAD_MODELS)
     set(_vasdk_fetch_models OFF)
     foreach(_switch LLAMACPP_MODEL MOONSHINE_MODEL MOSS_TTS_MODELS NEUTTS_MODELS PARAKEET_MODEL PHONON_TTS_MODEL
                     POCKET_TTS_MODELS SUPERTONIC_MODELS WHISPERCPP_MODEL WHISTLE_STT_MODEL SMARTTURN_V3_MODEL TURN1MINI_MODEL
-                    LIPSYNC_NET_MODEL)
+                    LIPSYNC_NET_MODEL LOCALVQE_MODEL)
         set(VASDK_DOWNLOAD_${_switch} OFF)
     endforeach()
     message(STATUS "VASDK: VASDK_DOWNLOAD_MODELS is off: no model is downloaded at configure time")
@@ -213,6 +216,11 @@ endif()
 if(VASDK_BUILD_LIPSYNC_NET AND NOT ANDROID AND _vasdk_fetch_models)
     set(VASDK_DOWNLOAD_LIPSYNC_NET_MODEL ON CACHE BOOL "Download the LipSyncNet ONNX model file")
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadLipSyncNetModel.cmake)
+endif()
+
+if(VASDK_BUILD_LOCALVQE AND NOT ANDROID AND _vasdk_fetch_models)
+    set(VASDK_DOWNLOAD_LOCALVQE_MODEL ON CACHE BOOL "Download the LocalVQE GGUF model file")
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadLocalVqeModel.cmake)
 endif()
 
 if(VASDK_BUILD_PYANNOTE_SPEAKER AND NOT ANDROID AND _vasdk_fetch_models)
@@ -586,6 +594,10 @@ endif()
 
 if(VASDK_BUILD_NEUTTS)
     add_subdirectory(NeuTTS)
+endif()
+
+if(VASDK_BUILD_LOCALVQE)
+    add_subdirectory(LocalVQE)
 endif()
 
 if(VASDK_BUILD_RNNOISE)

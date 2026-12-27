@@ -92,6 +92,24 @@
       ]
     },
     {
+      "id": "localvqe",
+      "description": "LocalVQE v1.4 AEC 200K (GGUF), echo cancellation",
+      "providers": [
+        "echo_cancellation/localvqe"
+      ],
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/LocalAI-io/LocalVQE",
+      "revision": "29ca38495cba9d6393a92a4dd890f28dd81f758d",
+      "files": [
+        {
+          "path": "localvqe.gguf",
+          "url": "https://huggingface.co/LocalAI-io/LocalVQE/resolve/29ca38495cba9d6393a92a4dd890f28dd81f758d/localvqe-v1.4-aec-200K-f32.gguf",
+          "size": 2924224,
+          "sha256": "b6e43138588a83bfe903ab5e143b4020b91c1e1629f5a575ac5855ff0003c731"
+        }
+      ]
+    },
+    {
       "id": "minilm",
       "description": "all-MiniLM-L6-v2 (ONNX, int8), sentence encoder for intents",
       "providers": [

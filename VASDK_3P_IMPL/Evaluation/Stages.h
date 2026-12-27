@@ -26,7 +26,7 @@ struct StageContext {
     const EvalData* data = nullptr;
     vasdk::eval::Tier tier = vasdk::eval::FULL;
     std::string outputFolder;              // where synthesized speech is written; empty: nowhere
-    std::string judge;                     // the STT that transcribes synthesized and denoised speech
+    std::string judge;                     // the STT that transcribes synthesized, denoised and echo-cancelled speech
     bool realtime = false;                 // streaming STT fed at the pace of speech (latencies mean something)
     bool verbose = false;
 };
@@ -42,6 +42,7 @@ StageResult evaluateVad(const StageContext& stage, const std::string& provider, 
 StageResult evaluateTurn(const StageContext& stage, const std::string& provider, Report& report);
 StageResult evaluateSpeaker(const StageContext& stage, const std::string& provider, Report& report);
 StageResult evaluateDenoise(const StageContext& stage, const std::string& provider, Report& report);
+StageResult evaluateEcho(const StageContext& stage, const std::string& provider, Report& report);
 StageResult evaluateLipSync(const StageContext& stage, const std::string& provider, Report& report);
 
 /// The local providers of a stage this build has, in the catalog's order: cloud ones are left out

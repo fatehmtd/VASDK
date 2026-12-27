@@ -72,6 +72,14 @@ baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language:
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_10db" value: 0.267 margin: 0.05 tier: SMOKE }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_5db" value: 0.5795 margin: 0.05 tier: SMOKE }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_clean" value: 0.0739 margin: 0.05 tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" metric: "echo_reduction_db_living_room" value: 42.0747 margin: 3 higher_is_better: true tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" metric: "echo_reduction_db_small_room" value: 31.3125 margin: 3 higher_is_better: true tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" mode: "judge parakeet" language: "en-US" metric: "wer_cancelled_living_room" value: 0.6391 margin: 0.1 tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" mode: "judge parakeet" language: "en-US" metric: "wer_cancelled_small_room" value: 0.3459 margin: 0.1 tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" mode: "judge parakeet" language: "en-US" metric: "wer_user_alone_cancelled" value: 0.0902 margin: 0.05 tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" mode: "judge whistle" language: "en-US" metric: "wer_cancelled_living_room" value: 0.5038 margin: 0.1 tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" mode: "judge whistle" language: "en-US" metric: "wer_cancelled_small_room" value: 0.1128 margin: 0.1 tier: SMOKE }
+baselines { stage: "echo" provider: "localvqe" mode: "judge whistle" language: "en-US" metric: "wer_user_alone_cancelled" value: 0.0714 margin: 0.05 tier: SMOKE }
 baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_precision" value: 0.1667 margin: 0.1 higher_is_better: true tier: SMOKE }
 baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_recall" value: 0.1667 margin: 0.1 higher_is_better: true tier: SMOKE }
 baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "f1" value: 0.1055 margin: 0.05 higher_is_better: true tier: SMOKE }
@@ -152,6 +160,14 @@ baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language:
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_10db" value: 0.3383 margin: 0.05 tier: FULL }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_5db" value: 0.5533 margin: 0.05 tier: FULL }
 baselines { stage: "denoise" provider: "rnnoise" mode: "judge whistle" language: "en-US" metric: "wer_denoised_clean" value: 0.095 margin: 0.05 tier: FULL }
+baselines { stage: "echo" provider: "localvqe" metric: "echo_reduction_db_living_room" value: 34.8285 margin: 3 higher_is_better: true tier: FULL }
+baselines { stage: "echo" provider: "localvqe" metric: "echo_reduction_db_small_room" value: 31.1088 margin: 3 higher_is_better: true tier: FULL }
+baselines { stage: "echo" provider: "localvqe" mode: "judge parakeet" language: "en-US" metric: "wer_cancelled_living_room" value: 0.325 margin: 0.1 tier: FULL }
+baselines { stage: "echo" provider: "localvqe" mode: "judge parakeet" language: "en-US" metric: "wer_cancelled_small_room" value: 0.1005 margin: 0.1 tier: FULL }
+baselines { stage: "echo" provider: "localvqe" mode: "judge parakeet" language: "en-US" metric: "wer_user_alone_cancelled" value: 0.0298 margin: 0.05 tier: FULL }
+baselines { stage: "echo" provider: "localvqe" mode: "judge whistle" language: "en-US" metric: "wer_cancelled_living_room" value: 0.3956 margin: 0.1 tier: FULL }
+baselines { stage: "echo" provider: "localvqe" mode: "judge whistle" language: "en-US" metric: "wer_cancelled_small_room" value: 0.1162 margin: 0.1 tier: FULL }
+baselines { stage: "echo" provider: "localvqe" mode: "judge whistle" language: "en-US" metric: "wer_user_alone_cancelled" value: 0.0808 margin: 0.05 tier: FULL }
 baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_precision" value: 0.1379 margin: 0.1 higher_is_better: true tier: FULL }
 baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "closure_recall" value: 0.0845 margin: 0.1 higher_is_better: true tier: FULL }
 baselines { stage: "lipsync" provider: "headaudio" language: "en-US" metric: "f1" value: 0.1208 margin: 0.05 higher_is_better: true tier: FULL }

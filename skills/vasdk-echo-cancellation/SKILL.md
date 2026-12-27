@@ -17,7 +17,7 @@ description: Echo cancellation in VASDK - taking the assistant's own voice out o
 
 ## Built in
 
-No engine yet. An app can write one in C, Python or Kotlin (`vasdk_providers_add_echo_cancellation`, `Providers.echo_cancellation`, `Providers.echoCancellation`).
+LocalVQE (`VASDK_3P_IMPL/LocalVQE/`, id `localvqe`, off by default: `-DVASDK_BUILD_LOCALVQE=ON`): an adaptive filter and a small neural net on ggml, 16 kHz only, 32 ms behind the microphone ([its page](../../docs/providers/localvqe.md)). It leaves noise alone on purpose: its joint echo and noise models made recognition worse in every condition measured. An app can write its own engine in C, Python or Kotlin (`vasdk_providers_add_echo_cancellation`, `Providers.echo_cancellation`, `Providers.echoCancellation`).
 
 Sinks that report what they play: MiniAudio and AAudio. SDL doesn't, and WebRTC needn't (the browser cancels its echo). An app that plays the speech itself calls `vasdk_session_push_reference`.
 
@@ -32,16 +32,16 @@ Sinks that report what they play: MiniAudio and AAudio. SDL doesn't, and WebRTC 
 
 ## Adding one
 
-1. The steps, files and code rules in [vasdk-provider](../vasdk-provider/SKILL.md).
+1. The steps, files and code rules in [vasdk-provider](../vasdk-provider/SKILL.md); category `va::thirdparty::echo`, template `VASDK_3P_IMPL/LocalVQE/`.
 2. In the catalog it registers as `EchoCancellationProvider`; the runtime calls `initialize()` with the session's input format. Refuse a format it can't work with, and say why in the log.
-3. Measure it on real speech: echo reduction with only the assistant speaking, the VAD's false starts, word error rate with both speaking, and the user alone, who must come through unchanged.
+3. Measure it with `vasdk_provider_eval echo --provider <id>` ([Evaluation](../../docs/evaluation.md)): echo reduction with only the assistant speaking, word error rate with both speaking, and the user alone, who must come through unchanged.
 
 ## Tests
 
 How to write, label and register them: [vasdk-testing](../vasdk-testing/SKILL.md).
 
 - Core: `VASDK/tests/echo_cancellation_test.cpp` (pairing, clock drift, rest, failure, formats) and `VASDK/tests/echo_cancellation_session_test.cpp` (a simulated room: the assistant doesn't interrupt itself, the user still can).
-- A provider's own: pieces of any size, a simulated echo reduced, the user's speech kept, `reset()`, two instances at once.
+- A provider's own (`VASDK_3P_IMPL/LocalVQE/tests/localvqe_test.cpp`, and a session in `VASDK_3P_IMPL/ProviderCatalog/localvqe_session_test.cpp`): pieces of any size, a simulated echo reduced, the user's speech kept, `reset()`, two instances at once.
 - A sink: `VASDK_3P_IMPL/MiniAudio/tests/miniaudio_sink_test.cpp`.
 
 ## Done when
