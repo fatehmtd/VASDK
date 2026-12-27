@@ -296,6 +296,12 @@ VASDK_C_API int vasdk_session_input_rate(const vasdk_session* session);
 VASDK_C_API int vasdk_session_output_rate(const vasdk_session* session);
 /* The user's audio, as it comes: any number of samples. Thread-safe. */
 VASDK_C_API void vasdk_session_push_audio(vasdk_session* session, const short* pcm, size_t samples);
+/* What the app's speaker plays, for the config's providers.echo_cancellation: 16-bit mono at
+ * vasdk_session_output_rate, every block as the speaker takes it (from its device callback), silence
+ * included, not when the speech arrives in the audio callback. Matched by count with the audio
+ * pushed in, so when both come together push this first. Ignored without echo cancellation, and
+ * when the config names the session's own devices, which report it themselves. Thread-safe. */
+VASDK_C_API void vasdk_session_push_reference(vasdk_session* session, const short* pcm, size_t samples);
 /* A user turn, as if spoken; words the assistant says. Thread-safe. */
 VASDK_C_API void vasdk_session_inject_text(vasdk_session* session, const char* text);
 VASDK_C_API void vasdk_session_say(vasdk_session* session, const char* text);
@@ -472,6 +478,20 @@ VASDK_C_API int vasdk_providers_add_wake_word(vasdk_providers* providers, const 
 typedef void (*vasdk_audio_dsp_fn)(void* instance, const short* input, short* output, size_t samples);
 VASDK_C_API int vasdk_providers_add_audio_dsp(vasdk_providers* providers, const char* id, vasdk_provider_create_fn create,
                                                vasdk_provider_destroy_fn destroy, vasdk_audio_dsp_fn process, void* user);
+
+/* Echo cancellation (providers.echo_cancellation): the microphone's audio and what the speaker
+ * played meanwhile, in order, `samples` of each; the callback writes the microphone without the echo
+ * to `output` (as many samples; it starts as a copy of `microphone`) and returns nonzero, or 0 when
+ * it failed: the microphone then passes as it is until the session ends. The echo is heard later
+ * than it is in `played`, by the devices' latency and the room. Not called while nothing has played
+ * for a second. `latency_samples`: how far the output is behind. `reset` (may be NULL): another
+ * session starts with this instance. */
+typedef int (*vasdk_echo_cancellation_fn)(void* instance, const short* microphone, const short* played, short* output,
+                                          size_t samples);
+typedef void (*vasdk_echo_cancellation_reset_fn)(void* instance);
+VASDK_C_API int vasdk_providers_add_echo_cancellation(vasdk_providers* providers, const char* id, vasdk_provider_create_fn create,
+                                                       vasdk_provider_destroy_fn destroy, vasdk_echo_cancellation_fn cancel,
+                                                       vasdk_echo_cancellation_reset_fn reset, int latency_samples, void* user);
 
 /* Speaker embedding (providers.speaker_embedding): one utterance's audio; the callback sets its
  * voice print with vasdk_result_set_floats, the same length for every utterance (the session

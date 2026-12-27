@@ -4,6 +4,7 @@
 #include "GenericAudioSource.h"
 #include "GenericAudioSink.h"
 #include "AudioRingBuffer.h"
+#include "PlaybackReference.h"
 #include "metrics/MetricHandles.h"
 #include <atomic>
 #include <thread>
@@ -117,6 +118,9 @@ public:
         if (_audioSink) _audioSink->holdPlayback(pendingPlaybackMode, held, duckGainDecibels);
     }
 
+    /** @brief With a sink that reports what it plays (GenericAudioSink::setReferenceCallback). */
+    bool enablePlaybackReference() override;
+
 private:
     /**
      * @brief Audio capture thread function
@@ -148,6 +152,7 @@ private:
     // Ring buffer for audio storage
     std::shared_ptr<AudioRingBuffer>     _ringBuffer;
     std::vector<char>                    _outputBuffer;  // Buffer for reading from ring buffer for output
+    std::shared_ptr<audio::PlaybackReference> _playbackReference;   // null unless enabled; the sink's callback shares it
 
     // Metrics
     va::metrics::SamplerHandle _callbackJitterSampler;

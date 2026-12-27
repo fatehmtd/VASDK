@@ -12,6 +12,7 @@ flowchart LR
         VADP["VADFrameProcessor"]
         STTP["TranscriptionFrameProcessor"]
         TTSP["TTSFrameProcessor"]
+        ECP["EchoCancellationProcessor"]
         DSPP["AudioDSPProcessor"]
         TDP["TurnDetectionProcessor"]
         SIP["SpeakerIdentificationProcessor"]
@@ -22,6 +23,7 @@ flowchart LR
         VAD["VADProvider"]
         STT["GenericTranscriptionProvider"]
         TTS["GenericVoiceSynthesisProvider"]
+        EC["EchoCancellationProvider"]
         DSP["GenericAudioDSPProvider"]
         TD["TurnDetectionProvider"]
         SE["SpeakerEmbeddingProvider"]
@@ -33,6 +35,7 @@ flowchart LR
         I1["Silero · Energy+ZCR"]
         I2["Parakeet · Moonshine · Whisper.cpp · Gladia · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
         I3["Supertonic · PocketTTS · Phonon · MOSS-TTS-Nano · NeuTTS · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
+        I9["LocalVQE"]
         I4["RNNoise"]
         I5["turn-1-mini · SmartTurn v3"]
         I7["pyannote (WeSpeaker ResNet34)"]
@@ -42,6 +45,7 @@ flowchart LR
     VADP --> VAD --> I1
     STTP --> STT --> I2
     TTSP --> TTS --> I3
+    ECP --> EC --> I9
     DSPP --> DSP --> I4
     TDP --> TD --> I5
     SIP --> SE --> I7
@@ -72,7 +76,7 @@ Common conventions across all provider interfaces:
 | `startAudioSource()` / `stopAudioSource()` / `isAudioSourceStarted()` | Begin/end capture. |
 | `isAudioSourceReady()` | Device usable? |
 | `readAudio(buffer, offset, length)` | Fill `buffer` (offset/length in **samples**); return samples read, `-1` on error. |
-| `getAvailableAudioSamples()` | Samples ready to read; `-1` = streaming/unknown (default). |
+| `getAvailableAudioSamples()` | Samples ready to read; `-1` = streaming/unknown (default). A microphone reports it, so that [the playback reference](transports.md#the-playback-reference) lines up when the first read comes late. |
 | `waitForData(timeoutMs)` *(optional)* | Block until data is available. Default returns `true` immediately (polling-compatible); override with a condition variable to eliminate capture-thread sleeps and dropped frames under CPU load. |
 
 ### GenericAudioSink
@@ -88,6 +92,7 @@ Common conventions across all provider interfaces:
 | `fadeAndFlush()` *(optional)* | Ramp down then discard - prevents the audible click of a hard cut. Default falls back to `flushAudio()`. |
 | `holdPlayback(mode, held, duckGainDecibels)` *(optional)* | Duck or pause playback while a barge-in is pending classification as a [back-channel](processors.md#back-channels-speech-over-the-agent-that-isnt-an-interruption); `held = false` releases it. Pause must keep queued audio so it resumes from the same sample. Default no-op. The MiniAudio, SDL and AAudio sinks implement it; pull-model sinks can reuse the header-only `PlaybackHoldEnvelope`. |
 | `setPlaybackCallback(cb)` *(optional)* | Fired per block actually sent to hardware; for playback-synchronized visualization. |
+| `setReferenceCallback(callback)` *(optional)* | Every block given to the device, silence, ducks and pauses included, on the device's thread: what [echo cancellation](#echocancellationprovider) needs. A skipped block would shift the reference in time. Returns `false` when the sink can't (the default); MiniAudio and AAudio do it, SDL doesn't. |
 
 ---
 
@@ -154,9 +159,27 @@ bool synthesizeOne(const std::string& text) override; // on the worker: one text
 
 In `synthesizeOne()`, `style()` is the voice and pace the text is to be said in (an agent's `say { voice speed }`); the default style is the voice's own. A model that can't change its pace itself can make the part whole and pass it through `va::audio::timeStretch(samples, count, sampleRate, style().speed)` (same header: WSOLA, same pitch, speed 0.5 to 2), as NeuTTS does. It passes audio to `handoffAudio(pcm, sampleRate)` and ends with `return finishHandoff();`. A delivery thread plays each piece while the next one is synthesized. An engine that streams audio on a thread of its own calls `handoffAudio()` from that thread, as Phonon does. `Delivery::Direct` with `deliverAudio()` also exists, but it skips the pre-buffer (`setPreBufferedSamplesMS()`), so any slow piece is heard as a gap. `onCancel()` stops the engine early; `cancelFlag()` is there for an engine that checks between steps. The provider's destructor calls `stopVoiceSynthesisProvider()`.
 
+## EchoCancellationProvider
+
+([`EchoCancellationProvider.h`](../../VASDK/include/VASDK/EchoCancellationProvider.h)) Takes the assistant's own voice, as the speaker played it, out of what the microphone heard. A provider is only the algorithm: the transport pairs the two signals ([`PlaybackReference`](../../VASDK/include/VASDK/PlaybackReference.h)), and [`EchoCancellationProcessor`](processors.md#echocancellationprocessor) owns the frames, the silence between replies and failures.
+
+```cpp
+virtual bool initialize(const AudioConfig& microphone) = 0;     // the format of all three buffers; false: can't work with it
+virtual bool cancelEcho(const char* microphone, const char* played, char* output, size_t numSamples) = 0;
+virtual size_t getLatencySamples() const { return 0; }          // how far output is behind the input
+virtual void reset() {}                                         // another session starts with this instance
+```
+
+- `played` is what the speaker played *during* these samples. Its echo comes later, by the devices' latency and the room (tens to hundreds of milliseconds). Finding that delay is the engine's work.
+- Pieces come in order and in any size. An engine with a fixed block size keeps what isn't a whole block, writes exactly `numSamples` every time, and reports the delay that causes in `getLatencySamples()`.
+- `false` from `cancelEcho()` means it failed: the microphone then passes, echo included, for the rest of the session.
+- One instance per session, called from one thread.
+
+[LocalVQE](../providers/localvqe.md) is built in (config id `localvqe`). An app can write its own in C++ (a `ProviderRegistry` factory for `EchoCancellationProvider`), C, Python or Kotlin: [Echo cancellation](engine-config.md#echo-cancellation) has an example.
+
 ## GenericAudioDSPProvider
 
-([`GenericAudioDSPProvider.h`](../../VASDK/include/VASDK/GenericAudioDSPProvider.h)) In-line audio processing - noise suppression, echo cancellation, dynamic-range compression. The simplest provider interface:
+([`GenericAudioDSPProvider.h`](../../VASDK/include/VASDK/GenericAudioDSPProvider.h)) In-line audio processing - noise suppression, dynamic-range compression. Echo cancellation also needs what the speaker plays, so it is [an interface of its own](#echocancellationprovider). The simplest provider interface:
 
 ```cpp
 virtual std::string getName() const = 0;                        // e.g. "RNNoise"

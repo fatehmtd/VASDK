@@ -54,6 +54,10 @@
 - [LipSyncNet](lipsync-net.md)
 - [HeadAudio](headaudio.md)
 
+## Echo cancellation
+
+- [LocalVQE](localvqe.md)
+
 ## Audio processing
 
 - [RNNoise](rnnoise.md)

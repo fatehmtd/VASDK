@@ -1,5 +1,5 @@
 #include "VASDK/LipSyncProcessor.h"
-#include "VASDK/AudioSIMD.h"
+#include "MonoAudio.h"
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -88,33 +88,7 @@ void LipSyncProcessor::animate(const std::vector<float>& mono, int64_t playbackD
 }
 
 const std::vector<float>& LipSyncProcessor::toMono(const std::vector<char>& audio) {
-    const int channels = _outputAudio.channels;
-    const int frameBytes = _outputAudio.getSampleSizeInBytes();
-    if (frameBytes <= 0 || _outputAudio.sampleRate <= 0) {
-        _mono.clear();
-        return _mono;
-    }
-    const size_t frames = audio.size() / static_cast<size_t>(frameBytes);
-    const size_t count = frames * static_cast<size_t>(channels);
-    _samples.resize(count);
-    switch (_outputAudio.format) {
-    case audio::AudioFormat::BYTE:
-        AudioSIMD::convertByteToFloat(reinterpret_cast<const uint8_t*>(audio.data()), _samples.data(), count);
-        break;
-    case audio::AudioFormat::INT:
-        AudioSIMD::convertInt32ToFloat(reinterpret_cast<const int32_t*>(audio.data()), _samples.data(), count);
-        break;
-    case audio::AudioFormat::FLOAT:
-        std::copy_n(reinterpret_cast<const float*>(audio.data()), count, _samples.data());
-        break;
-    default:
-        AudioSIMD::convertInt16ToFloat(reinterpret_cast<const int16_t*>(audio.data()), _samples.data(), count);
-        break;
-    }
-    if (channels == 1) return _samples;
-    _mono.assign(frames, 0.0f);
-    for (size_t i = 0; i < count; ++i) _mono[i / static_cast<size_t>(channels)] += _samples[i] / static_cast<float>(channels);
-    return _mono;
+    return audio::detail::toMono(audio.data(), audio.size(), _outputAudio, _samples, _mono);
 }
 
 void LipSyncProcessor::closeMouth() {

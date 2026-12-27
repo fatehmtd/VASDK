@@ -81,6 +81,15 @@ interface AudioDspProvider : Closeable {
     override fun close() {}
 }
 
+/** Echo cancellation: the microphone's audio and what the speaker played meanwhile, in order. */
+interface EchoCancellationProvider : Closeable {
+    /** The microphone without the echo, as many samples; null when it failed: the microphone then passes as it is until the session ends. */
+    fun cancel(microphone: ShortArray, played: ShortArray): ShortArray?
+    /** Another session starts with this instance. */
+    fun reset() {}
+    override fun close() {}
+}
+
 /** Speaker embedding: one utterance's voice print, the same length each time; null when it can't be made. */
 interface SpeakerEmbeddingProvider : Closeable {
     fun embed(pcm: ShortArray): FloatArray?
@@ -229,6 +238,22 @@ class Providers(builtIn: Boolean = true) : Closeable {
             if (changed != null && output != null && changed.size.toLong() == samples.toLong()) output.write(0, changed, 0, changed.size)
         })
         added(Lib.vasdk.vasdk_providers_add_audio_dsp(live, id, create, destroy, process, null), id)
+    }
+
+    /** latencySamples: how far the output is behind the input. */
+    fun echoCancellation(id: String, latencySamples: Int = 0, make: (sink: Sink, sampleRate: Int) -> EchoCancellationProvider) {
+        val (create, destroy) = lifecycle(id, make)
+        val cancel = keep(EchoCancellationFn { instance, microphone, played, output, samples ->
+            val cleaned = guarded<ShortArray?>("echo cancellation $id", null) {
+                of<EchoCancellationProvider>(instance)?.cancel(pcmAt(microphone, samples), pcmAt(played, samples))
+            }
+            if (cleaned == null || output == null || cleaned.size.toLong() != samples.toLong()) 0 else {
+                output.write(0, cleaned, 0, cleaned.size)
+                1
+            }
+        })
+        val reset = keep(InstanceFn { instance -> guarded("echo cancellation $id reset", Unit) { of<EchoCancellationProvider>(instance)?.reset() } })
+        added(Lib.vasdk.vasdk_providers_add_echo_cancellation(live, id, create, destroy, cancel, reset, latencySamples, null), id)
     }
 
     fun speakerEmbedding(id: String, make: (sink: Sink, sampleRate: Int) -> SpeakerEmbeddingProvider) {

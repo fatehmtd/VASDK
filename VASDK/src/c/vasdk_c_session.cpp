@@ -9,6 +9,7 @@
 #include "../AudioFrameUtil.h"
 #include "AudioRingBuffer.h"
 #include "FrameProcessor.h"
+#include "PlaybackReference.h"
 #include "Transport.h"
 #include "VAEngine.h"
 #include "engine/ProtoFileLoader.h"
@@ -66,6 +67,10 @@ public:
     void setOutputAudioConfig(const va::audio::AudioConfig& config) override { _output = config; }
     void setFrameSize(size_t samples) override { _frameSize = samples; }
     void setRingBuffer(std::shared_ptr<va::AudioRingBuffer> buffer) override { _ringBuffer = std::move(buffer); }
+    bool enablePlaybackReference() override {
+        _playbackReference = std::make_unique<va::audio::PlaybackReference>(_output, _input);
+        return true;
+    }
 
     bool sendFrame(std::shared_ptr<va::transport::Frame> frame) override {
         if (!frame || frame->getType() != va::transport::FrameType::SYNTHESIS) return true;
@@ -85,10 +90,16 @@ public:
             auto audio = va::transport::detail::writeAudioFrame(
                 _ringBuffer.get(), reinterpret_cast<const char*>(_pending.data() + at), static_cast<uint32_t>(_frameSize), _input,
                 _absoluteOffset, _sequence++, getName());
+            if (_playbackReference) audio->playedAudio = _playbackReference->read(_frameSize, _pending.size() - at);
             at += _frameSize;
             if (onFrameReceived) onFrameReceived(audio);
         }
         _pending.erase(_pending.begin(), _pending.begin() + static_cast<long>(at));
+    }
+
+    // Set before the session starts, and its write() is thread-safe.
+    void pushReference(const short* pcm, size_t samples) {
+        if (_playbackReference) _playbackReference->write(reinterpret_cast<const char*>(pcm), samples * sizeof(short));
     }
 
     vasdk_audio_fn onAudio = nullptr;
@@ -99,6 +110,7 @@ private:
     va::audio::AudioConfig _input{}, _output{};
     size_t _frameSize = 0;
     std::shared_ptr<va::AudioRingBuffer> _ringBuffer;
+    std::unique_ptr<va::audio::PlaybackReference> _playbackReference;   // only with providers.echo_cancellation
     std::vector<short> _pending;
     uint64_t _absoluteOffset = 0;
     uint64_t _sequence = 0;
@@ -469,6 +481,10 @@ int vasdk_session_output_rate(const vasdk_session* session) { return session ? s
 
 void vasdk_session_push_audio(vasdk_session* session, const short* pcm, size_t samples) {
     if (session && pcm && samples > 0) session->transport->push(pcm, samples);
+}
+
+void vasdk_session_push_reference(vasdk_session* session, const short* pcm, size_t samples) {
+    if (session && pcm && samples > 0) session->transport->pushReference(pcm, samples);
 }
 
 void vasdk_session_inject_text(vasdk_session* session, const char* text) {

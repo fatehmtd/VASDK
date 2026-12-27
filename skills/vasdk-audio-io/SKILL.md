@@ -1,6 +1,6 @@
 ---
 name: vasdk-audio-io
-description: Audio in and out of VASDK - microphone sources and speaker sinks (MiniAudio, SDL3, FFmpeg files, Android AAudio), audio formats and the ring buffer, playback hold and fades for barge-in, and in-line DSP such as RNNoise noise suppression. Use when working on capture, playback, clicks, dropped frames, echo, or adding an audio backend or DSP.
+description: Audio in and out of VASDK - microphone sources and speaker sinks (MiniAudio, SDL3, FFmpeg files, Android AAudio), audio formats and the ring buffer, playback hold and fades for barge-in, and in-line DSP such as RNNoise noise suppression. Use when working on capture, playback, clicks, dropped frames, or adding an audio backend or DSP; for echo, vasdk-echo-cancellation.
 ---
 
 # Audio I/O and DSP
@@ -33,7 +33,8 @@ SDL3 and FFmpeg are not in the provider catalog: an app constructs them and hand
 - Source: override `waitForData(timeoutMs)` with a condition variable; the polling default costs latency and drops frames under load.
 - Sink: `getPendingAudioBytes()` tells drain logic when playback really ended. `flushAudio()` / `fadeAndFlush()` (no click) are how barge-in stops the voice. `holdPlayback(mode, held, duckGainDecibels)` ducks or pauses during a possible back-channel and must resume from the same sample; pull-model sinks reuse `VASDK/include/VASDK/PlaybackHoldEnvelope.h`.
 - DSP: `processAudio()` writes exactly `numSamples` out, in the input format; anything else desynchronizes every downstream offset.
-- The assistant's own voice from open speakers must not interrupt it: see the `turn_taking` settings for it in `VASDK/proto/vasdk/engine/engine_config.proto`.
+- `setReferenceCallback()`: report every block given to the device, silence, ducks, pauses and fades included, so [echo cancellation](../vasdk-echo-cancellation/SKILL.md) knows what played. A skipped block shifts the reference in time. A sink that can't returns `false`.
+- The assistant's own voice from open speakers must not interrupt it: [vasdk-echo-cancellation](../vasdk-echo-cancellation/SKILL.md).
 
 ## Adding one
 
@@ -45,7 +46,7 @@ SDL3 and FFmpeg are not in the provider catalog: an app constructs them and hand
 
 How to write, label and register them: [vasdk-testing](../vasdk-testing/SKILL.md).
 
-- Unit: in `VASDK_3P_IMPL/<Name>/tests/`. For a sink, feed a known signal through a null or loopback device (`GTEST_SKIP()` when there is no audio device, as on CI), and check `flushAudio()`, the resume position after `holdPlayback()`, and `getPendingAudioBytes()` reaching 0. For DSP, check the sample count is kept and a noisy tone comes out with less noise.
+- Unit: in `VASDK_3P_IMPL/<Name>/tests/`. For a sink, feed a known signal through a null or loopback device (`GTEST_SKIP()` when there is no audio device, as on CI), and check `flushAudio()`, what `setReferenceCallback()` reports (`VASDK_3P_IMPL/MiniAudio/tests/miniaudio_sink_test.cpp`), the resume position after `holdPlayback()`, and `getPendingAudioBytes()` reaching 0. For DSP, check the sample count is kept and a noisy tone comes out with less noise.
 - Integration: a session whose config names the DSP (`vasdk_dsp_speaker`), or a pipeline with `MockTransport` and `AudioDSPProcessor` ([testing without a microphone](../../docs/examples/testing-with-mock-transport.md)); `vasdk_backchannel` for hold behaviour; a run of `VASDK_Pipeline` with the backend for a device backend.
 
 ## Done when

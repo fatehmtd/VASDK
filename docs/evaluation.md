@@ -40,14 +40,14 @@ Turn on the providers that are off by default to measure them too: `-DVASDK_BUIL
 
 | Option | Default | What |
 | --- | --- | --- |
-| `<stage>` | | `stt`, `tts`, `vad`, `turn`, `speaker`, `denoise`, `lipsync` or `all` |
+| `<stage>` | | `stt`, `tts`, `vad`, `turn`, `speaker`, `denoise`, `echo`, `lipsync` or `all` |
 | `--provider <id>` | every local one built | One provider of the stage, by its catalog id |
 | `--mode` | `both` | STT: `oneshot`, `streaming` or `both` |
 | `--tier` | `full` | `smoke` (43 clips, what ctest runs) or `full` (all 133) |
 | `--models <dir>` | `VASDK_MODELS_DIR`, else the model store's | The models folder |
 | `--data <dir>` | | The set: the folder of `references.txtpb` |
 | `--store <dir>` | | Without `--data`: download the set into this folder first (`--manifest` names another manifest) |
-| `--judge <stt id>` | parakeet, else whistle, else moonshine: the first that is built and has its model | The recognizer that transcribes synthesized and denoised speech |
+| `--judge <stt id>` | parakeet, else whistle, else moonshine: the first that is built and has its model | The recognizer that transcribes synthesized, denoised and echo-cancelled speech |
 | `--report <dir>` | | Write `report.md`, `report.json` and `tts/<provider>/*.wav` |
 | `--check <file>` | | Fail (1) when a gated score is worse than its baseline by more than its margin |
 | `--write-baselines <file>` | | Put this run's gated scores in the file, keeping margins edited by hand |
@@ -114,10 +114,11 @@ cp ~/lipsync-out/manifest_lipsync.json VASDK_3P_IMPL/Evaluation/data/
 | **Turn** | Audio frames through the ring buffer, with the VAD's states where `VADFrameProcessor` puts them for the labelled speech: PAUSED on the first quiet frame, ENDING after `maxSpeechPauseDurationMs`, ENDED after `maxSpeechEndDurationMs` more. The model's call is whether to end the turn in that silence, before the VAD's end | **accuracy** (finished sentences end it, stopped ones don't), **false_end_500ms** (stopped sentences ended within half a second: a hesitation cut off); recall, false_end, precision, end_latency (median seconds from the speech's end to the turn's) |
 | **Speaker** | `computeEmbedding` per clip of speakers with two clips or more; cosine over every pair | **eer**; eer_threshold, same_accepted and different_rejected at `SpeakerIdentificationProcessor`'s 0.3 |
 | **Denoise** | English speech clean and mixed with pink noise or babble at 0, 5 and 10 dB SNR, through `processAudio` in 100 ms frames, then the judge, before and after | **wer_denoised_clean**, **wer_denoised_*db**, **noise_attenuation_db**; wer_clean, wer_noisy_*db; three denoised clean clips in `denoise/<provider>/` |
+| **Echo** | One session in each of two simulated rooms, through `cancelEcho` in 100 ms frames: the assistant (the clips of half the English speakers) alone for 15 s, then over the user (the other half), then the user alone. `small_room`: the echo as loud as the user, 60 ms late; `living_room`: 10 dB louder than the user, 120 ms late, with more reflections and distortion. The judge hears the user before and after | **echo_reduction_db_*room** (the assistant alone, after 3 s), **wer_cancelled_*room** (over the assistant), **wer_user_alone_cancelled**; wer_over_echo_*room and wer_user_alone (the microphone as it is), rtf; the microphone and the result of each room in `echo/<provider>/` |
 | **Lip sync** | `process` in 100 ms frames; the strongest shape at each moment, moved earlier by `latencyMs()`, against the sound being said, on a 10 ms grid | per language, **f1** (mean over the shapes), **closure_recall** (closed lips and lip on teeth that are shown at some moment of their sound, within 30 ms), **closure_precision** (those shown that belong there); timing_offset (how late the shapes still are), rtf. HeadAudio is gated on English only |
 
 - **Word error rate** is (substitutions + deletions + insertions) / reference words, summed over the clips before dividing. Both texts are normalized first: lower case, punctuation as spaces, apostrophes kept inside words, accents kept (`va::metrics::normalizeTranscript`).
-- **The judge** decides TTS and denoise scores, so its own WER on real speech (its STT row) is their floor, and a baseline names the judge it was measured with (`mode: "judge parakeet"`).
+- **The judge** decides TTS, denoise and echo scores, so its own WER on real speech (its STT row) is their floor, and a baseline names the judge it was measured with (`mode: "judge parakeet"`).
 - **Timings aren't gated:** they measure the machine. RTF is processing time over audio time; below 1 is faster than real time.
 - **Turn and VAD are measured apart:** the turn stage takes the speech's place from the labels, not from a VAD, so a VAD's mistakes don't count against the turn model, and the VAD stage scores the provider's own regions, before `VADFrameProcessor`'s pause and end timers.
 
@@ -138,6 +139,7 @@ The full tier on Windows x64, every local provider built (`-DVASDK_BUILD_PARAKEE
 | Turn | smartturn-v3 | Every finished sentence ends the turn, a median 80 ms after the speech; 75% of sentences stopped mid-phrase end it too before the VAD would, 30% within half a second |
 | Speaker | pyannote | EER 0% on 10 LibriSpeech speakers; at the processor's threshold of 0.3, 97.6% of different-speaker pairs are told apart |
 | Denoise | rnnoise | 24 dB off noise alone, but recognition does worse on what it leaves: Parakeet's WER 10.1% → 32.3% at 10 dB SNR, 26.7% → 48.1% at 5 dB, 3.0% → 4.1% on clean speech (Whistle's likewise) |
+| Echo | localvqe | 31 dB (small room) and 35 dB (living room) off the assistant alone. The user over the assistant: Parakeet's WER 52% → 10% and 98% → 33%, Whistle's 82% → 12% and 105% → 40%. The user alone: 2.8% → 3.0% and 8.3% → 8.1%. 14% of one core (measured on macOS arm64) |
 | Lip sync | lipsync-net | F1 50% English, 60% Mandarin, 52% Japanese; 79%, 88% and 63% of lip closures shown; about 120x faster than speech (measured on macOS arm64) |
 | Lip sync | headaudio | F1 12% English, 14% Mandarin, 13% Japanese; 9%, 12% and 12% of lip closures shown (measured on macOS arm64) |
 
@@ -157,10 +159,10 @@ baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "en-US" m
 ```
 
 - **The check is one-sided:** a better score passes. Rates are absolute: a WER margin of 0.03 is 3 points.
-- **Default margins:** 3 points of WER for STT and 5 for TTS and denoising, 5 points of F1, false alarms and EER, 10 points of turn accuracy and early ends (a smoke tier of 10 turns moves in steps of 10) and of lip closures, 3 dB of noise attenuation. Edit a margin in the file; `--write-baselines` keeps it.
+- **Default margins:** 3 points of WER for STT and 5 for TTS and denoising, 5 points of F1, false alarms and EER, 10 points of turn accuracy and early ends (a smoke tier of 10 turns moves in steps of 10) and of lip closures, 3 dB of noise attenuation and echo reduction, 10 points of WER with the user over the assistant. Edit a margin in the file; `--write-baselines` keeps it.
 - **Updating:** a change that makes a provider better, or a new model, runs the provider's stage with `--tier smoke --write-baselines VASDK_3P_IMPL/Evaluation/baselines.txtpb` (and `--tier full` for the full-tier rows), and the diff goes in the same pull request.
 - **A new local provider** adds its id to the harness's local list (`Stages.cpp`), its languages (`SttEval.cpp`, `TtsEval.cpp`), its run to `Evaluation/CMakeLists.txt`, and its baselines ([vasdk-provider](../skills/vasdk-provider/SKILL.md)).
-- The margins absorb small differences between machines (ONNX Runtime and ggml on another CPU); the baselines are written on Windows x64, lip sync's on macOS arm64.
+- The margins absorb small differences between machines (ONNX Runtime and ggml on another CPU); the baselines are written on Windows x64, lip sync's and echo's on macOS arm64.
 
 ## Tests
 

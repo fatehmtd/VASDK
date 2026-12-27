@@ -20,6 +20,7 @@ class GenericVoiceSynthesisProvider;
 class TurnDetectionProvider;
 class WakeWordProvider;
 class GenericAudioDSPProvider;
+class EchoCancellationProvider;
 class SpeakerEmbeddingProvider;
 class LipSyncProvider;
 }
@@ -74,11 +75,14 @@ public:
         std::shared_ptr<audio::GenericVoiceSynthesisProvider> tts;
         std::shared_ptr<audio::TurnDetectionProvider> turn;   ///< null: the VAD's silence ends the turn
         std::shared_ptr<audio::WakeWordProvider> wakeWord;    ///< only in the WAKE_WORD and HYBRID modes
+        std::shared_ptr<audio::EchoCancellationProvider> echoCancellation;  ///< null without providers.echo_cancellation
         std::shared_ptr<audio::GenericAudioDSPProvider> audioDsp;           ///< null without providers.audio_dsp
         std::shared_ptr<audio::SpeakerEmbeddingProvider> speakerEmbedding;  ///< null without providers.speaker_embedding
         std::shared_ptr<audio::LipSyncProvider> lipSync;                    ///< null without providers.lip_sync
+        /// echoCancellation's output, which audioDsp reads; ringBuffer itself without one.
+        std::shared_ptr<AudioRingBuffer> echoCancelledRingBuffer;
         /// What every stage hears: audioDsp's output, written in step with ringBuffer (which the
-        /// transport fills); ringBuffer itself without an audioDsp.
+        /// transport fills); echoCancelledRingBuffer itself without an audioDsp.
         std::shared_ptr<AudioRingBuffer> processedRingBuffer;
         std::string sttId, ttsId;                             ///< the ids that started
         /// The STT and TTS `fallback` providers after the ones that started, for when the network

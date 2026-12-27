@@ -28,6 +28,7 @@ Rules for a row:
 | `VASDK/include/VASDK/TurnDetectionProvider.h` | `TurnDetectionProvider` | class |
 | `VASDK/include/VASDK/WakeWordProvider.h` | `WakeWordProvider` | class |
 | `VASDK/include/VASDK/GenericAudioDSPProvider.h` | `GenericAudioDSPProvider` | class |
+| `VASDK/include/VASDK/EchoCancellationProvider.h` | `EchoCancellationProvider` | class |
 | `VASDK/include/VASDK/SpeakerEmbeddingProvider.h` | `SpeakerEmbeddingProvider` | class |
 | `VASDK/include/VASDK/LipSyncProvider.h` | `LipSyncProvider` | class |
 | `VASDK/include/VASDK/nlu/EmbeddingNluProvider.h` | `SentenceEncoder` | class |
@@ -99,6 +100,7 @@ Rules for a row:
 | `TurnDetectionProvider` | `vasdk_providers_add_turn` | `Providers.turn` | `Providers.turn` | |
 | `WakeWordProvider` | `vasdk_providers_add_wake_word` | `Providers.wake_word` | `Providers.wakeWord` | |
 | `GenericAudioDSPProvider` | `vasdk_providers_add_audio_dsp` | `Providers.audio_dsp` | `Providers.audioDsp` | |
+| `EchoCancellationProvider` | `vasdk_providers_add_echo_cancellation` | `Providers.echo_cancellation` | `Providers.echoCancellation` | |
 | `SpeakerEmbeddingProvider` | `vasdk_providers_add_speaker_embedding` | `Providers.speaker_embedding` | `Providers.speakerEmbedding` | |
 | `LipSyncProvider` | `vasdk_providers_add_lip_sync` | `Providers.lip_sync` | `Providers.lipSync` | |
 | `SentenceEncoder` | `vasdk_providers_add_sentence_encoder` | `Providers.sentence_encoder` | `Providers.sentenceEncoder` | |
@@ -107,7 +109,7 @@ Rules for a row:
 | `ContextProvider` | `vasdk_session_set_context_message`, `vasdk_session_on_context` | `Session.set_context`, `Session.on_context` | `Session.setContext`, `Session.onContext` | on_context: the app's state, asked each time the agent or the LLM reads it; its keys win over set_context's |
 | `FrameProcessor` | `vasdk_session_add_audio_processor`, `vasdk_session_add_text_processor` | `Session.add_processor` | `Session.addProcessor` | |
 | `GenericAudioSource` | `vasdk_session_push_audio` | `Session.push_audio` | `Session.pushAudio` | the app's own microphone; the device's: the config's audio_input |
-| `GenericAudioSink` | `vasdk_session_on_audio` | `Session.on_audio` | `Session.onAudio` | the app's own speaker; the device's: the config's audio_output |
+| `GenericAudioSink` | `vasdk_session_on_audio`, `vasdk_session_push_reference` | `Session.on_audio`, `Session.push_reference` | `Session.onAudio`, `Session.pushReference` | the app's own speaker, and what it really plays (echo cancellation); the device's: the config's audio_output |
 | `CompiledAgent::load` | `vasdk_agent_load` | `Agent.load` | `Agent.load` | |
 | `CompiledAgent::compile` | `vasdk_agent_parse` | `Agent.parse` | `Agent.parse` | |
 | `CompiledAgent::protoFiles` | `vasdk_agent_proto_files` | `Agent._add_proto_files` | `Agent.protoFiles` | |

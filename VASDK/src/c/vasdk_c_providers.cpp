@@ -6,6 +6,7 @@
 #include "vasdk_c_internal.h"
 
 #include "AudioRingBuffer.h"
+#include "EchoCancellationProvider.h"
 #include "Frame.h"
 #include "GenericAudioDSPProvider.h"
 #include "GenericTranscriptionProvider.h"
@@ -313,7 +314,7 @@ private:
     vasdk_wake_word_fn _process;
 };
 
-//  Audio DSP, speaker embedding and lip sync
+//  Audio DSP, echo cancellation, speaker embedding and lip sync
 
 class AppAudioDsp : public va::audio::GenericAudioDSPProvider {
 public:
@@ -336,6 +337,29 @@ private:
     std::string _id;
     Instance _instance;
     vasdk_audio_dsp_fn _process;
+};
+
+class AppEchoCancellation : public va::audio::EchoCancellationProvider {
+public:
+    AppEchoCancellation(std::string id, const Callbacks& callbacks, int sampleRate, vasdk_echo_cancellation_fn cancel,
+                        vasdk_echo_cancellation_reset_fn reset, int latencySamples)
+        : _id(std::move(id)), _instance(callbacks, sampleRate), _cancel(cancel), _reset(reset), _latencySamples(latencySamples) {}
+    std::string getName() const override { return _id; }
+    bool started() const { return _instance.started(); }
+    bool initialize(const va::audio::AudioConfig& microphone) override { return sixteenBitMono(microphone, _id); }
+    bool cancelEcho(const char* microphone, const char* played, char* output, size_t numSamples) override {
+        std::memcpy(output, microphone, numSamples * sizeof(short));   // what the callback leaves passes through
+        return _cancel(_instance.get(), samplesOf(microphone), samplesOf(played), reinterpret_cast<short*>(output), numSamples) != 0;
+    }
+    size_t getLatencySamples() const override { return static_cast<size_t>(_latencySamples); }
+    void reset() override { if (_reset) _reset(_instance.get()); }
+
+private:
+    std::string _id;
+    Instance _instance;
+    vasdk_echo_cancellation_fn _cancel;
+    vasdk_echo_cancellation_reset_fn _reset;
+    int _latencySamples;
 };
 
 class AppSpeakerEmbedding : public va::audio::SpeakerEmbeddingProvider {
@@ -700,6 +724,17 @@ int vasdk_providers_add_audio_dsp(vasdk_providers* providers, const char* id, va
     const std::string name = id ? id : "";
     return add<va::audio::GenericAudioDSPProvider>(providers, id, create, [=](const ProviderContext& context) {
         return std::make_shared<AppAudioDsp>(name, callbacks, rateOf(context), process);
+    });
+}
+
+int vasdk_providers_add_echo_cancellation(vasdk_providers* providers, const char* id, vasdk_provider_create_fn create,
+                                          vasdk_provider_destroy_fn destroy, vasdk_echo_cancellation_fn cancel,
+                                          vasdk_echo_cancellation_reset_fn reset, int latency_samples, void* user) {
+    if (!cancel || latency_samples < 0) return 0;
+    const Callbacks callbacks{create, destroy, user};
+    const std::string name = id ? id : "";
+    return add<va::audio::EchoCancellationProvider>(providers, id, create, [=](const ProviderContext& context) {
+        return std::make_shared<AppEchoCancellation>(name, callbacks, rateOf(context), cancel, reset, latency_samples);
     });
 }
 

@@ -98,6 +98,16 @@ public:
     using PlaybackCallback = std::function<void(const char* data, size_t bytes)>;
     virtual void setPlaybackCallback(PlaybackCallback /*cb*/) {}
 
+    /**
+     * @brief Every block given to the device, silence included, exactly as it will sound (after a
+     *        duck, a pause or a fade): the reference echo cancellation needs. Unlike the playback
+     *        callback it never skips a block, so counting samples gives the speaker's time.
+     *        Called on the audio device's thread: copy the data and return. An empty callback ends it.
+     * @return false when the sink can't report what it plays (the default).
+     */
+    using ReferenceCallback = std::function<void(const char* data, size_t bytes)>;
+    virtual bool setReferenceCallback(ReferenceCallback /*callback*/) { return false; }
+
 protected:
     AudioConfig _audioConfig;
 };

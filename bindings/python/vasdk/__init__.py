@@ -261,6 +261,7 @@ _INSTANCE = ctypes.CFUNCTYPE(None, _p)   # cancel
 _TURN = ctypes.CFUNCTYPE(_f, _p, _pcm, _n)
 _WAKE_WORD = ctypes.CFUNCTYPE(_f, _p, _pcm, _n, _p)
 _AUDIO_DSP = ctypes.CFUNCTYPE(None, _p, _pcm, _pcm, _n)
+_ECHO_CANCELLATION = ctypes.CFUNCTYPE(_i, _p, _pcm, _pcm, _pcm, _n)
 _SPEAKER_EMBEDDING = ctypes.CFUNCTYPE(None, _p, _pcm, _n, _p)
 _LIP_SYNC = ctypes.CFUNCTYPE(None, _p, _pcm, _n, _p)
 _INSTANCE_TEXT = ctypes.CFUNCTYPE(None, _p, _s, _p)   # encode, extract, complete
@@ -321,6 +322,7 @@ _session_stop = _declare("vasdk_session_stop", None, _p)
 _session_input_rate = _declare("vasdk_session_input_rate", _i, _p)
 _session_output_rate = _declare("vasdk_session_output_rate", _i, _p)
 _session_push_audio = _declare("vasdk_session_push_audio", None, _p, _p, _n)
+_session_push_reference = _declare("vasdk_session_push_reference", None, _p, _p, _n)
 _session_send = _declare("vasdk_session_send", _i, _p, _s, _n, _i, _error)
 _session_set_network = _declare("vasdk_session_set_network_available", None, _p, _i)
 _session_set_barge_in = _declare("vasdk_session_set_barge_in_decision", _i, _p, _i, _i)
@@ -368,6 +370,7 @@ _add_tts = _declare("vasdk_providers_add_tts", _i, _p, _s, _CREATE, _DESTROY, _T
 _add_turn = _declare("vasdk_providers_add_turn", _i, _p, _s, _CREATE, _DESTROY, _TURN, _p)
 _add_wake_word = _declare("vasdk_providers_add_wake_word", _i, _p, _s, _CREATE, _DESTROY, _WAKE_WORD, _p)
 _add_audio_dsp = _declare("vasdk_providers_add_audio_dsp", _i, _p, _s, _CREATE, _DESTROY, _AUDIO_DSP, _p)
+_add_echo_cancellation = _declare("vasdk_providers_add_echo_cancellation", _i, _p, _s, _CREATE, _DESTROY, _ECHO_CANCELLATION, _INSTANCE, _i, _p)
 _add_speaker_embedding = _declare("vasdk_providers_add_speaker_embedding", _i, _p, _s, _CREATE, _DESTROY, _SPEAKER_EMBEDDING, _p)
 _add_lip_sync = _declare("vasdk_providers_add_lip_sync", _i, _p, _s, _CREATE, _DESTROY, _LIP_SYNC, _INSTANCE, _i, _i, _p)
 _add_sentence_encoder = _declare("vasdk_providers_add_sentence_encoder", _i, _p, _s, _CREATE, _DESTROY, _INSTANCE_TEXT, _p)
@@ -988,6 +991,9 @@ class Providers:
       turn:             evaluate(pcm) -> chance, 0 to 1, that the user is done (pcm since they began speaking)
       wake_word:        process(pcm) -> (phrase, confidence) when it completes the phrase, else None
       audio_dsp:        process(pcm) -> bytes of the same length (the microphone's audio, cleaned), or None to pass it on
+      echo_cancellation: cancel(microphone, played) -> bytes of the same length: the microphone's audio without the echo of
+                        what the speaker played meanwhile; anything else counts as failed, and the microphone passes as it
+                        is until the session ends; reset() optional: another session starts with this instance
       speaker_embedding: embed(pcm) -> list of floats, one utterance's voice print (the same length each time)
       lip_sync:         process(pcm) -> the mouth for each step_ms of the assistant's speech this completed, each 15
                         weights, 0 to 1, indexed by LipSync.Viseme; reset() optional: a new reply, or this one cut off
@@ -1125,6 +1131,23 @@ class Providers:
                 if changed is not None and len(changed) == samples * 2:
                     ctypes.memmove(output, bytes(changed), samples * 2)
             self._register(_add_audio_dsp, id, create, destroy, self._keep(_AUDIO_DSP(process)))
+            return cls
+        return register
+
+    def echo_cancellation(self, id, latency_samples=0):
+        """latency_samples: how far the output is behind the input."""
+        def register(cls):
+            create, destroy = self._lifecycle(cls)
+
+            def cancel(instance, microphone, played, output, samples):
+                cleaned = self._call(instance, "cancel", _pcm_bytes(microphone, samples), _pcm_bytes(played, samples))
+                if cleaned is None or len(cleaned) != samples * 2:
+                    return 0
+                ctypes.memmove(output, bytes(cleaned), samples * 2)
+                return 1
+
+            reset = self._keep(_INSTANCE(lambda instance: self._call(instance, "reset")))
+            self._register(_add_echo_cancellation, id, create, destroy, self._keep(_ECHO_CANCELLATION(cancel)), reset, latency_samples)
             return cls
         return register
 
@@ -1463,6 +1486,14 @@ class Session:
         data = bytes(pcm)
         if data:
             _session_push_audio(self._handle, ctypes.cast(ctypes.c_char_p(data), _p), len(data) // 2)
+
+    def push_reference(self, pcm):
+        """What the app's speaker plays, for the config's echo_cancellation: 16-bit mono PCM at output_rate,
+        every block as the speaker takes it, silence included. When a block comes together with the
+        microphone's, push this first."""
+        data = bytes(pcm)
+        if data:
+            _session_push_reference(self._handle, ctypes.cast(ctypes.c_char_p(data), _p), len(data) // 2)
 
     def send(self, command):
         """Does what a vasdk.Command asks: inject_text, select_choice, fire_trigger, say, interrupt,

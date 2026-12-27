@@ -140,7 +140,8 @@ double defaultMargin(const std::string& stage, const std::string& metric) {
     if (metric == "closure_recall" || metric == "closure_precision") return 0.10;   // a dozen closures in the smoke tier
     if (metric == "clipped") return 0.001;
     if (metric == "bad_clips") return 0.10;
-    if (metric == "noise_attenuation_db") return 3.0;
+    if (metric.rfind("wer_cancelled", 0) == 0) return 0.10;   // both talking: a few words more or less with every change
+    if (metric == "noise_attenuation_db" || metric.rfind("echo_reduction_db", 0) == 0) return 3.0;
     return 0.05;
 }
 

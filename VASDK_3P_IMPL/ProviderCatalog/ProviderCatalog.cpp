@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <vasdk/providers/options.pb.h>
 
+#include <VASDK/EchoCancellationProvider.h>
 #include <VASDK/GenericAudioDSPProvider.h>
 #include <VASDK/GenericTranscriptionProvider.h>
 #include <VASDK/LipSyncProvider.h>
@@ -15,6 +16,7 @@
 
 #include <cctype>
 #include <cstdlib>
+#include <filesystem>
 #include <optional>
 #include <spdlog/spdlog.h>
 
@@ -117,6 +119,9 @@
 #endif
 #ifdef VASDK_HAS_LIPSYNC_NET
 #include "LipSyncNet/NetLipSyncProvider.h"
+#endif
+#ifdef VASDK_HAS_LOCALVQE
+#include "LocalVQE/LocalVqeEchoCancellationProvider.h"
 #endif
 
 namespace va {
@@ -625,6 +630,23 @@ void registerEncoders([[maybe_unused]] engine::ProviderRegistry& registry) {
 #endif
 }
 
+void registerEchoCancellation([[maybe_unused]] engine::ProviderRegistry& registry) {
+#ifdef VASDK_HAS_LOCALVQE
+    // The runtime initializes it with the session's input format.
+    registry.add<va::audio::EchoCancellationProvider, providers::LocalVqeOptions>("localvqe",
+        [](const providers::LocalVqeOptions& options, const ProviderContext& context) -> std::shared_ptr<va::audio::EchoCancellationProvider> {
+            echo::LocalVqeOptions localVqe;
+            localVqe.modelPath = options.model_path().empty() ? context.modelsDir + "/localvqe.gguf" : options.model_path();
+            if (options.has_threads()) localVqe.threads = options.threads();
+            if (!std::filesystem::exists(localVqe.modelPath)) {   // the config's fallback
+                spdlog::error("[LocalVQE] No model file {}", localVqe.modelPath);
+                return nullptr;
+            }
+            return std::make_shared<echo::LocalVqeEchoCancellationProvider>(localVqe);
+        });
+#endif
+}
+
 void registerAudioDsp([[maybe_unused]] engine::ProviderRegistry& registry) {
 #ifdef VASDK_HAS_RNNOISE
     // The runtime initializes it with the session's input format.
@@ -794,6 +816,7 @@ void registerAllProviders(engine::ProviderRegistry& registry) {
     registerStt(registry);
     registerTts(registry);
     registerTurn(registry);
+    registerEchoCancellation(registry);
     registerAudioDsp(registry);
     registerSpeakerEmbedding(registry);
     registerLipSync(registry);

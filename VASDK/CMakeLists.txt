@@ -107,6 +107,8 @@ add_library(VASDK ${VASDK_LIBRARY_TYPE}
     ./src/llm/AggregatingLLMProcessor.cpp
     ./src/llm/ToolDispatchProcessor.cpp
     ./src/AudioDSPProcessor.cpp
+    ./src/EchoCancellationProcessor.cpp
+    ./src/PlaybackReference.cpp
     ./src/Pipeline.cpp
     ./src/TurnDetectionProcessor.cpp
     ./src/TurnAssemblerProcessor.cpp
@@ -452,6 +454,7 @@ if(VASDK_BUILD_TESTS)
     vasdk_label_tests(unit vasdk_streaming_reply_extractor)
 
     vasdk_add_gtest(vasdk_lip_sync LABEL unit SOURCES tests/lip_sync_test.cpp LIBRARIES VASDK)
+    vasdk_add_gtest(vasdk_echo_cancellation LABEL unit SOURCES tests/echo_cancellation_test.cpp LIBRARIES VASDK)
     vasdk_add_gtest(vasdk_tts_turn LABEL timing RUN_SERIAL SOURCES tests/tts_turn_test.cpp LIBRARIES VASDK)
 
     add_executable(vasdk_llm_stream_speech_test tests/llm_stream_speech_test.cpp)
@@ -664,6 +667,7 @@ if(VASDK_BUILD_TESTS)
         target_link_libraries(vasdk_c_session_test PRIVATE VASDK nlohmann_json::nlohmann_json)
         add_test(NAME vasdk_c_session COMMAND vasdk_c_session_test)
         vasdk_label_tests(timing vasdk_c_session)
+        vasdk_add_gtest(vasdk_echo_cancellation_session LABEL timing RUN_SERIAL SOURCES tests/echo_cancellation_session_test.cpp LIBRARIES VASDK)
         add_executable(vasdk_c_providers_test tests/c_providers_test.cpp)   # providers and processors written in C
         target_link_libraries(vasdk_c_providers_test PRIVATE VASDK nlohmann_json::nlohmann_json)
         add_test(NAME vasdk_c_providers COMMAND vasdk_c_providers_test)

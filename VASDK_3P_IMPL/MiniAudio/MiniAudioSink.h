@@ -32,6 +32,7 @@ public:
                       float duckGainDecibels) override;
 
     void setPlaybackCallback(PlaybackCallback cb) override;
+    bool setReferenceCallback(ReferenceCallback callback) override;
 
 private:
     struct Impl;

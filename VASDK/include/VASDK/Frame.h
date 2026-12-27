@@ -168,6 +168,7 @@ namespace va {
                 cloned->sampleSizeInBytes = sampleSizeInBytes;
                 cloned->ringbufferOffset = ringbufferOffset;
                 cloned->postWriteOffset = postWriteOffset;
+                cloned->playedAudio = playedAudio;
                 return cloned;
             }
 
@@ -180,6 +181,9 @@ namespace va {
             uint64_t absoluteOffset{ 0 };    // Absolute position in audio stream
             uint64_t ringbufferOffset{ 0 };    // Relative position in ring buffer 
             uint64_t postWriteOffset{ 0 };     // Absolute offset after writing to ring buffer (for debugging)
+            /// What the speaker played while these samples were captured, in their format and as many
+            /// of them; null unless the transport's enablePlaybackReference() was turned on.
+            std::shared_ptr<const std::vector<char>> playedAudio;
 
             /**
              * @brief Get the size of the audio data in bytes

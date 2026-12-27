@@ -1,6 +1,6 @@
 // vasdk_provider_eval: the local providers measured on real speech (docs/evaluation.md).
 //
-//   vasdk_provider_eval <stt|tts|vad|turn|speaker|denoise|lipsync|all> [options]
+//   vasdk_provider_eval <stt|tts|vad|turn|speaker|denoise|echo|lipsync|all> [options]
 //     --provider <id>            one provider of the stage (default: every local one built)
 //     --mode <oneshot|streaming|both>   STT (default: both)
 //     --tier <smoke|full>        the clips (default: full)
@@ -8,7 +8,7 @@
 //     --data <dir>               the evaluation set, the folder of references.txtpb
 //     --store <dir>              else: download the set into this folder first (SHA-256 checked)
 //     --manifest <file>          the set's manifest for --store (default: the one in the source tree)
-//     --judge <stt id>           the STT that judges TTS and denoising (default: parakeet, whistle, moonshine)
+//     --judge <stt id>           the STT that judges TTS, denoising and echo (default: parakeet, whistle, moonshine)
 //     --report <dir>             write report.md, report.json and the synthesized speech there
 //     --check <baselines.txtpb>  fail when a gated score is worse than its baseline + margin
 //     --write-baselines <file>   put this run's gated scores in that file
@@ -45,7 +45,7 @@ using namespace va::thirdparty::evaluation;
 namespace {
 
 constexpr int kSkipped = 77;
-constexpr const char* kStages[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "lipsync"};
+constexpr const char* kStages[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "echo", "lipsync"};
 
 struct Arguments {
     std::string stage, provider, mode = "both", tier = "full", models, data, store, manifest = VASDK_EVAL_MANIFEST, judge, report, check,
@@ -55,7 +55,7 @@ struct Arguments {
 
 int usage() {
     std::fprintf(stderr,
-                 "usage: vasdk_provider_eval <stt|tts|vad|turn|speaker|denoise|lipsync|all> [--provider id] [--mode oneshot|streaming|both]\n"
+                 "usage: vasdk_provider_eval <stt|tts|vad|turn|speaker|denoise|echo|lipsync|all> [--provider id] [--mode oneshot|streaming|both]\n"
                  "       [--tier smoke|full] [--models dir] [--data dir | --store dir [--manifest file]] [--judge stt-id]\n"
                  "       [--report dir] [--check baselines.txtpb] [--write-baselines file] [--realtime] [--verbose]\n");
     return 2;
@@ -140,7 +140,7 @@ int main(int argc, char** argv) {
     for (const char* name : kStages) {
         const std::string stageName = name;
         if (arguments.stage != "all" && arguments.stage != stageName) continue;
-        if ((stageName == "tts" || stageName == "denoise") && stage.judge.empty()) {
+        if ((stageName == "tts" || stageName == "denoise" || stageName == "echo") && stage.judge.empty()) {
             stage.judge = judgeFor(stage, arguments.judge);
         }
         const std::vector<std::string> providers =
@@ -161,6 +161,8 @@ int main(int argc, char** argv) {
                 results.push_back(evaluateSpeaker(stage, provider, report));
             } else if (stageName == "denoise") {
                 results.push_back(evaluateDenoise(stage, provider, report));
+            } else if (stageName == "echo") {
+                results.push_back(evaluateEcho(stage, provider, report));
             } else {
                 results.push_back(evaluateLipSync(stage, provider, report));
             }

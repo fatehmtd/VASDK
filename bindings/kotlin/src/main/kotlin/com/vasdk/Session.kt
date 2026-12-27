@@ -171,6 +171,15 @@ class Session private constructor(private var handle: Pointer?, private val owne
         if (pcm.isNotEmpty()) Lib.vasdk.vasdk_session_push_audio(live, pcm, SizeT(pcm.size.toLong()))
     }
 
+    /**
+     * What the app's speaker plays, for the config's echo_cancellation: 16-bit mono at outputRate,
+     * every block as the speaker takes it, silence included. When a block comes together with the
+     * microphone's, push this first. Thread-safe.
+     */
+    fun pushReference(pcm: ShortArray) {
+        if (pcm.isNotEmpty()) Lib.vasdk.vasdk_session_push_reference(live, pcm, SizeT(pcm.size.toLong()))
+    }
+
     /** Does what a Command asks; the methods below are shortcuts. Thread-safe. */
     fun send(command: Command) {
         val bytes = command.toByteArray()

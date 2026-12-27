@@ -29,7 +29,8 @@ public:
     virtual void releaseAudioSource() = 0;
 
     /**
-     * @brief getAvailableAudioSamples returns the number of audio samples that are currently available to read
+     * @brief getAvailableAudioSamples returns the number of audio samples that are currently available to read.
+     * A microphone reports it so that echo cancellation lines up when the first read comes late.
      * @return the number of available audio samples or -1 if streaming
      */
     virtual size_t getAvailableAudioSamples() const { return -1; };

@@ -55,6 +55,9 @@ internal fun interface TtsSynthesizeFn : Callback { fun invoke(instance: Pointer
 internal fun interface TurnFn : Callback { fun invoke(instance: Pointer?, pcm: Pointer?, samples: SizeT): Float }
 internal fun interface WakeWordFn : Callback { fun invoke(instance: Pointer?, pcm: Pointer?, samples: SizeT, phrase: Pointer): Float }
 internal fun interface AudioDspFn : Callback { fun invoke(instance: Pointer?, input: Pointer?, output: Pointer?, samples: SizeT) }
+internal fun interface EchoCancellationFn : Callback {
+    fun invoke(instance: Pointer?, microphone: Pointer?, played: Pointer?, output: Pointer?, samples: SizeT): Int
+}
 internal fun interface SpeakerEmbeddingFn : Callback { fun invoke(instance: Pointer?, pcm: Pointer?, samples: SizeT, voicePrint: Pointer) }
 internal fun interface LipSyncFn : Callback { fun invoke(instance: Pointer?, pcm: Pointer?, samples: SizeT, shapes: Pointer) }
 internal fun interface InstanceTextFn : Callback { fun invoke(instance: Pointer?, text: Pointer, result: Pointer) }
@@ -150,6 +153,8 @@ internal interface VasdkLibrary : Library {
                                       user: Pointer?): Int
     fun vasdk_providers_add_audio_dsp(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?, process: AudioDspFn,
                                       user: Pointer?): Int
+    fun vasdk_providers_add_echo_cancellation(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?,
+                                              cancel: EchoCancellationFn, reset: InstanceFn?, latencySamples: Int, user: Pointer?): Int
     fun vasdk_providers_add_speaker_embedding(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?,
                                               embed: SpeakerEmbeddingFn, user: Pointer?): Int
     fun vasdk_providers_add_lip_sync(providers: Pointer, id: String, create: CreateFn, destroy: InstanceFn?, process: LipSyncFn,
@@ -174,6 +179,7 @@ internal interface VasdkLibrary : Library {
     fun vasdk_session_input_rate(session: Pointer): Int
     fun vasdk_session_output_rate(session: Pointer): Int
     fun vasdk_session_push_audio(session: Pointer, pcm: ShortArray, samples: SizeT)
+    fun vasdk_session_push_reference(session: Pointer, pcm: ShortArray, samples: SizeT)
     fun vasdk_session_send(session: Pointer, command: ByteArray, length: SizeT, format: Int, error: PointerByReference): Int
     fun vasdk_session_set_network_available(session: Pointer, available: Int)
     fun vasdk_session_set_barge_in_decision(session: Pointer, decision: Int, whileThinking: Int): Int

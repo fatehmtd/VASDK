@@ -1,4 +1,5 @@
 #include "AudioRingBuffer.h"
+#include <algorithm>
 #include <cstddef>
 #include <stdexcept>
 #include <cstring>
@@ -50,6 +51,18 @@ long AudioRingBuffer::write(const char* data, int srcSampleOffset, int numSample
     _totalSamplesWritten += numSamples;
 
     return _offset;
+}
+
+long AudioRingBuffer::writeAt(long absoluteOffset, const char* data, int numSamples)
+{
+    if (absoluteOffset < 0 || absoluteOffset >= _capacity) return -1;
+    const long skipped = computeDeltaOffset(_offset, absoluteOffset);
+    const long untilEnd = std::min(skipped, _capacity - _offset);
+    std::memset(_buffer.get() + _offset * _sampleSize, 0, static_cast<size_t>(untilEnd) * _sampleSize);
+    std::memset(_buffer.get(), 0, static_cast<size_t>(skipped - untilEnd) * _sampleSize);
+    _offset = absoluteOffset;
+    _totalSamplesWritten += static_cast<uint64_t>(skipped);
+    return write(data, 0, numSamples);
 }
 
 void AudioRingBuffer::read(long relativeOffset,

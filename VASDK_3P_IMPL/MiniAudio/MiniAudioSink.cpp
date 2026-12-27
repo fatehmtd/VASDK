@@ -53,7 +53,8 @@ struct MiniAudioSink::Impl
     va::audio::PlaybackHoldEnvelope playbackHoldEnvelope;
 
     va::audio::GenericAudioSink::PlaybackCallback playbackCallback;
-    std::mutex                      callbackMutex;
+    va::audio::GenericAudioSink::ReferenceCallback referenceCallback;
+    std::mutex                      callbackMutex;   // guards both callbacks
 
     void fillSilence(char *dst, size_t bytes) const
     {
@@ -90,6 +91,7 @@ struct MiniAudioSink::Impl
         if (playbackHoldEnvelope.isPausedSilent()) {
             // Paused for a pending barge-in: leave the FIFO untouched so playback resumes in place.
             fillSilence(dst, bytesNeeded);
+            reportReference(dst, bytesNeeded);
             return;
         }
 
@@ -110,7 +112,7 @@ struct MiniAudioSink::Impl
 
         // Fill remaining output with silence to avoid noise on underrun
         if (bytesToRead < bytesNeeded)
-            std::memset(dst + bytesToRead, 0, bytesNeeded - bytesToRead);
+            fillSilence(dst + bytesToRead, bytesNeeded - bytesToRead);
 
         // Notify visualisation with the real (non-silence) bytes just played
         if (bytesToRead > 0) {
@@ -118,6 +120,14 @@ struct MiniAudioSink::Impl
             if (playbackCallback)
                 playbackCallback(dst, bytesToRead);
         }
+        reportReference(dst, bytesNeeded);
+    }
+
+    void reportReference(const char *data, size_t bytes)
+    {
+        std::lock_guard<std::mutex> lock(callbackMutex);
+        if (referenceCallback)
+            referenceCallback(data, bytes);
     }
 };
 
@@ -294,7 +304,6 @@ void MiniAudioSink::fadeAndFlush()
     // then drop the remainder.  This prevents a hard click on barge-in.
     std::lock_guard<std::mutex> lock(_impl->fifoMutex);
 
-    const size_t kFifoCapacity = kFifoCapacity;
     const int    bytesPerFrame = _impl->bytesPerFrame;
 
     // Number of fade samples: 50 ms worth, capped to what's actually buffered.
@@ -338,6 +347,13 @@ void MiniAudioSink::setPlaybackCallback(va::audio::GenericAudioSink::PlaybackCal
 {
     std::lock_guard<std::mutex> lock(_impl->callbackMutex);
     _impl->playbackCallback = std::move(cb);
+}
+
+bool MiniAudioSink::setReferenceCallback(va::audio::GenericAudioSink::ReferenceCallback callback)
+{
+    std::lock_guard<std::mutex> lock(_impl->callbackMutex);
+    _impl->referenceCallback = std::move(callback);
+    return true;
 }
 
 } // namespace va::thirdparty::audio
