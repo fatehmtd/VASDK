@@ -422,6 +422,7 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
         pipeline::EchoCancellationOptions cancellation;
         if (settings.has_rest_after_ms()) cancellation.restAfterMs = settings.rest_after_ms();
         if (settings.has_warm_up_ms()) cancellation.warmUpMs = settings.warm_up_ms();
+        if (settings.has_mute_first_ms()) cancellation.muteFirstMs = settings.mute_first_ms();
         if (!transport.enablePlaybackReference(reference))
             spdlog::warn("{} {} doesn't say what the speaker plays: no echo cancellation", state->logTag, transport.getName());
         state->echoCancellation = std::make_shared<pipeline::EchoCancellationProcessor>(providers.echoCancellation, audioOptions.inputAudio, cancellation);

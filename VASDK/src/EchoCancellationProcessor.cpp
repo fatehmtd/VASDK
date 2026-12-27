@@ -21,6 +21,7 @@ bool EchoCancellationProcessor::initialize() {
         return false;
     }
     _provider->reset();
+    _playedSamples = 0;
     _latencySamples = _provider->getLatencySamples();
     _historySamples = std::max(_latencySamples, static_cast<size_t>(std::max(_options.warmUpMs, 0)) * static_cast<size_t>(_microphone.sampleRate) / 1000);
     _recent.assign(_historySamples * _microphone.getSampleSizeInBytes(), silentByte());
@@ -62,6 +63,7 @@ void EchoCancellationProcessor::processFrame(std::shared_ptr<transport::Frame> f
     const auto& played = audioFrame->playedAudio;
     const bool playing = played && played->size() == bytes && !isSilent(*played);
     _silentSamples = playing ? 0 : _silentSamples + numSamples;
+    if (playing) _playedSamples += numSamples;
     const size_t restAfter = static_cast<size_t>(std::max(_options.restAfterMs, 0)) * static_cast<size_t>(_microphone.sampleRate) / 1000;
     const bool active = !_failed && (playing || _silentSamples < restAfter);
 
@@ -82,6 +84,10 @@ void EchoCancellationProcessor::processFrame(std::shared_ptr<transport::Frame> f
     _engineActive = active;
     if (!cancelled) std::memcpy(_output.data(), microphone - _latencySamples * sampleBytes, bytes);
     if (cancelled && playing && _reduction) observeReduction(microphone, _output.data(), bytes);
+    // Still learning the room: silence, in the frame after too, for the room's echo of the last one
+    const size_t muteFirst = static_cast<size_t>(std::max(_options.muteFirstMs, 0)) * static_cast<size_t>(_microphone.sampleRate) / 1000;
+    if (_playedSamples > 0 && _playedSamples <= muteFirst && _silentSamples <= numSamples)
+        std::memcpy(_output.data(), _silence.data(), bytes);
 
     _cleanBuffer->writeAt(offset, _output.data(), static_cast<int>(numSamples));
     std::memmove(_recent.data(), _recent.data() + bytes, historyBytes);

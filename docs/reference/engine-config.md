@@ -179,6 +179,7 @@ echo_cancellation { rest_after_ms: 1500 clock_report_seconds: 0 }   # beside pro
 | --- | --- | --- |
 | `rest_after_ms` | the engine rests once the speaker has been silent this long; longer than the room's echo | 1000 |
 | `warm_up_ms` | microphone audio from just before that the engine hears first when it is back from a rest | 100 |
+| `mute_first_ms` | nothing is heard, the user included, while the speaker plays its first this much: an engine still learning the room lets echo through, and misheard echo passes for the user. 0: never | 0 |
 | `longest_unread_ms` | played audio kept while the microphone doesn't read, at least 100 | 2000 |
 | `clock_check_ms` | how often played audio that is always late is dropped, and the clocks compared | 2000 |
 | `spare_ms` | played audio left waiting after that, for the threads' timing | 2 |
@@ -186,7 +187,7 @@ echo_cancellation { rest_after_ms: 1500 clock_report_seconds: 0 }   # beside pro
 | `clock_report_seconds` | how often the clocks' difference is logged; 0: never | 60 |
 
 - The engine rests while nothing has played for `rest_after_ms`, so the user's voice is untouched then. If it fails, the microphone passes with its echo until the session ends, and the log says so.
-- Leave [`reject_echo`](#turn-taking) on: it catches words an engine lets through, in the first seconds above all, while it learns the room.
+- Leave [`reject_echo`](#turn-taking) on: it catches words an engine lets through, in the first seconds above all, while it learns the room. Words the STT misheard get past it: if the assistant answers its own greeting, set `mute_first_ms` (3500 for LocalVQE).
 - On Android, [`aaudio`](../providers/aaudio.md) opens the microphone in the voice-communication mode, where most devices cancel echo themselves: try without an engine first.
 
 ## Lip sync

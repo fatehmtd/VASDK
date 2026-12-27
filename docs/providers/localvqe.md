@@ -37,7 +37,7 @@ On one recording of a MacBook's own speakers and microphone, the assistant was 1
 
 **What it can't do:**
 
-- The first seconds of a conversation let some echo through, while it learns the room. Leave [`reject_echo`](../reference/engine-config.md#turn-taking) on, which ignores the assistant's own words after transcription.
+- The first seconds of a conversation let some echo through, while it learns the room. Leave [`reject_echo`](../reference/engine-config.md#turn-taking) on, which ignores the assistant's own words after transcription, and set [`echo_cancellation { mute_first_ms: 3500 }`](../reference/engine-config.md#echo-cancellation) when the assistant speaks first: misheard echo gets past `reject_echo`.
 - A speaker much louder than the user, or driven until it distorts, leaves words of the user unrecognized. Turn it down.
 - It leaves background noise as it is. LocalVQE's other models also remove noise and reverberation, but Whistle and Parakeet did worse on what they leave in every condition measured.
 - LocalVQE's authors warn that it may weaken distressed speech (screaming, crying). Don't rely on it in emergency or safety-critical use.

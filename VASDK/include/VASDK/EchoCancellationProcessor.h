@@ -18,6 +18,9 @@ struct EchoCancellationOptions {
     int restAfterMs = 1000;
     /** Microphone audio from just before that the engine hears first when it is back from a rest. */
     int warmUpMs = 100;
+    /** Later stages hear silence while the speaker plays its first this much, as the engine learns the
+     *  room and lets echo through. The user isn't heard over it either. 0: never. */
+    int muteFirstMs = 0;
 };
 
 /**
@@ -75,6 +78,7 @@ private:
     std::vector<char> _silence;
     std::vector<char> _output;
     size_t _silentSamples = 0;       // since the speaker last played
+    size_t _playedSamples = 0;       // this session, in frames the speaker played in
     bool _engineActive = true;       // it hears the session's start, to know the room's noise
     bool _failed = false;
 
