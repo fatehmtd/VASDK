@@ -3,6 +3,7 @@ add_library(vasdk_llamacpp ${VASDK_THIRDPARTY_LIB_TYPE}
     LlamaCppTransport.cpp
     LlamaCppCompletion.h
     LlamaCppCompletion.cpp
+    LlamaBatch.h
 )
 
 include(GenerateExportHeader)

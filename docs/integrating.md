@@ -54,7 +54,7 @@ When VASDK is not the top-level project, it stays out of your way:
 
 - **Build only:** it builds the libraries alone. No sample app, no test and no model download happen (`VASDK_BUILD_APPS`, `VASDK_BUILD_TESTS` and `VASDK_DOWNLOAD_MODELS` are off).
 - **Your cache:** it never writes to your cache's `BUILD_SHARED_LIBS`.
-- **Your targets:** it uses a target you already define (`spdlog::spdlog`, `nlohmann_json::nlohmann_json`, `hwy::hwy`) instead of fetching its own.
+- **Your targets:** it uses a target you already define (`spdlog::spdlog`, `nlohmann_json::nlohmann_json`, `hwy::hwy`) instead of fetching its own. ggml is the exception: VASDK's providers need [their own version](building.md#one-ggml), so configure stops when your project already has a `ggml` target and Phonon, LocalVQE, llama.cpp or whisper.cpp is on. Turn those off, or use an installed C library, which keeps its ggml inside.
 
 ### Targets
 

@@ -93,7 +93,7 @@ Every VAD/STT/TTS/LLM/audio provider under `VASDK_3P_IMPL/`, plus the core libra
 | [fatehmtd/SonioxPP](https://github.com/fatehmtd/SonioxPP) | STT/TTS (Soniox, cloud) | GitHub | Apache 2.0 |
 | [supertone-inc/supertonic](https://github.com/supertone-inc/supertonic) | TTS (Supertonic inference code) | GitHub | MIT |
 | [google/sentencepiece](https://github.com/google/sentencepiece) | TTS (PocketTTS, Phonon and MOSS-TTS-Nano tokenizer), GLiNER's tokenizer | GitHub | Apache 2.0 |
-| [ggml-org/ggml](https://github.com/ggml-org/ggml) | TTS (Phonon tensor ops, in-repo port of [gradium-ai/xn-ptts](https://github.com/gradium-ai/xn-ptts) (MIT OR Apache 2.0); shared with llama.cpp's copy when that is built), echo cancellation (LocalVQE) | GitHub | MIT |
+| [ggml-org/ggml](https://github.com/ggml-org/ggml) | TTS (Phonon tensor ops, in-repo port of [gradium-ai/xn-ptts](https://github.com/gradium-ai/xn-ptts) (MIT OR Apache 2.0)), echo cancellation (LocalVQE), and under llama.cpp and whisper.cpp | GitHub | MIT |
 | [fatehmtd/deepgrampp](https://github.com/fatehmtd/deepgrampp) | STT/TTS (Deepgram, cloud) | GitHub | Apache 2.0 |
 | [fatehmtd/CartesiaPP](https://github.com/fatehmtd/CartesiaPP) | STT/TTS (Cartesia, cloud) | GitHub | Apache 2.0 |
 | [fatehmtd/fishaudiopp](https://github.com/fatehmtd/fishaudiopp) | STT/TTS (Fish Audio, cloud) | GitHub | Apache 2.0 |

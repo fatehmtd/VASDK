@@ -1,12 +1,6 @@
 #  ggml
-# Shared with llama.cpp, whisper.cpp and LocalVQE when they are enabled.
+# Shared with llama.cpp, whisper.cpp and LocalVQE.
 include(${CMAKE_CURRENT_LIST_DIR}/../cmake/FetchGgml.cmake)
-
-# Phonon checkpoints have tensor names longer than ggml's default 64 characters.
-# GGML_MAX_NAME sizes ggml_tensor::name, so ggml and everything that includes ggml.h
-# must agree on it: put it on ggml-base as a PUBLIC definition, which reaches ggml
-# itself and every consumer (llama.cpp included), instead of on this target alone.
-target_compile_definitions(ggml-base PUBLIC GGML_MAX_NAME=128)
 
 #  SentencePiece
 # Shared with PocketTTS when both are enabled.

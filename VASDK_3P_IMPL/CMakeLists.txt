@@ -380,18 +380,21 @@ if(VASDK_BUILD_SUPERTONIC_TTS)
     endif()
 endif()
 
+# ggml, once, before the two projects that would otherwise bring their own
+if(VASDK_BUILD_LLAMACPP OR VASDK_BUILD_WHISPERCPP OR VASDK_BUILD_PHONON_TTS OR VASDK_BUILD_LOCALVQE)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FetchGgml.cmake)
+endif()
+
 # llama.cpp (local LLM inference via GGUF models)
-# Pin to a specific release for reproducibility.
-# Force static so llama/ggml are bundled into vasdk_llamacpp.
+# Force static so llama is bundled into vasdk_llamacpp.
 if(VASDK_BUILD_LLAMACPP)
     set(LLAMA_BUILD_TESTS     OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_EXAMPLES  OFF CACHE BOOL "" FORCE)
     set(LLAMA_BUILD_SERVER    OFF CACHE BOOL "" FORCE)
-    set(GGML_BUILD_TESTS      OFF CACHE BOOL "" FORCE)
     fetchcontent_declare(
         llamacpp
         GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-        GIT_TAG        b9384
+        GIT_TAG        d525f61eb8e29a431dcc4581c58bab40225d1fcb  # 2026-12-16, what ggml v1.3.0 was synced from (cmake/FetchGgml.cmake)
         ${VASDK_FETCH_EXCLUDE}   # its own install rules stay out of VASDK's
     )
 
@@ -400,20 +403,10 @@ if(VASDK_BUILD_LLAMACPP)
         fetchcontent_populate(llamacpp)
     endif()
 
-    if(llamacpp_POPULATED)
-        # On Android: enable OpenMP and ARM CPU optimisations for llama.cpp.
-        if(ANDROID)
-            set(GGML_OPENMP   ON  CACHE BOOL "" FORCE)
-            set(GGML_NATIVE   OFF CACHE BOOL "" FORCE)  # toolchain already sets -march=armv8-a
-            # Force-enable NEON/dotprod/fp16 that NDK clang supports but ggml doesn't auto-detect
-            set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
-        endif()
-    endif()
-
-    # Force static builds so llama/ggml/pffft are linked into vasdk_llamacpp
+    # Force static builds so llama is linked into vasdk_llamacpp
     # rather than emitting separate DLLs that must be distributed alongside
     # the executable.  Set this immediately before add_subdirectory so it
-    # only affects llama.cpp and its sub-dependencies (pffft etc.), not any
+    # only affects llama.cpp and its sub-dependencies, not any
     # previously configured targets such as SDL3.
     # A normal variable, saved and put back, so the outer project's cache is left alone.
     set(_vasdk_saved_shared_libs ${BUILD_SHARED_LIBS})
@@ -424,7 +417,7 @@ endif()
 
 # whisper.cpp (local Whisper STT)
 # Pin to a specific release for reproducible builds; update as needed.
-# Force static so whisper/ggml are linked into vasdk_whispercpp rather than
+# Force static so whisper is linked into vasdk_whispercpp rather than
 # emitting separate DLLs that would need to be distributed alongside the exe.
 # BUILD_SHARED_LIBS may be ON at this point (e.g. set by SDL3), so we
 # override it explicitly for whisper.cpp's configuration.
@@ -433,11 +426,10 @@ if(VASDK_BUILD_WHISPERCPP)
     set(BUILD_SHARED_LIBS OFF)
     set(WHISPER_BUILD_TESTS   OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_SERVER  OFF CACHE BOOL "" FORCE)
-    set(GGML_BUILD_TESTS      OFF CACHE BOOL "" FORCE)
     fetchcontent_declare(
         whispercpp
         GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
-        GIT_TAG        v1.9.5  # pinned; built against the ggml Phonon and llama.cpp share (an older one no longer compiles)
+        GIT_TAG        v1.9.6  # the first on ggml 1.x (cmake/FetchGgml.cmake)
         ${VASDK_FETCH_EXCLUDE}   # its own install rules stay out of VASDK's
     )
     fetchcontent_makeavailable(whispercpp)

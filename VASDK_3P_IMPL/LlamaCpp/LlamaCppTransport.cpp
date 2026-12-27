@@ -1,4 +1,5 @@
 #include "LlamaCppTransport.h"
+#include "LlamaBatch.h"
 
 #include <VASDK/llm/PromptTemplate.h>
 #include <llama.h>
@@ -34,6 +35,7 @@ struct LlamaCppTransport::Impl {
     llama_model*   model   = nullptr;
     llama_context* ctx     = nullptr;
     llama_sampler* sampler = nullptr;
+    LlamaBatch     batch;
     bool           backendInited = false;
 
     std::atomic<bool>  cancelRequested{false};
@@ -54,6 +56,7 @@ struct LlamaCppTransport::Impl {
     ~Impl() { destroy(); }
 
     void destroy() {
+        batch.reset();
         if (sampler) { llama_sampler_free(sampler); sampler = nullptr; }
         if (ctx)     { llama_free(ctx);             ctx     = nullptr; }
         if (model)   { llama_model_free(model);     model   = nullptr; }
@@ -134,19 +137,8 @@ struct LlamaCppTransport::Impl {
                 return false;
             }
 
-            llama_batch batch = llama_batch_init(chunk, 0, 1);
-            for (int j = 0; j < chunk; ++j) {
-                batch.token   [j] = tokens[static_cast<size_t>(i + j)];
-                batch.pos     [j] = kvPos + j;
-                batch.n_seq_id[j] = 1;
-                batch.seq_id  [j][0] = 0;
-                batch.logits  [j] = (compute_last_logit && (i + j == n - 1)) ? 1 : 0;
-            }
-            batch.n_tokens = chunk;
-
-            const int rc = llama_decode(ctx, batch);
-            llama_batch_free(batch);
-            if (rc != 0) return false;
+            if (!va::thirdparty::llm::decodeTokens(ctx, batch.get(), tokens.data() + i, chunk, kvPos,
+                                   compute_last_logit && i + chunk == n)) return false;
 
             kvPos += static_cast<llama_pos>(chunk);
         }
@@ -254,6 +246,7 @@ bool LlamaCppTransport::initialize() {
         impl_->destroy();
         return false;
     }
+    impl_->batch.reset(llama_batch_ext_init(impl_->ctx));
 
     // ----- Build sampler chain -----------------------------------------------
     // Order matters: temperature → top-K → top-P → min-P → repetition → dist
@@ -277,7 +270,8 @@ bool LlamaCppTransport::initialize() {
     }
     if (_config.repetitionPenalty > 1.0f) {
         llama_sampler_chain_add(impl_->sampler,
-                                llama_sampler_init_penalties(64,
+                                llama_sampler_init_penalties(llama_vocab_n_tokens(llama_model_get_vocab(impl_->model)),
+                                                             64,
                                                              _config.repetitionPenalty,
                                                              0.0f, 0.0f));
     }
@@ -682,16 +676,7 @@ std::string LlamaCppTransport::sendLLMRequest(const std::string& userMessage) {
         }
 
         // Feed the sampled token back for the next decoding step.
-        llama_batch next = llama_batch_init(1, 0, 1);
-        next.token   [0] = token;
-        next.pos     [0] = impl_->kvPos;
-        next.n_seq_id[0] = 1;
-        next.seq_id  [0][0] = 0;
-        next.logits  [0] = 1;
-        next.n_tokens    = 1;
-        const int rc = llama_decode(impl_->ctx, next);
-        llama_batch_free(next);
-        if (rc != 0) {
+        if (!va::thirdparty::llm::decodeTokens(impl_->ctx, impl_->batch.get(), &token, 1, impl_->kvPos, true)) {
             spdlog::warn("[LlamaCppTransport] Decode failed during generation - stopping early");
             break;
         }
