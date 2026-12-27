@@ -75,6 +75,7 @@ vasdk_providers_free(providers);
 | `vasdk_session_create(config_path, providers, agent, options_json, &error)` | The config file (`${ENV}` expanded) and an agent, or `NULL` for the LLM alone. Options: `id`, `models_dir`, `system_prompt` (`{context}` in it is `vasdk_session_set_context`'s), `format_instruction` (how the LLM's replies are formatted). The config's audio must be 16-bit mono (the default). |
 | `vasdk_session_on_event`, `vasdk_session_on_audio` | Set before `vasdk_session_start`. Events come on the session's event thread (`{"agentReply": {"text": ..., "isFinal": true}}`, `pageChanged`, `agentTurn`, ...), speech on a pipeline thread. |
 | `vasdk_session_push_audio`, `vasdk_session_inject_text`, `vasdk_session_say` | The user's audio, a user turn by text, words the assistant says. Thread-safe. |
+| `vasdk_session_push_reference` | What the app's speaker plays, silence included, for the config's [`echo_cancellation`](engine-config.md#echo-cancellation). Call it from the speaker's callback; when a block comes together with the microphone's, push this one first. Thread-safe. |
 | `vasdk_session_set_param`, `vasdk_session_set_network_available` | A declared agent session param (a JSON value); the network going down or back, which switches to the config's fallbacks. |
 | `vasdk_session_add_tool(session, name, description, parameters_json, tool, user, &error)` | A tool the session's LLM may call, written in the app's language: `parameters_json` is `[{"name", "description", "type", "required"}]`, and the callback is a `vasdk_tool_fn` (`vasdk_result_set`, or `vasdk_result_fail` to tell the LLM it failed). Before `vasdk_session_start`. An agent's `call_tool` tools go in its registry. |
 | `vasdk_session_fire_trigger(session, name, payload_json, &error)` | Fires the agent's `app_event` triggers with that name; the payload is `$trigger.payload`. Its delivery decides when it's said. |
@@ -102,7 +103,7 @@ Everything a C++ `Session` does, a C session does too ([binding parity](../../sk
 
 ## Providers written in the app
 
-A VAD, an STT, a TTS, a turn model, a wake word, an audio DSP, a speaker embedding, a lip sync engine, a sentence encoder, an entity model or an LLM written in C (or in Python or Kotlin, which wrap these) is added to a `vasdk_providers` by id, and an engine config names it like a built-in one. Each session gets its own instance from `create`, and gives results back through the `vasdk_sink` it was made with: `vasdk_sink_text` (transcripts), `vasdk_sink_audio` and `vasdk_sink_done` (speech), `vasdk_sink_error`.
+A VAD, an STT, a TTS, a turn model, a wake word, an echo cancellation, an audio DSP, a speaker embedding, a lip sync engine, a sentence encoder, an entity model or an LLM written in C (or in Python or Kotlin, which wrap these) is added to a `vasdk_providers` by id, and an engine config names it like a built-in one. Each session gets its own instance from `create`, and gives results back through the `vasdk_sink` it was made with: `vasdk_sink_text` (transcripts), `vasdk_sink_audio` and `vasdk_sink_done` (speech), `vasdk_sink_error`.
 
 ```c
 static void* create(vasdk_sink* sink, int sample_rate, void* user) { return sink; }   /* the instance */
@@ -128,6 +129,7 @@ vasdk_providers_add_llm(providers, "mine", create, NULL, complete, NULL, NULL);
 | `vasdk_providers_add_tts` | `synthesize` text, its speech through `vasdk_sink_audio`, then `vasdk_sink_done`; `cancel` at a barge-in |
 | `vasdk_providers_add_turn` | the chance the user is done, from their audio since they began |
 | `vasdk_providers_add_wake_word` | each microphone frame; the phrase and its confidence when it's heard |
+| `vasdk_providers_add_echo_cancellation` | the microphone's audio and what the speaker played meanwhile, as many samples of each: the microphone without the echo into `output`, and nonzero (0: it failed). `latency_samples`: how far the output is behind; `reset` when another session starts |
 | `vasdk_providers_add_audio_dsp` | each microphone frame, processed into `output` (a copy of the input to start with) before anything hears it |
 | `vasdk_providers_add_speaker_embedding` | one utterance's voice print (`vasdk_result_set_floats`, the same length each time); the session matches it to the enrolled speakers |
 | `vasdk_providers_add_lip_sync` | the assistant's speech in pieces of any size; the mouth for each `step_ms` completed, `VASDK_VISEME_COUNT` weights in `vasdk_viseme`'s order (`vasdk_result_set_floats`); `reset` when a new reply starts |

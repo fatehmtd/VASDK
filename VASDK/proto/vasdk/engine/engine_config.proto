@@ -55,9 +55,8 @@ message Providers {
   // answers the agent's too (understanding, llm steps, generative pages). llm's other settings
   // (history, filler phrases, failure replies) still apply. Unset: the llm endpoint, if any.
   ProviderSpec llm = 12;
-  // Audio DSP on the microphone's audio before anything hears it (noise suppression, echo
-  // cancellation): the wake word, VAD, turn model, STT and speaker identification all hear its
-  // output, and so do AfterInput processors (Session::inputRingBuffer). One instance per session.
+  // Audio DSP on the microphone's audio before anything hears it (noise suppression): the wake
+  // word, VAD, turn model, STT and speaker identification all hear its output, and so do AfterInput processors (Session::inputRingBuffer). One instance per session.
   //   rnnoise: noise suppression (VASDK_BUILD_RNNOISE; options RNNoiseOptions); not on Android
   // Unset: the audio as it comes.
   ProviderSpec audio_dsp = 13;
@@ -74,6 +73,14 @@ message Providers {
   //   headaudio: a small classifier trained on English voices (VASDK_BUILD_HEADAUDIO; options HeadAudioOptions)
   // Unset: no lip sync.
   ProviderSpec lip_sync = 15;
+  // Echo cancellation, for open speakers: takes the assistant's own voice out of the microphone's
+  // audio, so it isn't taken for the user and the user can talk over it. Before audio_dsp and
+  // every other stage. It needs to know what the speaker plays: the session's own devices
+  // (audio_input and audio_output: miniaudio, aaudio), or an app that brings the audio and says so
+  // (the C API's vasdk_session_push_reference); with any other transport (webrtc, whose browser
+  // cancels the echo itself) the microphone passes unchanged. One instance per session.
+  // Unset: the microphone as it is; reject_echo still ignores the assistant's own words.
+  ProviderSpec echo_cancellation = 16;
 }
 
 // How providers.speaker_embedding's voice prints are matched.

@@ -16,6 +16,7 @@ Every skill is short: what the part does, where its contract lives, which existi
 | [vasdk-llm](vasdk-llm/SKILL.md) | configure LLMs, add an LLM API or local runtime, give the LLM tools |
 | [vasdk-nlu](vasdk-nlu/SKILL.md) | use or add a sentence encoder or entity model |
 | [vasdk-audio-io](vasdk-audio-io/SKILL.md) | use or add a mic/speaker backend or audio DSP |
+| [vasdk-echo-cancellation](vasdk-echo-cancellation/SKILL.md) | use or add echo cancellation, or make a sink or transport report what it plays |
 | [vasdk-speaker-id](vasdk-speaker-id/SKILL.md) | use or add speaker identification |
 | [vasdk-lip-sync](vasdk-lip-sync/SKILL.md) | use, train or add lip sync: an avatar's mouth from the assistant's speech |
 | [vasdk-transport](vasdk-transport/SKILL.md) | use or add a transport (how audio gets in and out) |

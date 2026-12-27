@@ -292,6 +292,8 @@ public:
     int inputRate() const { return vasdk_session_input_rate(get()); }
     int outputRate() const { return vasdk_session_output_rate(get()); }
     void pushAudio(const short* pcm, std::size_t samples) { vasdk_session_push_audio(get(), pcm, samples); }
+    /// What the app's speaker plays, silence included, for the config's echo_cancellation.
+    void pushReference(const short* pcm, std::size_t samples) { vasdk_session_push_reference(get(), pcm, samples); }
     void injectText(const std::string& text) { vasdk_session_inject_text(get(), text.c_str()); }
     void say(const std::string& text) { vasdk_session_say(get(), text.c_str()); }
     void setParam(const std::string& name, const std::string& valueJson) {

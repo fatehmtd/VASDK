@@ -85,7 +85,8 @@ Each `ProviderSpec` has:
 - `webrtc` (a stage of its own): a browser brings the audio instead of the app. `providers { webrtc { id: "libdatachannel" } }` makes `VAEngine` (and the C API's and Python's sessions) talk over a [`WebRtcTransport`](transports.md#webrtctransport), serve the signaling and a demo page on its `port`, and send the agent's state to the page. The app's own transport, `vasdk_session_push_audio` and the audio callback then go unused. Needs `-DVASDK_BUILD_LIBDATACHANNEL_WEBRTC=ON`, and not SonioxPP beside it ([why](../providers/webrtc.md#options)).
 - `audio_input` and `audio_output` (stages of their own, set together): the session opens the device's microphone and speaker itself, so an app (a C, Python or Kotlin one included) needs no audio code. `miniaudio` on macOS, Linux and Windows, [`aaudio`](../providers/aaudio.md) on Android. `providers { audio_input { id: "miniaudio" } audio_output { id: "miniaudio" } }`. The app's own transport, `vasdk_session_push_audio` and the audio callback then go unused; `webrtc`, when set, wins over them.
 - `llm` (a stage of its own): the conversation's LLM from a provider instead of the [`llm`](#llm) endpoint: [`llamacpp`](../providers/llamacpp.md) on the device, or one an app wrote (the C API's `vasdk_providers_add_llm`, Python's `Providers.llm`, Kotlin's `Providers.llm`). Each session gets its own. When the provider also answers one-shot asks (llamacpp with `answer_agent`, every app-written one), it answers the agent's too. The `llm` block's other settings (`history`, `tool_filler_phrases`, `failure_replies`) still apply.
-- `audio_dsp` (a stage of its own): processes the microphone's audio before anything hears it: noise suppression, echo cancellation. Every stage after it (wake word, VAD, turn model, STT, speaker identification) and the `AfterInput` processors hear its output. [`rnnoise`](../providers/rnnoise.md) (not on Android), or one an app wrote (the C API's `vasdk_providers_add_audio_dsp`, Python's `Providers.audio_dsp`, Kotlin's `Providers.audioDsp`). Each session gets its own. Unset: the audio as it comes.
+- `echo_cancellation` (a stage of its own): takes the assistant's own voice out of the microphone's audio, for open speakers ([Echo cancellation](#echo-cancellation)). It comes before `audio_dsp` and every other stage. No engine is built in yet: one an app wrote (`vasdk_providers_add_echo_cancellation`, `Providers.echo_cancellation`, `Providers.echoCancellation`). Each session gets its own. Unset: the microphone as it is.
+- `audio_dsp` (a stage of its own): processes the microphone's audio before anything hears it: noise suppression. Every stage after it (wake word, VAD, turn model, STT, speaker identification) and the `AfterInput` processors hear its output. [`rnnoise`](../providers/rnnoise.md) (not on Android), or one an app wrote (the C API's `vasdk_providers_add_audio_dsp`, Python's `Providers.audio_dsp`, Kotlin's `Providers.audioDsp`). Each session gets its own. Unset: the audio as it comes.
 - `speaker_embedding` (a stage of its own): who is speaking. Each utterance's voice print is matched against the enrolled speakers, and the result is a `speaker_identified` event ([Speaker identification](#speaker-identification)). [`pyannote`](../providers/pyannote.md), or one an app wrote (`vasdk_providers_add_speaker_embedding`, `Providers.speaker_embedding`, `Providers.speakerEmbedding`). Unset: no speaker identification.
 - `lip_sync` (a stage of its own): mouth movement for an avatar, as `lip_sync` events ([Lip sync](#lip-sync)). [`lipsync-net`](../providers/lipsync-net.md) or [`headaudio`](../providers/headaudio.md), or one an app wrote (`vasdk_providers_add_lip_sync`, `Providers.lip_sync`, `Providers.lipSync`). Unset: no lip sync.
 - `fallback`: ids to try, in order, when `id` is not built into the binary or fails to start (a missing model file, or a cloud provider with no API key, for example), and to switch to when the network drops ([When the network drops](engine.md#when-the-network-drops)). `options` apply to `id`; a fallback gets its `fallback_options` entry (`fallback_options { key: "parakeet" value { [type.googleapis.com/vasdk.providers.ParakeetOptions] { model_dir: "models/parakeet" } } }`), or starts with its defaults. The log shows which provider was used and why the others were skipped.
@@ -123,6 +124,52 @@ With a `speaker_embedding`, the session embeds each utterance once its words are
 | --- | --- | --- |
 | `threshold` | cosine similarity, 0 to 1, a voice print needs to match an enrolled speaker or the voice before | 0.3 (pyannote 3.1's clustering threshold) |
 | `min_speech_seconds` | shorter utterances get no event | 1 |
+
+## Echo cancellation
+
+On open speakers the microphone hears the assistant too, so the assistant may interrupt itself, and the STT gets its words mixed with the user's. `echo_cancellation` takes the assistant's voice out of the audio before any other stage hears it:
+
+```textproto
+providers {
+  audio_input { id: "miniaudio" }
+  audio_output { id: "miniaudio" }
+  echo_cancellation { id: "mine" }   # an engine the app adds; none is built in yet
+}
+```
+
+```mermaid
+flowchart LR
+    Microphone["microphone"] --> Echo["echo_cancellation"]
+    Speaker["speaker"] -->|"what it played"| Echo
+    Echo --> DSP["audio_dsp (optional)"]
+    DSP --> Stages["wake word, VAD, turn, STT, speaker identification"]
+```
+
+The engine has to know what the speaker played, and when:
+
+| Who plays the speech | The reference |
+| --- | --- |
+| The session (`audio_input` and `audio_output`: `miniaudio`, `aaudio`) | Nothing to do: the device reports it. |
+| The app (`vasdk_session_push_audio` and the audio callback) | The app calls `vasdk_session_push_reference` (Python `push_reference`, Kotlin `pushReference`) from its speaker's callback, with every block the speaker takes, silence included, at the output rate. Not when the speech arrives in the audio callback: that is before it plays. |
+| A browser (`webrtc`) | None, and none needed: browsers cancel their own echo. |
+| A C++ transport or sink that doesn't report it (SDL) | None: a warning in the log, and the microphone passes unchanged. |
+
+An engine in Python; C and Kotlin have the same ([`vasdk_providers_add_echo_cancellation`](c-api.md#providers-written-in-the-app), `Providers.echoCancellation`), and C++ implements an [`EchoCancellationProvider`](providers.md#echocancellationprovider):
+
+```python
+@providers.echo_cancellation("mine")          # latency_samples=: how far its output is behind
+class Mine:
+    def __init__(self, sink, sample_rate):
+        self.engine = SomeEchoCanceller(sample_rate)
+    def cancel(self, microphone, played):     # 16-bit PCM, as many samples of each; in order
+        return self.engine.process(microphone, played)
+    def reset(self):                          # another session starts with this instance
+        self.engine.reset()
+```
+
+- The engine rests while nothing has played for a second, so the user's voice is untouched then. If it fails, the microphone passes with its echo until the session ends, and the log says so.
+- Leave [`reject_echo`](#turn-taking) on: it catches words an engine lets through, in the first seconds above all, while it learns the room.
+- On Android, [`aaudio`](../providers/aaudio.md) opens the microphone in the voice-communication mode, where most devices cancel echo themselves: try without an engine first.
 
 ## Lip sync
 
@@ -216,7 +263,7 @@ turn_taking {
 }
 ```
 
-**Echo from speakers.** Without echo cancellation (a laptop's own mic and speakers; browsers over WebRTC cancel it themselves), the mic hears the assistant, and that can pause or cut its reply. With `reject_echo` (the default), speech over the assistant that is mostly its own words (2 or more, `echo_min_share` of them, default 0.8, and no interrupt word) is treated as echo: the reply goes on, and the words aren't a user turn. It needs words: by default, speech longer than `commit_after_ms` still interrupts before any arrive. `echo_words_wait_ms: 600` waits that much longer for them, so echo is caught with an STT whose words come late, but every real interruption then waits as long too.
+**Echo from speakers.** Without [echo cancellation](#echo-cancellation) (a laptop's own mic and speakers; browsers over WebRTC cancel it themselves), the mic hears the assistant, and that can pause or cut its reply. With `reject_echo` (the default), speech over the assistant that is mostly its own words (2 or more, `echo_min_share` of them, default 0.8, and no interrupt word) is treated as echo: the reply goes on, and the words aren't a user turn. It needs words: by default, speech longer than `commit_after_ms` still interrupts before any arrive. `echo_words_wait_ms: 600` waits that much longer for them, so echo is caught with an STT whose words come late, but every real interruption then waits as long too.
 
 `interrupt_timeout_ms` is how long the assistant waits in `INTERRUPTED` for the TTS to confirm it stopped before listening anyway (default 500).
 

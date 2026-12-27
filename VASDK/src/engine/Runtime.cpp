@@ -6,6 +6,7 @@
 #include "nlu/EntityExtractor.h"
 
 #include "AudioRingBuffer.h"
+#include "EchoCancellationProvider.h"
 #include "GenericAudioDSPProvider.h"
 #include "LipSyncProvider.h"
 #include "SpeakerEmbeddingProvider.h"
@@ -195,10 +196,19 @@ std::shared_ptr<Runtime::ProviderSet> Runtime::createProviderSet(std::string* er
         (long)_options.inputAudio.sampleRate * 90, _options.inputAudio.getSampleSizeInBytes());
     const auto& providers = _config.providers();
     std::string reason;
-    // The DSP first: every other provider reads what it writes.
-    set->processedRingBuffer = set->ringBuffer;
-    if (!providers.audio_dsp().id().empty()) {
+    // Echo cancellation, then the DSP: every other provider reads what they write.
+    set->echoCancelledRingBuffer = set->ringBuffer;
+    if (!providers.echo_cancellation().id().empty()) {
         const ProviderContext raw{_options.modelsDir, _options.inputAudio, _options.frameSize, set->ringBuffer};
+        set->echoCancellation = _registry.create<audio::EchoCancellationProvider>(providers.echo_cancellation(), raw, &reason);
+        if (!set->echoCancellation) return fail("Echo cancellation: " + reason);
+        if (!set->echoCancellation->initialize(_options.inputAudio))
+            return fail("Echo cancellation: " + set->echoCancellation->getName() + " failed to start");
+        set->echoCancelledRingBuffer = std::make_shared<AudioRingBuffer>(set->ringBuffer->getCapacity(), _options.inputAudio.getSampleSizeInBytes());
+    }
+    set->processedRingBuffer = set->echoCancelledRingBuffer;
+    if (!providers.audio_dsp().id().empty()) {
+        const ProviderContext raw{_options.modelsDir, _options.inputAudio, _options.frameSize, set->echoCancelledRingBuffer};
         set->audioDsp = _registry.create<audio::GenericAudioDSPProvider>(providers.audio_dsp(), raw, &reason);
         if (!set->audioDsp) return fail("Audio DSP: " + reason);
         if (!set->audioDsp->initialize(_options.inputAudio)) return fail("Audio DSP: " + set->audioDsp->getName() + " failed to start");

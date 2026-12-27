@@ -36,6 +36,15 @@ public:
     long write(const char *data, int srcSampleOffset, int numSamples);
 
     /**
+     * @brief Writes at the position another buffer of the same capacity wrote it, so one buffer can
+     *        follow another (raw and processed audio). Samples skipped since the last write, of a
+     *        frame that never got here, become silence (zeros).
+     * @param absoluteOffset Where the data starts, in samples (AudioFrame::ringbufferOffset).
+     * @return New offset after writing, or -1 on failure.
+     */
+    long writeAt(long absoluteOffset, const char *data, int numSamples);
+
+    /**
      * @brief Reads data at a relative offset from the current write position, wrapping around circularly.
      * @param ringbufferOffset Offset relative to the current write position; 0 = most recent data, negative = past.
      * @param data Pointer to the destination buffer.

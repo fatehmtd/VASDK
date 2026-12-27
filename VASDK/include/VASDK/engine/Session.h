@@ -34,10 +34,12 @@ class Runtime;
 /**
  * @brief One conversation: the standard pipeline over a Runtime's providers.
  *
- *   input → [audio DSP] → trigger → [wake word] → [AfterInput] → VAD → turn → STT → [speaker id]
+ *   input → [echo cancellation] → [audio DSP] → trigger → [wake word] → [AfterInput] → VAD → turn → STT → [speaker id]
  *     → [AfterTranscription] → agent state → turn assembly → dialog → LLM → tools → [BeforeSynthesis]
  *     → TTS → [BeforeOutput] → output
  *
+ * Echo cancellation is there when the config names providers.echo_cancellation: it takes the
+ * assistant's own voice out of the microphone's audio, for open speakers.
  * The audio DSP is there when the config names providers.audio_dsp: every stage after it hears
  * its output. Speaker identification is there with providers.speaker_embedding: each utterance
  * ends in a speaker_identified event.
@@ -223,7 +225,8 @@ public:
     /** "TransportInputProcessor → TriggerProcessor → VADFrameProcessor (SileroVAD) → ..." */
     std::string describe() const;
 
-    /** Mic audio as every stage hears it (after providers.audio_dsp, when there is one), for app
+    /** Mic audio as every stage hears it (after providers.echo_cancellation and
+     *  providers.audio_dsp, when there are), for app
      *  processors that read it directly (recorders, visualisers). */
     std::shared_ptr<AudioRingBuffer> inputRingBuffer() const;
     std::shared_ptr<llm::LLMTransport> llmTransport() const;

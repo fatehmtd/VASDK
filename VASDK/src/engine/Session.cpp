@@ -2,6 +2,7 @@
 
 #include "AudioDSPProcessor.h"
 #include "AudioRingBuffer.h"
+#include "EchoCancellationProcessor.h"
 #include "LipSyncProcessor.h"
 #include "Pipeline.h"
 #include "SpeakerIdentificationProcessor.h"
@@ -241,6 +242,7 @@ struct Session::State {
     std::shared_ptr<AudioRingBuffer> ringBuffer;
 
     std::shared_ptr<pipeline::TransportInputProcessor> transportInput;
+    std::shared_ptr<pipeline::EchoCancellationProcessor> echoCancellation;   // only with providers.echo_cancellation
     std::shared_ptr<pipeline::AudioDSPProcessor> audioDsp;   // only with providers.audio_dsp
     std::shared_ptr<pipeline::TriggerProcessor> trigger;
     std::shared_ptr<pipeline::WakeWordProcessor> wakeWord;   // WAKE_WORD and HYBRID modes
@@ -287,6 +289,7 @@ struct Session::State {
 
     std::vector<std::shared_ptr<FrameProcessor>> chain() const {
         std::vector<std::shared_ptr<FrameProcessor>> processors{transportInput};
+        if (echoCancellation) processors.push_back(echoCancellation);
         if (audioDsp) processors.push_back(audioDsp);
         processors.push_back(trigger);
         if (wakeWord) processors.push_back(wakeWord);
@@ -408,9 +411,16 @@ std::unique_ptr<Session::State> Session::createState(std::shared_ptr<Runtime> ru
     state->transportInput = std::make_shared<pipeline::TransportInputProcessor>();
     state->transportInput->addTransport(options.transport);
     state->trigger = std::make_shared<pipeline::TriggerProcessor>();
+    if (providers.echoCancellation) {
+        if (!transport.enablePlaybackReference())
+            spdlog::warn("{} {} doesn't say what the speaker plays: no echo cancellation", state->logTag, transport.getName());
+        state->echoCancellation = std::make_shared<pipeline::EchoCancellationProcessor>(providers.echoCancellation, audioOptions.inputAudio);
+        state->echoCancellation->setRawAudioRingBuffer(providers.ringBuffer);
+        state->echoCancellation->setCleanAudioRingBuffer(providers.echoCancelledRingBuffer);
+    }
     if (providers.audioDsp) {
         state->audioDsp = std::make_shared<pipeline::AudioDSPProcessor>(providers.audioDsp);
-        state->audioDsp->setRawAudioRingBuffer(providers.ringBuffer);
+        state->audioDsp->setRawAudioRingBuffer(providers.echoCancelledRingBuffer);
         state->audioDsp->setCleanAudioRingBuffer(providers.processedRingBuffer);
     }
 

@@ -167,6 +167,7 @@ void AAudioSink::onPlayback(void* audioData, int32_t numFrames) {
     if (_playbackHoldEnvelope.isPausedSilent()) {
         // Paused for a pending barge-in: leave the FIFO untouched so playback resumes in place.
         std::memset(dst, 0, bytesNeeded);
+        reportReference(dst, bytesNeeded);
         return;
     }
 
@@ -198,11 +199,23 @@ void AAudioSink::onPlayback(void* audioData, int32_t numFrames) {
         if (_playbackCallback)
             _playbackCallback(dst, bytesToRead);
     }
+    reportReference(dst, bytesNeeded);
+}
+
+void AAudioSink::reportReference(const char* data, size_t bytes) {
+    std::lock_guard<std::mutex> lock(_callbackMutex);
+    if (_referenceCallback) _referenceCallback(data, bytes);
 }
 
 void AAudioSink::setPlaybackCallback(PlaybackCallback cb) {
     std::lock_guard<std::mutex> lock(_callbackMutex);
     _playbackCallback = std::move(cb);
+}
+
+bool AAudioSink::setReferenceCallback(ReferenceCallback callback) {
+    std::lock_guard<std::mutex> lock(_callbackMutex);
+    _referenceCallback = std::move(callback);
+    return true;
 }
 
 } // namespace va::thirdparty::audio

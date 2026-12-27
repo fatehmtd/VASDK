@@ -12,8 +12,8 @@ namespace audio {
  * @brief Abstract interface for audio DSP (Digital Signal Processing) algorithms.
  *
  * GenericAudioDSPProvider defines a uniform contract for in-line audio
- * processing algorithms such as noise suppression, echo cancellation, or
- * dynamic-range compression.
+ * processing algorithms such as noise suppression or dynamic-range compression.
+ * Echo cancellation, which also needs what the speaker plays, is EchoCancellationProvider.
  *
  * Audio is delivered as raw bytes in the format supplied to initialize() -
  * the implementation is responsible for any required sample-format conversion

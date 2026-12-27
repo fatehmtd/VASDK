@@ -126,6 +126,7 @@ void LocalTransport::release() {
     }
     if (_audioSink) {
         _audioSink->releaseAudioSink();
+        if (_playbackReference) _audioSink->setReferenceCallback({});
     }
 
     spdlog::info("[LocalTransport] Released");
@@ -245,8 +246,19 @@ void LocalTransport::captureThreadFunc() {
 }
 
 std::shared_ptr<AudioFrame> LocalTransport::bufferToFrame(const char*buffer, uint32_t numSamples) {
-    return detail::writeAudioFrame(_ringBuffer.get(), buffer, numSamples, _inputAudioConfig,
-                                   _absoluteOffset, _sequenceCounter++, "LocalTransport");
+    auto frame = detail::writeAudioFrame(_ringBuffer.get(), buffer, numSamples, _inputAudioConfig,
+                                         _absoluteOffset, _sequenceCounter++, "LocalTransport");
+    if (_playbackReference) frame->playedAudio = _playbackReference->read(numSamples);
+    return frame;
+}
+
+bool LocalTransport::enablePlaybackReference() {
+    if (!_audioSink) return false;
+    auto reference = std::make_shared<audio::PlaybackReference>(_outputAudioConfig, _inputAudioConfig);
+    if (!_audioSink->setReferenceCallback([reference](const char* data, size_t bytes) { reference->write(data, bytes); }))
+        return false;
+    _playbackReference = std::move(reference);
+    return true;
 }
 
 } // namespace transport

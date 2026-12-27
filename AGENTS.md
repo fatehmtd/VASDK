@@ -39,6 +39,7 @@ Local providers are also measured on real speech (`-DVASDK_DOWNLOAD_EVAL_DATA=ON
 | LLM, tools, prompts | [vasdk-llm](skills/vasdk-llm/SKILL.md) |
 | Intents and entities (sentence encoder, entity model) | [vasdk-nlu](skills/vasdk-nlu/SKILL.md) |
 | Mic, speaker, audio DSP | [vasdk-audio-io](skills/vasdk-audio-io/SKILL.md) |
+| Echo cancellation (the assistant hears itself on open speakers) | [vasdk-echo-cancellation](skills/vasdk-echo-cancellation/SKILL.md) |
 | Speaker identification | [vasdk-speaker-id](skills/vasdk-speaker-id/SKILL.md) |
 | Lip sync (an avatar's mouth from the assistant's speech) | [vasdk-lip-sync](skills/vasdk-lip-sync/SKILL.md) |
 | Transports (local, WebSocket, HTTP, WebRTC, mock) | [vasdk-transport](skills/vasdk-transport/SKILL.md) |

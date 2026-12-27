@@ -48,6 +48,25 @@ Barge-in support: `getPendingOutputAudioBytes()` reports unplayed audio and `flu
 
 Custom sinks get a no-op default; reuse `PlaybackHoldEnvelope` (header-only, `VASDK/PlaybackHoldEnvelope.h`) in your device callback. Capture-side metrics (callback jitter, underruns) are built in.
 
+### The playback reference
+
+`enablePlaybackReference()` (on `AudioTransport`, after the audio configs and before `initialize()`) attaches what the speaker played to each microphone frame, as `AudioFrame::playedAudio`, for [echo cancellation](processors.md#echocancellationprocessor). It returns `false` when the transport can't know what is played, which is the default.
+
+`LocalTransport` can when its sink reports what it plays (`GenericAudioSink::setReferenceCallback`): MiniAudio and AAudio do, SDL doesn't. It pairs the two with a [`PlaybackReference`](../../VASDK/include/VASDK/PlaybackReference.h): the sink's thread writes each block as it plays it, silence included, and the capture thread reads as many samples as it captured, at the microphone's rate. The two devices' clocks differ a little, so silence fills a gap, and audio that keeps waiting is dropped every two seconds.
+
+```mermaid
+flowchart LR
+    TTS["TTS"] --> Sink["sink"]
+    Sink --> Speaker["speaker"]
+    Sink -->|"each block as played, silence included"| Reference["PlaybackReference"]
+    Speaker -. "echo in the room" .-> Source["source (microphone)"]
+    Source --> Capture["capture thread"]
+    Reference --> Capture
+    Capture -->|"AudioFrame + playedAudio"| Echo["EchoCancellationProcessor"]
+```
+
+`WebRtcTransport` returns `false`: the browser plays the speech, and cancels its echo itself.
+
 ## HttpTransport
 
 ([`HttpTransport.h`](../../VASDK/include/VASDK/HttpTransport.h)) Request/response networking over a pluggable [`HttpInterface`](#the-network-provider-seam) (libcurl by default, `CurlHttpProvider`). Mostly used through its subclass [`LLMTransport`](llm.md#llmtransport), which adds conversation history, prompt templating, and streaming-response parsing on top. A failed request is reported as an upstream `ErrorFrame` plus `onError`, but the transport stays `CONNECTED` - HTTP has no connection to lose, so the next request still goes out. `cancel()` (barge-in) aborts the request in flight and is never reported as an error, whatever code curl returns for the abort.

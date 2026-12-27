@@ -3,7 +3,8 @@ models. Typed words go to the Python LLM, its reply through a Python text proces
 TTS and out of on_audio; pushed audio goes through the Python VAD to the Python STT, whose turn
 the Python turn model ends. The app's context, the new commands and queries, a runtime with a
 Python sentence encoder and entity model; a Python audio DSP (every stage hears its output) and
-speaker embedding (enrollment, then the speaker named in an event); a Python lip sync, whose
+speaker embedding (enrollment, then the speaker named in an event); a Python echo cancellation,
+given what the app's speaker plays; a Python lip sync, whose
 shapes come as events; and a text conversation's
 snapshot, resume, entity values, context and triggers, a page type's turn, a test case from memory.
 
@@ -401,12 +402,60 @@ def test_speakers_and_dsp(folder):
         assert "config: audio" in str(error), error
 
 
+def test_echo_cancellation(folder):
+    providers = vasdk.Providers(built_in=False)
+    register(providers)
+    seen = {"resets": 0, "cleaned": b""}
+
+    @providers.echo_cancellation("half")
+    class HalfAsLoud:
+        """The room of this test: the microphone hears the speaker at half its loudness."""
+        def __init__(self, sink, sample_rate):
+            pass
+
+        def cancel(self, microphone, played):
+            pairs = zip(struct.unpack(f"<{len(microphone) // 2}h", microphone), struct.unpack(f"<{len(played) // 2}h", played))
+            return struct.pack(f"<{len(microphone) // 2}h", *(heard - echo // 2 for heard, echo in pairs))
+
+        def reset(self):
+            seen["resets"] += 1
+
+    config = folder / "echo.txtpb"
+    config.write_text('providers { vad { id: "python" } stt { id: "python" } tts { id: "python" } '
+                      'echo_cancellation { id: "half" } }\n')
+    session = vasdk.Session(config, providers)
+
+    def keep(pcm):
+        seen["cleaned"] += pcm
+
+    session.add_processor(vasdk.AFTER_INPUT, keep)
+    session.start()
+    assert "EchoCancellationProcessor (half)" in session.describe(), session.describe()
+    assert seen["resets"] == 1
+    assert session.input_rate == session.output_rate == 16000
+    user = b""
+    for block in range(200):   # 2 s in the 10 ms blocks of an app's duplex device
+        places = range(block * 160, block * 160 + 160)
+        played = [place * 7 % 9000 for place in places]
+        spoken = [1 + place * 3 % 500 for place in places]
+        user += struct.pack("<160h", *spoken)
+        session.push_reference(struct.pack("<160h", *played))
+        session.push_audio(struct.pack("<160h", *(voice + echo // 2 for voice, echo in zip(spoken, played))))
+    assert wait_for(lambda: len(seen["cleaned"]) >= len(user)), len(seen["cleaned"])
+    session.close()
+    assert len(seen["cleaned"]) == len(user)
+    samples = len(user) // 2
+    furthest = max(abs(kept - said) for kept, said in zip(struct.unpack(f"<{samples}h", seen["cleaned"]), struct.unpack(f"<{samples}h", user)))
+    assert furthest <= 1, f"only the user is left, to the rounding: {furthest}"
+
+
 def main():
     vasdk.set_log_level("warn")
     with tempfile.TemporaryDirectory() as folder:
         test_session(Path(folder))
         test_runtime(Path(folder))
         test_speakers_and_dsp(Path(folder))
+        test_echo_cancellation(Path(folder))
         test_lip_sync(Path(folder))
     test_conversation()
     print("test_providers: all passed")

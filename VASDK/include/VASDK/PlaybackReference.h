@@ -1,0 +1,64 @@
+#pragma once
+
+#include <VASDK/vasdk_export.h>
+#include "CommonAudioUtils.h"
+#include "QueuedVoiceSynthesisProvider.h"   // StreamResampler
+
+#include <cstddef>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+namespace va {
+namespace audio {
+
+/**
+ * @brief Pairs what the speaker played with what the microphone captured meanwhile, for echo
+ * cancellation. A transport owns one: its sink's thread writes, its capture thread reads.
+ *
+ * Both devices run in real time, so samples are matched by count: the newest played with the newest
+ * captured. The echo of a sample is then always heard after it, by the two devices' latency.
+ *
+ * - Too little written yet (the threads' timing, a slower speaker clock, a stopped speaker): the
+ *   rest is silence.
+ * - Audio that goes on waiting longer than the timing explains (a faster speaker clock, a capture
+ *   thread that stalled) is dropped, checked every two seconds, so the pairing doesn't drift.
+ */
+class VASDK_EXPORT PlaybackReference {
+public:
+    /** @param playback The format write() gets. @param microphone The format read() gives. */
+    PlaybackReference(const AudioConfig& playback, const AudioConfig& microphone);
+
+    /** @brief What the speaker plays next, silence included. For the device's thread: it only copies. */
+    void write(const char* played, size_t bytes);
+
+    /**
+     * @brief What was played during the next microphone samples, in the microphone's format.
+     * @param numSamples        Microphone samples (per channel).
+     * @param capturedSamples   Microphone samples captured and not read yet, these included, when
+     *                          several frames are read in a row; used to line up the first one.
+     */
+    std::shared_ptr<const std::vector<char>> read(size_t numSamples, size_t capturedSamples = 0);
+
+private:
+    void convertWritten();
+
+    AudioConfig _playback;
+    AudioConfig _microphone;
+
+    std::mutex _mutex;                // guards _written
+    std::vector<char> _written;       // as played, not converted yet
+
+    // The capture thread's
+    std::vector<char> _taken;
+    std::vector<float> _interleaved, _mono, _resampled;
+    StreamResampler _resampler;
+    std::deque<float> _waiting;       // mono, at the microphone's rate
+    bool _started = false;
+    size_t _leastWaiting = static_cast<size_t>(-1);   // the smallest backlog since the last check
+    size_t _samplesSinceCheck = 0;
+};
+
+} // namespace audio
+} // namespace va

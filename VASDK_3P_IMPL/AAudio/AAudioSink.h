@@ -38,6 +38,7 @@ public:
     void holdPlayback(va::transport::PendingPlaybackMode pendingPlaybackMode, bool held,
                       float duckGainDecibels) override;
     void setPlaybackCallback(PlaybackCallback cb) override;
+    bool setReferenceCallback(ReferenceCallback callback) override;
 
 private:
     static aaudio_data_callback_result_t dataCallback(
@@ -59,7 +60,10 @@ private:
     size_t                  _fifoSize{0};
     mutable std::mutex      _fifoMutex;
 
+    void reportReference(const char* data, size_t bytes);
+
     PlaybackCallback   _playbackCallback;
+    ReferenceCallback  _referenceCallback;
     mutable std::mutex _callbackMutex;
 };
 

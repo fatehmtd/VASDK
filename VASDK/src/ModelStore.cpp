@@ -422,6 +422,7 @@ std::vector<std::string> ModelStore::modelsFor(const vasdk::engine::EngineConfig
         {"sentence_encoder", &providers.sentence_encoder()},
         {"entity_model", &providers.entity_model()},
         {"llm", &providers.llm()},
+        {"echo_cancellation", &providers.echo_cancellation()},
         {"audio_dsp", &providers.audio_dsp()},
         {"speaker_embedding", &providers.speaker_embedding()},
         {"lip_sync", &providers.lip_sync()},

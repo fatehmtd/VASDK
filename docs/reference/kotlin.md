@@ -80,7 +80,7 @@ The config is a file's path, or an `EngineConfig` built in code (`Session(config
 | State | `setContext`, `setNetworkAvailable`, `snapshot` and `start(resume)`, `describe`, `usingFallbacks`, `nextScheduledTrigger` (an alarm to set), `triggerState` / `restoreTriggerState`. |
 | `Runtime(config, providers, maxSessions = 4)` | `session(agent, options)` per conversation over one set of loaded providers; `activeSessions`, `idleProviderSets`. |
 
-With `providers { audio_input { id: "miniaudio" } audio_output { id: "miniaudio" } }` (`aaudio` on Android) the session opens the microphone and speaker itself, and `pushAudio` / `onAudio` go unused. With `providers { llm { id: "llamacpp" } }` it runs a local LLM.
+With `providers { audio_input { id: "miniaudio" } audio_output { id: "miniaudio" } }` (`aaudio` on Android) the session opens the microphone and speaker itself, and `pushAudio` / `onAudio` go unused. An app that plays the speech itself and names an [`echo_cancellation`](engine-config.md#echo-cancellation) also calls `pushReference(pcm)` with every block its speaker takes, silence included. With `providers { llm { id: "llamacpp" } }` it runs a local LLM.
 
 ## Models
 

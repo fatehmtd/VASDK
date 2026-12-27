@@ -310,6 +310,13 @@ public:
     virtual void flushOutputAudio() {}
     /** Duck or pause playback while a barge-in is pending; held = false releases. */
     virtual void holdOutputAudio(PendingPlaybackMode, bool /*held*/, float /*duckGainDecibels*/) {}
+    /**
+     * Attach what the speaker played to each mic frame (AudioFrame::playedAudio), for echo
+     * cancellation. Call after the audio configs are set and before initialize().
+     * @return false when the transport can't know what is played (the default): a remote peer, or
+     *         a sink that doesn't report it.
+     */
+    virtual bool enablePlaybackReference() { return false; }
 };
 
 } // namespace transport

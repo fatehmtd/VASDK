@@ -1,7 +1,7 @@
 // Providers and processors written in Kotlin, through the C API: a whole spoken session with no
 // models. Typed words go to the Kotlin LLM, its reply through a Kotlin text processor to the Kotlin
 // TTS and out of onAudio; pushed audio goes through the Kotlin VAD to the Kotlin STT, whose turn
-// the Kotlin turn model ends. The app's context, the new commands and queries, a runtime with a
+// the Kotlin turn model ends. A Kotlin echo cancellation, given what the app's speaker plays. The app's context, the new commands and queries, a runtime with a
 // Kotlin sentence encoder and entity model; a text conversation's snapshot, resume, entity values,
 // context and triggers, a page type's turn, an entity extractor, a language, a test case from memory.
 // The port of bindings/python/tests/test_providers.py.
@@ -212,6 +212,45 @@ class ProvidersTest {
             }
         }
         assertTrue(embedded.get() >= 2, "the speaker embedding was asked for each utterance")
+    }
+
+    @Test
+    fun aKotlinEchoCancellationGetsWhatTheAppsSpeakerPlays() {
+        Vasdk.setLogLevel("warn")
+        val resets = AtomicInteger()
+        val cleaned = CopyOnWriteArrayList<ShortArray>()
+        val user = mutableListOf<Short>()
+        Providers(builtIn = false).use { providers ->
+            register(providers)
+            // The room of this test: the microphone hears the speaker at half its loudness
+            providers.echoCancellation("half") { _, _ ->
+                object : EchoCancellationProvider {
+                    override fun cancel(microphone: ShortArray, played: ShortArray) =
+                        ShortArray(microphone.size) { i -> (microphone[i] - played[i] / 2).toShort() }
+                    override fun reset() { resets.incrementAndGet() }
+                }
+            }
+            val path = config("""providers { vad { id: "kotlin" } stt { id: "kotlin" } tts { id: "kotlin" } echo_cancellation { id: "half" } }""")
+            Session(path, providers).use { session ->
+                session.addProcessor(Slot.AFTER_INPUT) { pcm, _ -> cleaned += pcm; null }
+                session.start()
+                assertTrue("EchoCancellationProcessor (half)" in session.describe(), session.describe())
+                assertEquals(1, resets.get())
+                assertEquals(session.inputRate, session.outputRate)
+                repeat(200) { block ->   // 2 s in the 10 ms blocks of an app's duplex device
+                    val played = ShortArray(160) { i -> ((block * 160 + i) * 7 % 9000).toShort() }
+                    val spoken = ShortArray(160) { i -> (1 + (block * 160 + i) * 3 % 500).toShort() }
+                    user += spoken.toList()
+                    session.pushReference(played)
+                    session.pushAudio(ShortArray(160) { i -> (spoken[i] + played[i] / 2).toShort() })
+                }
+                assertTrue(waitFor { cleaned.sumOf { it.size } >= user.size }, "the whole microphone came through")
+            }
+        }
+        val kept = cleaned.flatMap { it.toList() }
+        assertEquals(user.size, kept.size)
+        val furthest = user.indices.maxOf { abs(kept[it] - user[it]) }
+        assertTrue(furthest <= 1, "only the user is left, to the rounding: $furthest")
     }
 
     @Test

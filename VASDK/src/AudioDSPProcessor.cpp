@@ -69,8 +69,8 @@ void AudioDSPProcessor::processFrame(std::shared_ptr<transport::Frame> frame,
         _provider->processAudio(rawData, cleanData, static_cast<size_t>(numSamples));
     }
 
-    // Advance clean ring buffer in lock-step with the raw ring buffer
-    _cleanBuffer->write(cleanData, 0, numSamples);
+    // At the raw audio's own position: a frame that never got here doesn't shift the rest
+    _cleanBuffer->writeAt(static_cast<long>(audioFrame->ringbufferOffset), cleanData, numSamples);
 
     pushDownstream(frame);
 }

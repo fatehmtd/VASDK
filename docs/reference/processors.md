@@ -74,7 +74,8 @@ Arrows show the downstream direction; errors, interrupts, and TTS lifecycle fram
 ```mermaid
 flowchart TB
     TIn["TransportInputProcessor<br/><i>fan-in from transports</i>"]
-    DSP["AudioDSPProcessor<br/><i>AUDIO: raw ring buffer → clean ring buffer</i>"]
+    Echo["EchoCancellationProcessor (optional)<br/><i>AUDIO: raw ring buffer − what the speaker played → clean ring buffer</i>"]
+    DSP["AudioDSPProcessor (optional)<br/><i>AUDIO: raw ring buffer → clean ring buffer</i>"]
     VAD["VADFrameProcessor<br/><i>AUDIO → VAD_STATE</i>"]
     Turn["TurnDetectionProcessor<br/><i>VAD_STATE → TURN_STATE</i>"]
     STT["TranscriptionFrameProcessor<br/><i>VAD_STATE + ring buffer → TRANSCRIPTION</i>"]
@@ -85,16 +86,34 @@ flowchart TB
     TTS["TTSFrameProcessor<br/><i>TEXT → SYNTHESIS (+ SYNTHESIS_STATE upstream)</i>"]
     TOut["TransportOutputProcessor<br/><i>fan-out to transports</i>"]
 
-    TIn --> DSP --> VAD --> Turn --> STT --> Agent --> Assembler --> LLM --> Tools --> TTS --> TOut
+    TIn --> Echo --> DSP --> VAD --> Turn --> STT --> Agent --> Assembler --> LLM --> Tools --> TTS --> TOut
 ```
 
-This order matters in a few places: `AgentStateProcessor` must sit between transcription and the LLM (it gates stale transcriptions), `TurnAssemblerProcessor` must sit after it and before the LLM, and `TurnDetectionProcessor` must see `VADStateFrame`s before transcription consumes the turn - and sit directly after the VAD, since it sends early end-of-turn requests upstream to it. Optional stages that read the whole utterance (speaker ID) belong after transcription so they don't delay the transcript. Beyond those constraints, the chain is yours to rearrange - that's the point of the architecture.
+This order matters in a few places: `EchoCancellationProcessor` comes first, because an echo engine has to hear the microphone as it was, before a denoiser changes it; `AgentStateProcessor` must sit between transcription and the LLM (it gates stale transcriptions), `TurnAssemblerProcessor` must sit after it and before the LLM, and `TurnDetectionProcessor` must see `VADStateFrame`s before transcription consumes the turn - and sit directly after the VAD, since it sends early end-of-turn requests upstream to it. Optional stages that read the whole utterance (speaker ID) belong after transcription so they don't delay the transcript. Beyond those constraints, the chain is yours to rearrange - that's the point of the architecture.
 
 ## Built-in processors, one by one
 
 ### TransportInputProcessor / TransportOutputProcessor
 
 The pipeline's endpoints ([`TransportInputProcessor.h`](../../VASDK/include/VASDK/TransportInputProcessor.h), [`TransportOutputProcessor.h`](../../VASDK/include/VASDK/TransportOutputProcessor.h)). Input is **fan-in**: `addTransport()` any number of transports and each one's `onFrameReceived` callback enqueues directly - no polling thread. Output is **fan-out**: each added transport takes an optional `FrameType` filter (`nullopt` = everything), and frames are still pushed downstream after fan-out so the rest of the chain sees them. Both require `addTransport()` calls **before** `initialize()`.
+
+### EchoCancellationProcessor
+
+([`EchoCancellationProcessor.h`](../../VASDK/include/VASDK/EchoCancellationProcessor.h)) Takes the assistant's own voice out of the microphone's audio with an [`EchoCancellationProvider`](providers.md#echocancellationprovider). The loop closes at the audio device, not in the pipeline: the transport attaches what the speaker played to each `AudioFrame` (`playedAudio`, after [`enablePlaybackReference()`](transports.md#the-playback-reference)). The processor reads the frame's range from the raw ring buffer, gives both to the engine, writes the result to a clean buffer at the same offset, and forwards the frame unchanged.
+
+- **Rest.** Once nothing has played for a second there is no echo, so the engine isn't called and the microphone passes untouched, behind by the engine's latency so the audio doesn't jump. When the assistant speaks again, the engine first hears the 100 ms before (or its latency, if longer). It also hears a session's first second.
+- **No reference.** A frame without `playedAudio` counts as silence, so the microphone passes.
+- **Failure.** An engine that returns `false` is left out for the rest of the session, with an error in the log.
+- **Metric.** `echo_cancellation_reduction_db`: how much lower the microphone's level is after the engine, in dB, while the speaker plays. It falls when the user talks too, since their voice stays.
+
+A `Session` adds it right after the transport's input when the config names `providers.echo_cancellation` ([Echo cancellation](engine-config.md#echo-cancellation)). In a pipeline of your own:
+
+```cpp
+transport->enablePlaybackReference();   // after its audio configs, before initialize(); false: it can't know what is played
+auto echo = std::make_shared<EchoCancellationProcessor>(provider, microphoneFormat);   // provider->initialize(microphoneFormat) done
+echo->setRawAudioRingBuffer(rawBuffer);
+echo->setCleanAudioRingBuffer(cleanBuffer);   // the same capacity; the later stages read this one
+```
 
 ### AudioDSPProcessor
 

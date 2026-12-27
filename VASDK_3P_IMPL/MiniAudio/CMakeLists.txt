@@ -53,3 +53,7 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/vasdk_miniaudio_export.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/MiniAudio
     COMPONENT vasdk_cpp_development EXCLUDE_FROM_ALL
 )
+
+if(VASDK_BUILD_TESTS)
+    vasdk_add_gtest(vasdk_miniaudio_sink LABEL timing RUN_SERIAL SOURCES tests/miniaudio_sink_test.cpp LIBRARIES vasdk_miniaudio_audio)
+endif()
