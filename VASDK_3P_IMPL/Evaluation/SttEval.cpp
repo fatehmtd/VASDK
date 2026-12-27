@@ -25,6 +25,7 @@ struct Languages {
 constexpr Languages sttLanguages[] = {
     {"whistle", {"en-US", "fr-FR"}},
     {"parakeet", {"en-US", "fr-FR"}},
+    {"cohere-transcribe", {"en-US", "fr-FR"}},
     {"moonshine", {"en-US", nullptr}},
 };
 

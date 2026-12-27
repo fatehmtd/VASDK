@@ -133,6 +133,10 @@ int main() {
     parakeet.set_incremental_partials(true);
     parakeet.set_high_confidence_shortcut_threshold(0.9f);
     parakeet.set_context_samples(4000);
+    providers::CohereTranscribeOptions cohereTranscribe;
+    cohereTranscribe.set_language("ar");
+    cohereTranscribe.set_transcript_mode(providers::CohereTranscribeOptions::CLEAN);
+    cohereTranscribe.set_gpu_layers(0);
     providers::LocalSttOptions localSttShared;
     localSttShared.set_idle_timeout_ms(600);
 
@@ -146,6 +150,7 @@ int main() {
         {"whistle", packed(whistle), packed(localSttShared), "vasdk.providers.WhistleOptions"},
         {"moonshine", packed(moonshine), packed(localSttShared), "vasdk.providers.MoonshineOptions"},
         {"parakeet", packed(parakeet), packed(localSttShared), "vasdk.providers.ParakeetOptions"},
+        {"cohere-transcribe", packed(cohereTranscribe), packed(localSttShared), "vasdk.providers.CohereTranscribeOptions"},
     });
 
     providers::GradiumTtsOptions gradiumTts;

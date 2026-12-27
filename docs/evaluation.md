@@ -36,7 +36,7 @@ ctest --test-dir build/dev -L eval --output-on-failure     # every local provide
     --models build/dev/VASDK_3P_IMPL/models --report eval-report
 ```
 
-Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_MOONSHINE=ON -DVASDK_BUILD_SUPERTONIC=ON -DVASDK_BUILD_MOSS_TTS=ON -DVASDK_BUILD_NEUTTS=ON`.
+Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_MOONSHINE=ON -DVASDK_BUILD_SUPERTONIC=ON -DVASDK_BUILD_MOSS_TTS=ON -DVASDK_BUILD_NEUTTS=ON`.
 
 | Option | Default | What |
 | --- | --- | --- |
@@ -131,6 +131,7 @@ The full tier on Windows x64, every local provider built (`-DVASDK_BUILD_PARAKEE
 | Stage | Provider | Result |
 | --- | --- | --- |
 | STT | parakeet | WER 3.0% English, 7.1% French one-shot; 3.3% and 8.8% streaming; 28x faster than real time |
+| STT | cohere-transcribe | WER 2.4% English, 4.9% French one-shot; 2.4% and 4.7% streaming; about 50x faster than real time on the GPU (measured on macOS arm64) |
 | STT | moonshine | WER 3.9% English (one-shot and streaming); English only |
 | STT | whistle | WER 7.4% English, 20.6% French one-shot; 7.2% and 22.5% streaming |
 | TTS | moss, phonon, pocket, supertonic | Parakeet mishears 0.5% (MOSS) and 1.2% (the others) of the words; no silent, clipped or badly paced clip. First audio after 0.11 s (Phonon), 0.21 s (MOSS), 0.27 s (Pocket), 1.26 s (Supertonic, which synthesizes a sentence whole) |

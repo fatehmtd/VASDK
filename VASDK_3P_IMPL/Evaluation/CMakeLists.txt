@@ -65,6 +65,8 @@ set(_vasdk_eval_runs
     "stt|moonshine|vasdk_moonshine_stt|--mode|streaming"
     "stt|parakeet|vasdk_parakeet|--mode|oneshot"
     "stt|parakeet|vasdk_parakeet|--mode|streaming"
+    "stt|cohere-transcribe|vasdk_cohere_transcribe|--mode|oneshot"
+    "stt|cohere-transcribe|vasdk_cohere_transcribe|--mode|streaming"
     "tts|pocket|vasdk_pocket_tts|"
     "tts|phonon|vasdk_phonon_tts|"
     "tts|supertonic|vasdk_supertonic_tts|"

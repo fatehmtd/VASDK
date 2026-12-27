@@ -145,6 +145,25 @@ message ParakeetOptions {
   optional int32 end_padding_tolerance_ms = 14;      // words at the end of the last chunk; unset: 1000
 }
 
+// cohere-transcribe.
+message CohereTranscribeOptions {
+  enum TranscriptMode {
+    VERBATIM = 0;   // every word, hesitations and repetitions included
+    CLEAN = 1;      // without "um", repeated words and false starts
+  }
+  string model_dir = 1;                            // the decoder's and the encoder's GGUF files; unset: <models_dir>/cohere_transcribe
+  optional int32 idle_timeout_ms = 2;              // silence that finalizes without end-of-speech; unset: 550
+  optional int32 partial_interval_ms = 3;          // shortest time between partials; unset: 400
+  string language = 4;                             // ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh, or auto; unset: COHERE_TRANSCRIBE_LANGUAGE, then auto
+  optional TranscriptMode transcript_mode = 5;     // unset: VERBATIM
+  optional int32 threads = 6;                      // CPU threads; 0: the machine's less two, from 2 to 8; unset: 0
+  optional int32 gpu_layers = 7;                   // layers on the GPU, when the build has one; 0: CPU only; unset: 99
+  optional int32 min_new_samples_for_partial = 8;  // new audio before another partial; unset: 4000
+  optional int32 min_new_samples_for_final = 9;    // the last partial is the final below this much new audio; unset: 1600
+  optional int32 min_audio_ms = 10;                // shorter audio gives an empty result; unset: 200
+  optional int32 max_tokens = 11;                  // the longest text for one stretch of audio (30 to 35 s); unset: 400
+}
+
 // voz (the Android app's own STT, VASDK_ANDROID). Its recognizer is the app's; these are its timings.
 message VozOptions {
   optional int32 idle_timeout_ms = 2;              // silence that finalizes without end-of-speech; unset: 500

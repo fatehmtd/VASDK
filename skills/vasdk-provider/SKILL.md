@@ -19,7 +19,7 @@ A provider is the swappable engine behind one pipeline stage. It implements one 
 | Category | Stage skill | Integrations in it |
 | --- | --- | --- |
 | `vad` | [vasdk-vad](../vasdk-vad/SKILL.md) | SileroVAD, EnergyZCRVAD |
-| `stt` | [vasdk-stt](../vasdk-stt/SKILL.md) | Cartesia, Deepgram, Fish Audio, Gladia, Gradium, Soniox, Whistle, Moonshine, Parakeet, whisper.cpp, Voz |
+| `stt` | [vasdk-stt](../vasdk-stt/SKILL.md) | Cartesia, Deepgram, Fish Audio, Gladia, Gradium, Soniox, Whistle, Moonshine, Parakeet, Cohere Transcribe, whisper.cpp, Voz |
 | `tts` | [vasdk-tts](../vasdk-tts/SKILL.md) | Cartesia, Deepgram, Fish Audio, Gradium, Soniox, Supertonic, Pocket, Phonon, MOSS, NeuTTS |
 | `turn` | [vasdk-turn-detection](../vasdk-turn-detection/SKILL.md) | Turn1Mini, SmartTurnV3 |
 | `wakeword` | [vasdk-wake-word](../vasdk-wake-word/SKILL.md) | none yet |
