@@ -208,7 +208,8 @@ namespace va {
              * @brief Milliseconds left of a part of the reply the user can't interrupt, or 0
              *        (TTSFrameProcessor::getProtectedPlaybackMs). Speech that starts, or would cut
              *        the reply, while it plays doesn't: it's answered after the reply, like speech
-             *        over the reply's end.
+             *        over the reply's end, unless it's the reply's own words (rejectEcho). Speech that
+             *        starts once the part is over can interrupt again.
              */
             void setProtectedPlaybackMsProvider(std::function<int()> protectedPlaybackMsProvider) {
                 _protectedPlaybackMsProvider = std::move(protectedPlaybackMsProvider);
@@ -299,7 +300,8 @@ namespace va {
             // Back-channel handling (pending barge-in while SPEAKING)
             enum class FinalAfterSpeakingMode { None, ReplayAsTurn, ClassifyThenReplay };
             // PendingWhileThinking: speech while THINKING (judgeWhileThinking), decided like a pending barge-in.
-            enum class OverlapKind { None, PendingBargeIn, PendingWhileThinking, TailTurn };
+            // HeldOverProtected: speech over a part that can't be interrupted, answered after the reply.
+            enum class OverlapKind { None, PendingBargeIn, PendingWhileThinking, TailTurn, HeldOverProtected };
             static bool isPending(OverlapKind overlapKind) {
                 return overlapKind == OverlapKind::PendingBargeIn || overlapKind == OverlapKind::PendingWhileThinking;
             }

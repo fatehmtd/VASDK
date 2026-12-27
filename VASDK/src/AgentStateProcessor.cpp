@@ -359,6 +359,9 @@ namespace va {
             case transport::AgentState::SPEAKING: {
                 if (frame->type != transport::TurnStateFrame::TurnType::INTERRUPT) break;
                 const bool replyProtected = playbackProtected();
+                const int playbackRemainingMs = _playbackRemainingMsProvider ? _playbackRemainingMsProvider() : -1;
+                const bool nearReplyEnd = _backchannelConfig.tailOverlapMode == TailOverlapMode::TreatAsTurn &&
+                    playbackRemainingMs >= 0 && static_cast<uint32_t>(playbackRemainingMs) < _backchannelConfig.tailOverlapMs;
                 if (!_backchannelConfig.enabled && !replyProtected) {
                     {
                         std::lock_guard<std::mutex> lock(_backchannelMutex);
@@ -369,20 +372,27 @@ namespace va {
                     startInterruptTimeout();
                     break;
                 }
+                std::string heldText;   // said over a part that couldn't be interrupted, now over
+                float heldConfidence = 0.0f;
                 {
                     std::lock_guard<std::mutex> lock(_backchannelMutex);
-                    if (_overlapKind != OverlapKind::None) {
+                    if (_overlapKind == OverlapKind::HeldOverProtected && !replyProtected && !nearReplyEnd) {
+                        heldText = _overlapFinalText;
+                        heldConfidence = _overlapFinalConfidence;
+                    } else if (_overlapKind != OverlapKind::None) {
                         // Another stretch of the same overlap ("yeah... yeah"): keep deciding on all of it.
                         _userSpeechEnded = false;
                         _audioDurationSinceSpeechEndMs = 0;
                         break;
                     }
                 }
-                const int playbackRemainingMs = _playbackRemainingMsProvider ? _playbackRemainingMsProvider() : -1;
-                const bool nearReplyEnd = _backchannelConfig.tailOverlapMode == TailOverlapMode::TreatAsTurn &&
-                    playbackRemainingMs >= 0 && static_cast<uint32_t>(playbackRemainingMs) < _backchannelConfig.tailOverlapMs;
-                if (replyProtected) spdlog::info("[AgentStateProcessor] User spoke over a part that can't be interrupted");
-                beginOverlap(nearReplyEnd || replyProtected ? OverlapKind::TailTurn : OverlapKind::PendingBargeIn);
+                beginOverlap(replyProtected ? OverlapKind::HeldOverProtected
+                             : nearReplyEnd ? OverlapKind::TailTurn : OverlapKind::PendingBargeIn);
+                if (!heldText.empty() && !echoes(heldText)) {
+                    std::lock_guard<std::mutex> lock(_backchannelMutex);
+                    _overlapFinalText = heldText;
+                    _overlapFinalConfidence = heldConfidence;
+                }
                 break;
             }
             case transport::AgentState::THINKING: {
@@ -792,6 +802,10 @@ namespace va {
                 _overlapKind = overlapKind;
                 _overlapDecisionMode = decisionMode;
             }
+            if (overlapKind == OverlapKind::HeldOverProtected) {
+                spdlog::info("[AgentStateProcessor] User spoke over a part that can't be interrupted - answering after the reply");
+                return;
+            }
             if (overlapKind == OverlapKind::TailTurn) {
                 spdlog::info("[AgentStateProcessor] User spoke over the end of the reply - answering after it");
                 return;
@@ -987,7 +1001,7 @@ namespace va {
                     // Pending since before the part began: it's now answered after the reply instead.
                     std::lock_guard<std::mutex> lock(_backchannelMutex);
                     if (_overlapKind != OverlapKind::PendingBargeIn) return;
-                    _overlapKind = OverlapKind::TailTurn;
+                    _overlapKind = OverlapKind::HeldOverProtected;
                 }
                 spdlog::info("[AgentStateProcessor] Barge-in held ({}): this part can't be interrupted", reason);
                 transitionTo(transport::AgentState::SPEAKING, transport::AgentStateTransition::BACKCHANNEL, 0.0f, true);
@@ -1143,10 +1157,11 @@ namespace va {
                         // Still talking as the reply ends: it becomes an ordinary user turn.
                         forwardNow = takeOverlapTranscriptionLocked(false);
                     } else if (_overlapFinalText.empty()) {
-                        _finalAfterSpeakingMode = _overlapKind == OverlapKind::TailTurn
+                        _finalAfterSpeakingMode = !isPending(_overlapKind)
                             ? FinalAfterSpeakingMode::ReplayAsTurn : FinalAfterSpeakingMode::ClassifyThenReplay;
                     } else if (_overlapKind == OverlapKind::TailTurn ||
-                               (classifyBackchannel(overlapTextLocked(), true, _backchannelConfig) != BackchannelVerdict::Backchannel &&
+                               ((_overlapKind == OverlapKind::HeldOverProtected ||
+                                 classifyBackchannel(overlapTextLocked(), true, _backchannelConfig) != BackchannelVerdict::Backchannel) &&
                                 !(_backchannelConfig.rejectEcho && _spokenTextProvider &&
                                   isEcho(overlapTextLocked(), _spokenTextProvider(), _backchannelConfig)))) {
                         replay = takeOverlapTranscriptionLocked(true);   // the reply's own echo isn't the user's turn
