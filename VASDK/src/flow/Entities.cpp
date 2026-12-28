@@ -60,6 +60,28 @@ std::vector<EntityMatch> converted(const std::string& entity, const std::vector<
     return matches;
 }
 
+// The words with a space between them.
+std::string joined(const std::vector<std::string>& words) {
+    std::string text;
+    for (const auto& word : words) text += (text.empty() ? "" : " ") + word;
+    return text;
+}
+
+// A composite's template, split at its spaces: "from", "@city:origin".
+std::vector<std::string> tokensOf(const std::string& text) {
+    std::istringstream split(text);
+    std::vector<std::string> tokens;
+    for (std::string token; split >> token;) tokens.push_back(token);
+    return tokens;
+}
+
+// "@city:origin" → "city", "origin"; "@city" has no field.
+std::pair<std::string, std::string> partAndField(const std::string& token) {
+    const auto colon = token.find(':');
+    if (colon == std::string::npos) return {token.substr(1), {}};
+    return {token.substr(1, colon - 1), token.substr(colon + 1)};
+}
+
 std::string upper(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
     return text;
@@ -67,6 +89,27 @@ std::string upper(std::string text) {
 
 bool isSystem(const std::string& name) {
     return std::any_of(std::begin(systemEntities), std::end(systemEntities), [&](const char* system) { return name == system; });
+}
+
+// Whether an entity model marked these words as `entity`; anywhere, when no model ran.
+bool inSpan(const std::vector<nlu::EntitySpan>* spans, const std::string& entity, size_t start, size_t length) {
+    return spans == nullptr || std::any_of(spans->begin(), spans->end(), [&](const nlu::EntitySpan& span) {
+        return span.entity == entity && start >= span.start && start + length <= span.start + span.length;
+    });
+}
+
+// Where `phrase` is said word for word by sound (Double Metaphone), for names STT spells its own way.
+std::vector<std::pair<size_t, float>> findBySound(const std::vector<std::string>& words, const std::vector<std::string>& phrase) {
+    auto alike = [](const std::string& heard, const std::string& expected) {
+        // 3 letters or more: "all" isn't the name "Al"
+        return heard == expected || (heard.size() >= 3 && expected.size() >= 3 && nlu::soundsAlike(heard, expected));
+    };
+    std::vector<std::pair<size_t, float>> spots;
+    for (size_t start = 0; start + phrase.size() <= words.size(); ++start)
+        if (std::equal(phrase.begin(), phrase.end(), words.begin() + static_cast<long>(start),
+                       [&](const std::string& expected, const std::string& heard) { return alike(heard, expected); }))
+            spots.emplace_back(start, static_cast<float>(phrase.size()));
+    return spots;
 }
 
 std::string withoutAt(const std::string& reference) { return !reference.empty() && reference[0] == '@' ? reference.substr(1) : reference; }
@@ -113,101 +156,106 @@ EntityCatalog::EntityCatalog(std::shared_ptr<const nlu::Languages> languages)
 
 void EntityCatalog::build(const google::protobuf::RepeatedPtrField<vasdk::nlu::EntityType>& types,
                           std::vector<std::string>& errors, std::shared_ptr<const FlowRegistry> registry) {
-    _registry = registry;
+    _registry = std::move(registry);
+    auto errorsOf = [&errors](const std::string& entity) -> Problem {
+        return [&errors, entity](const std::string& message) { errors.push_back("entity " + entity + ": " + message); };
+    };
     for (int i = 0; i < types.size(); ++i) {
         const auto& type = types.Get(i);
-        const std::string where = "entity " + (type.name().empty() ? std::to_string(i + 1) : inQuotes(type.name()));
-        auto error = [&](const std::string& message) { errors.push_back(where + ": " + message); };
-        if (type.name().empty()) { error("has no name"); continue; }
-        if (type.name().rfind("sys.", 0) == 0) { error("names starting with sys. are reserved"); continue; }
-        if (!_types.emplace(type.name(), type).second) { error("is declared twice"); continue; }
-        _order.push_back(type.name());
-        if (type.dynamic() && !type.has_list()) error("only list entities can be dynamic");
-        switch (type.kind_case()) {
-        case vasdk::nlu::EntityType::kList: {
-            std::map<std::string, std::string> phrases;   // phrase → the value it belongs to
-            for (const auto& value : type.list().values()) {
-                if (value.value().empty()) error("a value is empty");
-                std::vector<std::string> said(value.synonyms().begin(), value.synonyms().end());
-                said.push_back(value.value());
-                for (const auto& phrase : said) {
-                    std::string joined;
-                    for (const auto& word : entityWords(phrase)) joined += (joined.empty() ? "" : " ") + word;
-                    const auto [at, added] = phrases.emplace(joined, value.value());
-                    if (!added && at->second != value.value())
-                        error(inQuotes(phrase) + " is a synonym of both " + inQuotes(at->second) + " and " + inQuotes(value.value()));
-                }
-            }
-            if (type.list().values().empty() && !type.dynamic()) error("has no values");
-            break;
-        }
-        case vasdk::nlu::EntityType::kPattern:
-            try {
-                _patterns[type.name()] = std::make_shared<std::regex>(type.pattern().regex(),
-                                                                      std::regex::ECMAScript | std::regex::icase);
-            } catch (const std::regex_error& regexError) {
-                error("regex " + inQuotes(type.pattern().regex()) + ": " + regexError.what());
-            }
-            if (type.pattern().regex().empty()) error("pattern has no regex");
-            break;
-        case vasdk::nlu::EntityType::kDerived:
-        case vasdk::nlu::EntityType::kComposite:
-            break;   // checked below, once every name is known
-        case vasdk::nlu::EntityType::kCode:
-            if (type.code().extractor().empty()) error("code needs an extractor");
-            else if (!registry || !registry->entityExtractor(type.code().extractor()))
-                error("extractor " + inQuotes(type.code().extractor()) + " isn't registered (FlowRegistry::addEntityExtractor)");
-            break;
-        case vasdk::nlu::EntityType::KIND_NOT_SET:
-            error("needs a list, pattern, derived, composite or code kind");
-            break;
+        declare(type, errorsOf(type.name().empty() ? std::to_string(i + 1) : inQuotes(type.name())));
+    }
+    // These read other entities: checked once every name is known.
+    for (const auto& name : _order)
+        if (const auto& type = _types.at(name); type.has_composite()) checkComposite(type.composite(), errorsOf(inQuotes(name)));
+    for (const auto& name : _order)
+        if (const auto& type = _types.at(name); type.has_derived()) compileDerived(name, type.derived(), errorsOf(inQuotes(name)));
+}
+
+void EntityCatalog::declare(const vasdk::nlu::EntityType& type, const Problem& problem) {
+    if (type.name().empty()) return problem("has no name");
+    if (type.name().rfind("sys.", 0) == 0) return problem("names starting with sys. are reserved");
+    if (!_types.emplace(type.name(), type).second) return problem("is declared twice");
+    _order.push_back(type.name());
+    if (type.dynamic() && !type.has_list()) problem("only list entities can be dynamic");
+    switch (type.kind_case()) {
+    case vasdk::nlu::EntityType::kList:
+        checkList(type, problem);
+        break;
+    case vasdk::nlu::EntityType::kPattern:
+        compilePattern(type, problem);
+        break;
+    case vasdk::nlu::EntityType::kCode:
+        if (type.code().extractor().empty()) problem("code needs an extractor");
+        else if (!_registry || !_registry->entityExtractor(type.code().extractor()))
+            problem("extractor " + inQuotes(type.code().extractor()) + " isn't registered (FlowRegistry::addEntityExtractor)");
+        break;
+    case vasdk::nlu::EntityType::kDerived:
+    case vasdk::nlu::EntityType::kComposite:
+        break;   // build() checks them last
+    case vasdk::nlu::EntityType::KIND_NOT_SET:
+        problem("needs a list, pattern, derived, composite or code kind");
+        break;
+    }
+}
+
+void EntityCatalog::checkList(const vasdk::nlu::EntityType& type, const Problem& problem) const {
+    std::map<std::string, std::string> phrases;   // phrase → the value it belongs to
+    for (const auto& value : type.list().values()) {
+        if (value.value().empty()) problem("a value is empty");
+        std::vector<std::string> said(value.synonyms().begin(), value.synonyms().end());
+        said.push_back(value.value());
+        for (const auto& phrase : said) {
+            const auto [at, added] = phrases.emplace(joined(entityWords(phrase)), value.value());
+            if (!added && at->second != value.value())
+                problem(inQuotes(phrase) + " is a synonym of both " + inQuotes(at->second) + " and " + inQuotes(value.value()));
         }
     }
-    for (const auto& name : _order) {   // a composite's parts: known entities, each filling a field once
-        const auto& type = _types.at(name);
-        if (!type.has_composite()) continue;
-        const std::string where = "entity " + inQuotes(name);
-        if (type.composite().templates().empty()) errors.push_back(where + ": composite has no templates");
-        for (const auto& text : type.composite().templates()) {
-            std::set<std::string> fields;
-            bool anyPart = false;
-            std::istringstream tokens(text);
-            std::string token;
-            while (tokens >> token) {
-                if (token[0] != '@') continue;
-                anyPart = true;
-                const auto colon = token.find(':');
-                const std::string part = token.substr(1, colon == std::string::npos ? std::string::npos : colon - 1);
-                const std::string field = colon == std::string::npos ? std::string() : token.substr(colon + 1);
-                const auto partType = _types.find(part);
-                if (!isSystem(part) && (partType == _types.end() || partType->second.has_composite()))
-                    errors.push_back(where + ": template " + inQuotes(text) + ": @" + part + " must be a system, list, pattern or derived entity");
-                if (field.empty()) errors.push_back(where + ": template " + inQuotes(text) + ": @" + part + " needs a field: @" + part + ":<field>");
-                else if (!fields.insert(field).second) errors.push_back(where + ": template " + inQuotes(text) + " fills " + inQuotes(field) + " twice");
-            }
-            if (!anyPart) errors.push_back(where + ": template " + inQuotes(text) + " has no @entity parts");
-        }
+    if (type.list().values().empty() && !type.dynamic()) problem("has no values");
+}
+
+void EntityCatalog::compilePattern(const vasdk::nlu::EntityType& type, const Problem& problem) {
+    const auto& regex = type.pattern().regex();
+    try {
+        _patterns[type.name()] = std::make_shared<std::regex>(regex, std::regex::ECMAScript | std::regex::icase);
+    } catch (const std::regex_error& error) {
+        problem("regex " + inQuotes(regex) + ": " + error.what());
     }
-    for (const auto& name : _order) {
-        const auto& type = _types.at(name);
-        if (!type.has_derived()) continue;
-        const std::string where = "entity " + inQuotes(name);
-        const std::string base = withoutAt(type.derived().base());
-        const auto baseType = _types.find(base);
-        if (!isSystem(base) && (baseType == _types.end() || baseType->second.has_derived()))
-            errors.push_back(where + ": base " + inQuotes(type.derived().base()) +
-                             " must be @sys.integer, @sys.number, @sys.phone, @sys.digits, @sys.yes_no or a list or pattern entity");
-        if (type.derived().condition().empty()) continue;
-        std::string parseError;
-        auto condition = Expression::parse(type.derived().condition(), &parseError);
-        if (!condition) {
-            errors.push_back(where + ": condition " + inQuotes(type.derived().condition()) + ": " + parseError);
-            continue;
+    if (regex.empty()) problem("pattern has no regex");
+}
+
+void EntityCatalog::checkComposite(const vasdk::nlu::CompositeEntity& composite, const Problem& problem) const {
+    if (composite.templates().empty()) problem("composite has no templates");
+    for (const auto& text : composite.templates()) {
+        const std::string where = "template " + inQuotes(text);
+        std::set<std::string> fields;
+        bool anyPart = false;
+        for (const auto& token : tokensOf(text)) {
+            if (token[0] != '@') continue;
+            anyPart = true;
+            const auto [part, field] = partAndField(token);
+            const auto partType = _types.find(part);
+            if (!isSystem(part) && (partType == _types.end() || partType->second.has_composite()))
+                problem(where + ": @" + part + " must be a system, list, pattern or derived entity");
+            if (field.empty()) problem(where + ": @" + part + " needs a field: @" + part + ":<field>");
+            else if (!fields.insert(field).second) problem(where + " fills " + inQuotes(field) + " twice");
         }
-        for (const auto& path : condition->references())
-            if (path[0] != "value") errors.push_back(where + ": condition reads " + pathText(path) + "; it can read only $value");
-        _conditions[name] = std::move(condition);
+        if (!anyPart) problem(where + " has no @entity parts");
     }
+}
+
+void EntityCatalog::compileDerived(const std::string& name, const vasdk::nlu::DerivedEntity& derived, const Problem& problem) {
+    const std::string base = withoutAt(derived.base());
+    const auto baseType = _types.find(base);
+    if (!isSystem(base) && (baseType == _types.end() || baseType->second.has_derived()))
+        problem("base " + inQuotes(derived.base()) +
+                " must be @sys.integer, @sys.number, @sys.phone, @sys.digits, @sys.yes_no or a list or pattern entity");
+    if (derived.condition().empty()) return;
+    std::string parseError;
+    auto condition = Expression::parse(derived.condition(), &parseError);
+    if (!condition) return problem("condition " + inQuotes(derived.condition()) + ": " + parseError);
+    for (const auto& path : condition->references())
+        if (path[0] != "value") problem("condition reads " + pathText(path) + "; it can read only $value");
+    _conditions[name] = std::move(condition);
 }
 
 bool EntityCatalog::knows(const std::string& name) const { return isSystem(name) || _types.count(name); }
@@ -234,193 +282,196 @@ int EntityCatalog::kindRank(const std::string& name) const {
     return entity->has_pattern() ? 0 : entity->has_list() || entity->has_code() ? 1 : entity->has_derived() ? 2 : 3;
 }
 
-std::vector<EntityMatch> EntityCatalog::matches(const std::string& name, const std::vector<std::string>& words,
-                                                const DynamicEntityValues& dynamic, std::chrono::system_clock::time_point now,
-                                                const std::vector<nlu::EntitySpan>* spans) const {
-    // Values in any of the agent's languages, said either way: "next Tuesday", "half past three",
-    // "john dot doe at gmail dot com", "demain".
-    if (name.rfind("sys.", 0) == 0) {
-        const auto& languages = *_languages;
-        const auto today = nlu::dateAt(now);
-        auto system = [&](auto find, Kind kind) { return converted(name, languages.each(find), words, kind); };
-        if (name == "sys.date") return system([&](const nlu::Language& language) { return language.dates(words, today); }, Kind::Text);
-        if (name == "sys.time") return system([&](const nlu::Language& language) { return language.times(words); }, Kind::Text);
-        if (name == "sys.datetime")
-            return system([&](const nlu::Language& language) { return language.dateTimes(words, today); }, Kind::Text);
-        if (name == "sys.duration") return system([&](const nlu::Language& language) { return language.durations(words); }, Kind::Text);
-        if (name == "sys.email") return system([&](const nlu::Language& language) { return language.emails(words); }, Kind::Text);
-        if (name == "sys.ordinal") return system([&](const nlu::Language& language) { return language.ordinals(words); }, Kind::Number);
-        if (name == "sys.integer")
-            return system([&](const nlu::Language& language) { return language.numbers(words, false); }, Kind::Number);
-        if (name == "sys.number")
-            return system([&](const nlu::Language& language) { return language.numbers(words, true); }, Kind::Number);
-        if (name == "sys.phone")
-            return system([&](const nlu::Language& language) { return language.digitRuns(words, 7, 11); }, Kind::Text);
-        if (name == "sys.digits")
-            return system([&](const nlu::Language& language) { return language.digitRuns(words, 1, std::string::npos); }, Kind::Text);
-        if (name == "sys.yes_no") return system([&](const nlu::Language& language) { return language.yesNo(words); }, Kind::YesNo);
-    }
+std::vector<EntityMatch> EntityCatalog::matches(const std::string& name, const Search& search) const {
+    if (name.rfind("sys.", 0) == 0) return systemMatches(name, search);
     const auto* entity = type(name);
     if (!entity) return {};
+    switch (entity->kind_case()) {
+    case vasdk::nlu::EntityType::kList: return listMatches(*entity, search);
+    case vasdk::nlu::EntityType::kPattern: return patternMatches(*entity, search);
+    case vasdk::nlu::EntityType::kCode: return codeMatches(*entity, search);
+    case vasdk::nlu::EntityType::kComposite: return compositeMatches(*entity, search);
+    case vasdk::nlu::EntityType::kDerived: return derivedMatches(*entity, search);
+    case vasdk::nlu::EntityType::KIND_NOT_SET: break;
+    }
+    return {};
+}
+
+std::vector<EntityMatch> EntityCatalog::systemMatches(const std::string& name, const Search& search) const {
+    const auto& words = search.words;
+    const auto today = nlu::dateAt(search.now);
+    using nlu::Language;
+    auto system = [&](auto find, Kind kind) { return converted(name, _languages->each(find), words, kind); };
+    if (name == "sys.date") return system([&](const Language& language) { return language.dates(words, today); }, Kind::Text);
+    if (name == "sys.time") return system([&](const Language& language) { return language.times(words); }, Kind::Text);
+    if (name == "sys.datetime") return system([&](const Language& language) { return language.dateTimes(words, today); }, Kind::Text);
+    if (name == "sys.duration") return system([&](const Language& language) { return language.durations(words); }, Kind::Text);
+    if (name == "sys.email") return system([&](const Language& language) { return language.emails(words); }, Kind::Text);
+    if (name == "sys.ordinal") return system([&](const Language& language) { return language.ordinals(words); }, Kind::Number);
+    if (name == "sys.integer") return system([&](const Language& language) { return language.numbers(words, false); }, Kind::Number);
+    if (name == "sys.number") return system([&](const Language& language) { return language.numbers(words, true); }, Kind::Number);
+    if (name == "sys.phone") return system([&](const Language& language) { return language.digitRuns(words, 7, 11); }, Kind::Text);
+    if (name == "sys.digits")
+        return system([&](const Language& language) { return language.digitRuns(words, 1, std::string::npos); }, Kind::Text);
+    if (name == "sys.yes_no") return system([&](const Language& language) { return language.yesNo(words); }, Kind::YesNo);
+    return {};
+}
+
+std::vector<EntityMatch> EntityCatalog::listMatches(const vasdk::nlu::EntityType& entity, const Search& search) const {
     std::vector<EntityMatch> found;
-    if (entity->has_list()) {
-        // Misspelled words match too ("tyres"), unless the entity says otherwise. With an entity
-        // model, only inside the words it marked as this entity: "times" isn't "tires" anywhere else.
-        const auto& matching = entity->matching();
-        auto inSpan = [spans, &name](size_t start, size_t length) {
-            return spans == nullptr || std::any_of(spans->begin(), spans->end(), [&](const nlu::EntitySpan& span) {
-                return span.entity == name && start >= span.start && start + length <= span.start + span.length;
-            });
-        };
-        const float minSimilarity = matching.has_fuzzy() && !matching.fuzzy() ? 1.0f
-                                  : matching.has_min_similarity()           ? matching.min_similarity()
-                                                                            : 0.8f;
-        // Where `phrase` is said word for word by sound (Double Metaphone), for names STT spells its own way.
-        auto soundsAt = [&words](const std::vector<std::string>& phrase) {
-            std::vector<std::pair<size_t, float>> spots;
-            for (size_t start = 0; start + phrase.size() <= words.size(); ++start) {
-                size_t i = 0;
-                while (i < phrase.size() && (words[start + i] == phrase[i] ||
-                                             // 3 letters or more: "all" isn't the name "Al"
-                                             (words[start + i].size() >= 3 && phrase[i].size() >= 3 &&
-                                              nlu::soundsAlike(words[start + i], phrase[i]))))
-                    ++i;
-                if (i == phrase.size()) spots.emplace_back(start, static_cast<float>(phrase.size()));
-            }
-            return spots;
-        };
-        std::vector<vasdk::nlu::EntityValue> declared;
-        for (const auto& value : *listValues(name, dynamic, declared)) {
-            std::vector<std::string> said(value.synonyms().begin(), value.synonyms().end());
-            said.push_back(value.value());
-            if (!value.spoken().empty()) said.push_back(value.spoken());
-            for (const auto& phrase : said) {
-                const auto phraseWords = entityWords(phrase);
-                if (phraseWords.empty()) continue;
-                auto spots = nlu::findPhrase(words, phraseWords, spans ? 1.0f : minSimilarity);
-                auto add = [&](const std::pair<size_t, float>& spot) {
-                    if (inSpan(spot.first, phraseWords.size()) &&
-                        std::none_of(spots.begin(), spots.end(), [&](const auto& found) { return found.first == spot.first; }))
-                        spots.push_back(spot);
-                };
-                // Inside the model's span the words are this entity: only which value is left to
-                // decide, so a looser likeness does ("tyers" for "tyres"), fuzzy off excepted. An
-                // entity's own min_similarity holds there too: a name the model marks that isn't a
-                // contact ("jimmy") mustn't become the nearest one ("mommy").
-                const float inSpanSimilarity = matching.has_min_similarity() ? minSimilarity : std::min(minSimilarity, defaultInSpanSimilarity);
-                if (spans && minSimilarity < 1.0f)
-                    for (const auto& spot : nlu::findPhrase(words, phraseWords, inSpanSimilarity)) add(spot);
-                if (matching.phonetic())   // "Catherine" for "Katherine", "Schmidt" for "Smith"
-                    for (const auto& spot : soundsAt(phraseWords)) add(spot);
-                for (const auto& [start, similarity] : spots) {
-                    auto match = matchOf(name, stringValue(value.value()), words, start, phraseWords.size());
-                    match.spoken = value.spoken().empty() ? value.value() : value.spoken();
-                    match.attributes = value.attributes();
-                    found.push_back(std::move(match));
-                }
-            }
-        }
-    } else if (entity->has_pattern()) {
-        const auto& pattern = entity->pattern();
-        const auto regex = _patterns.find(name);
-        if (regex == _patterns.end()) return {};
-        constexpr size_t maxWords = 16;
-        for (size_t start = 0; start < words.size(); ++start) {
-            std::string candidate;
-            std::optional<EntityMatch> longest;
-            for (size_t length = 1; length <= maxWords && start + length <= words.size(); ++length) {
-                const auto& word = words[start + length - 1];
-                if (pattern.spelled()) {
-                    std::optional<std::string> spelled;   // "alpha" → "a", "five" → "5", "ab" → "ab"
-                    for (const auto& language : _languages->all())
-                        if ((spelled = language->spelledLetter(word))) break;
-                    if (!spelled) break;
-                    candidate += *spelled;
-                } else {
-                    candidate += (length > 1 && !pattern.strip_spaces() ? " " : "") + word;
-                }
-                if (std::regex_match(candidate, *regex->second))
-                    longest = matchOf(name, stringValue(pattern.uppercase() ? upper(candidate) : candidate), words, start, length);
-            }
-            if (longest) found.push_back(std::move(*longest));
-        }
-    } else if (entity->has_code()) {
-        const auto* extractor = _registry ? _registry->entityExtractor(entity->code().extractor()) : nullptr;
-        if (!extractor) return {};
-        std::string text;
-        for (const auto& word : words) text += (text.empty() ? "" : " ") + word;
-        std::vector<FlowRegistry::EntityFound> values;
-        try {
-            values = (*extractor)(FlowRegistry::EntityRequest{words, text});
-        } catch (const std::exception& failure) {
-            spdlog::warn("[Entities] extractor \"{}\" failed: {}", entity->code().extractor(), failure.what());
-        }
-        for (auto& value : values) {
-            if (value.length == 0 || value.start + value.length > words.size()) continue;   // outside the words
-            auto match = matchOf(name, value.value, words, value.start, value.length);
-            match.spoken = value.spoken.empty() ? toText(value.value) : value.spoken;
-            match.attributes = std::move(value.attributes);
-            found.push_back(std::move(match));
-        }
-    } else if (entity->has_composite()) {
-        // Each template in order from each word: its words said as they are, each part a match
-        // of its entity starting right there (the longest).
-        for (const auto& text : entity->composite().templates()) {
-            std::vector<std::string> tokens;
-            std::istringstream split(text);
-            for (std::string token; split >> token;) tokens.push_back(token);
-            for (size_t start = 0; start < words.size(); ++start) {
-                size_t cursor = start;
-                google::protobuf::Struct fields;
-                std::string spoken;
-                bool matched = true;
-                for (const auto& token : tokens) {
-                    if (token[0] != '@') {
-                        for (const auto& literal : entityWords(token)) {
-                            if (cursor >= words.size() || nlu::wordMatch(words[cursor], literal, 0.8f) == 0.0f) {
-                                matched = false;
-                                break;
-                            }
-                            spoken += (spoken.empty() ? "" : " ") + words[cursor++];
-                        }
-                        if (!matched) break;
-                        continue;
-                    }
-                    const auto colon = token.find(':');
-                    const std::string part = token.substr(1, colon - 1), field = token.substr(colon + 1);
-                    std::optional<EntityMatch> best;
-                    for (auto& candidate : matches(part, words, dynamic, now, spans))
-                        if (candidate.start == cursor && (!best || candidate.length > best->length)) best = std::move(candidate);
-                    if (!best) {
-                        matched = false;
-                        break;
-                    }
-                    (*fields.mutable_fields())[field] = best->value;
-                    spoken += (spoken.empty() ? "" : " ") + best->spoken;
-                    cursor += best->length;
-                }
-                if (!matched || cursor == start) continue;
-                Value value;
-                *value.mutable_struct_value() = std::move(fields);
-                auto match = matchOf(name, std::move(value), words, start, cursor - start);
-                match.spoken = spoken;
+    std::vector<vasdk::nlu::EntityValue> declared;
+    for (const auto& value : *listValues(entity.name(), search.dynamic, declared)) {
+        std::vector<std::string> said(value.synonyms().begin(), value.synonyms().end());
+        said.push_back(value.value());
+        if (!value.spoken().empty()) said.push_back(value.spoken());
+        for (const auto& phrase : said) {
+            const auto phraseWords = entityWords(phrase);
+            if (phraseWords.empty()) continue;
+            for (const size_t start : phraseStarts(entity, phraseWords, search)) {
+                auto match = matchOf(entity.name(), stringValue(value.value()), search.words, start, phraseWords.size());
+                match.spoken = value.spoken().empty() ? value.value() : value.spoken();
+                match.attributes = value.attributes();
                 found.push_back(std::move(match));
             }
         }
-    } else if (entity->has_derived()) {
-        const auto& derived = entity->derived();
-        const auto condition = _conditions.find(name);
-        for (auto match : matches(withoutAt(derived.base()), words, dynamic, now, spans)) {
-            if (match.value.kind_case() == Value::kNumberValue) {
-                if (derived.has_min() && match.value.number_value() < derived.min()) continue;
-                if (derived.has_max() && match.value.number_value() > derived.max()) continue;
+    }
+    return found;
+}
+
+std::vector<size_t> EntityCatalog::phraseStarts(const vasdk::nlu::EntityType& entity, const std::vector<std::string>& phrase,
+                                                const Search& search) const {
+    // Misspelled words match too ("tyres"), unless the entity says otherwise. With an entity
+    // model, only inside the words it marked as this entity: "times" isn't "tires" anywhere else.
+    const auto& matching = entity.matching();
+    const float minSimilarity = matching.has_fuzzy() && !matching.fuzzy() ? 1.0f
+                              : matching.has_min_similarity()           ? matching.min_similarity()
+                                                                        : 0.8f;
+    std::vector<size_t> starts;
+    for (const auto& spot : nlu::findPhrase(search.words, phrase, search.spans ? 1.0f : minSimilarity)) starts.push_back(spot.first);
+    auto addInSpan = [&](const std::vector<std::pair<size_t, float>>& spots) {
+        for (const auto& spot : spots)
+            if (inSpan(search.spans, entity.name(), spot.first, phrase.size()) &&
+                std::find(starts.begin(), starts.end(), spot.first) == starts.end())
+                starts.push_back(spot.first);
+    };
+    // Inside the model's span the words are this entity: only which value is left to decide, so a
+    // looser likeness does ("tyers" for "tyres"), fuzzy off excepted. An entity's own min_similarity
+    // holds there too: a name the model marks that isn't a contact ("jimmy") mustn't become the
+    // nearest one ("mommy").
+    const float inSpanSimilarity = matching.has_min_similarity() ? minSimilarity : std::min(minSimilarity, defaultInSpanSimilarity);
+    if (search.spans && minSimilarity < 1.0f) addInSpan(nlu::findPhrase(search.words, phrase, inSpanSimilarity));
+    if (matching.phonetic()) addInSpan(findBySound(search.words, phrase));   // "Catherine" for "Katherine", "Schmidt" for "Smith"
+    return starts;
+}
+
+std::vector<EntityMatch> EntityCatalog::patternMatches(const vasdk::nlu::EntityType& entity, const Search& search) const {
+    const auto regex = _patterns.find(entity.name());
+    if (regex == _patterns.end()) return {};
+    const auto& pattern = entity.pattern();
+    const auto& words = search.words;
+    constexpr size_t maxWords = 16;
+    std::vector<EntityMatch> found;
+    for (size_t start = 0; start < words.size(); ++start) {
+        std::string candidate;
+        std::optional<EntityMatch> longest;
+        for (size_t length = 1; length <= maxWords && start + length <= words.size(); ++length) {
+            const auto& word = words[start + length - 1];
+            if (pattern.spelled()) {
+                const auto letters = spelledLetter(word);
+                if (!letters) break;
+                candidate += *letters;
+            } else {
+                candidate += (length > 1 && !pattern.strip_spaces() ? " " : "") + word;
             }
-            if (condition != _conditions.end() &&
-                !condition->second->test([&](const Path& path) { return valueAt(match.value, path, 1); }, now))
-                continue;
-            match.entity = name;
-            found.push_back(std::move(match));
+            if (std::regex_match(candidate, *regex->second))
+                longest = matchOf(entity.name(), stringValue(pattern.uppercase() ? upper(candidate) : candidate), words, start, length);
         }
+        if (longest) found.push_back(std::move(*longest));
+    }
+    return found;
+}
+
+std::optional<std::string> EntityCatalog::spelledLetter(const std::string& word) const {
+    for (const auto& language : _languages->all())
+        if (auto letter = language->spelledLetter(word)) return letter;
+    return std::nullopt;
+}
+
+std::vector<EntityMatch> EntityCatalog::codeMatches(const vasdk::nlu::EntityType& entity, const Search& search) const {
+    const auto* extractor = _registry ? _registry->entityExtractor(entity.code().extractor()) : nullptr;
+    if (!extractor) return {};
+    std::vector<FlowRegistry::EntityFound> values;
+    try {
+        values = (*extractor)(FlowRegistry::EntityRequest{search.words, joined(search.words)});
+    } catch (const std::exception& failure) {
+        spdlog::warn("[Entities] extractor \"{}\" failed: {}", entity.code().extractor(), failure.what());
+    }
+    std::vector<EntityMatch> found;
+    for (auto& value : values) {
+        if (value.length == 0 || value.start + value.length > search.words.size()) continue;   // outside the words
+        auto match = matchOf(entity.name(), value.value, search.words, value.start, value.length);
+        match.spoken = value.spoken.empty() ? toText(value.value) : value.spoken;
+        match.attributes = std::move(value.attributes);
+        found.push_back(std::move(match));
+    }
+    return found;
+}
+
+std::vector<EntityMatch> EntityCatalog::compositeMatches(const vasdk::nlu::EntityType& entity, const Search& search) const {
+    std::vector<EntityMatch> found;
+    for (const auto& text : entity.composite().templates()) {
+        const auto tokens = tokensOf(text);
+        for (size_t start = 0; start < search.words.size(); ++start)
+            if (auto match = templateMatch(entity.name(), tokens, start, search)) found.push_back(std::move(*match));
+    }
+    return found;
+}
+
+std::optional<EntityMatch> EntityCatalog::templateMatch(const std::string& name, const std::vector<std::string>& tokens, size_t start,
+                                                        const Search& search) const {
+    const auto& words = search.words;
+    size_t cursor = start;
+    Value value;
+    auto& fields = *value.mutable_struct_value()->mutable_fields();
+    std::string spoken;
+    auto say = [&spoken](const std::string& text) { spoken += (spoken.empty() ? "" : " ") + text; };
+    for (const auto& token : tokens) {
+        if (token[0] != '@') {
+            for (const auto& literal : entityWords(token)) {
+                if (cursor >= words.size() || nlu::wordMatch(words[cursor], literal, 0.8f) == 0.0f) return std::nullopt;
+                say(words[cursor++]);
+            }
+            continue;
+        }
+        const auto [part, field] = partAndField(token);
+        std::optional<EntityMatch> best;   // the longest that starts right here
+        for (auto& candidate : matches(part, search))
+            if (candidate.start == cursor && (!best || candidate.length > best->length)) best = std::move(candidate);
+        if (!best) return std::nullopt;
+        fields[field] = best->value;
+        say(best->spoken);
+        cursor += best->length;
+    }
+    if (cursor == start) return std::nullopt;
+    auto match = matchOf(name, std::move(value), words, start, cursor - start);
+    match.spoken = spoken;
+    return match;
+}
+
+std::vector<EntityMatch> EntityCatalog::derivedMatches(const vasdk::nlu::EntityType& entity, const Search& search) const {
+    const auto& derived = entity.derived();
+    const auto condition = _conditions.find(entity.name());
+    std::vector<EntityMatch> found;
+    for (auto& match : matches(withoutAt(derived.base()), search)) {
+        if (match.value.kind_case() == Value::kNumberValue) {
+            if (derived.has_min() && match.value.number_value() < derived.min()) continue;
+            if (derived.has_max() && match.value.number_value() > derived.max()) continue;
+        }
+        if (condition != _conditions.end() &&
+            !condition->second->test([&](const Path& path) { return valueAt(match.value, path, 1); }, search.now))
+            continue;
+        match.entity = entity.name();
+        found.push_back(std::move(match));
     }
     return found;
 }
@@ -429,7 +480,7 @@ std::optional<EntityMatch> EntityCatalog::find(const std::string& name, const st
                                                const DynamicEntityValues& dynamic, std::chrono::system_clock::time_point now,
                                                const std::vector<nlu::EntitySpan>* spans) const {
     std::optional<EntityMatch> best;
-    for (auto& match : matches(name, entityWords(text), dynamic, now, spans))
+    for (auto& match : matches(name, Search{entityWords(text), dynamic, now, spans}))
         if (!best || match.length > best->length || (match.length == best->length && match.start < best->start))
             best = std::move(match);
     return best;
@@ -438,10 +489,10 @@ std::optional<EntityMatch> EntityCatalog::find(const std::string& name, const st
 std::vector<EntityMatch> EntityCatalog::findAll(const std::string& text, const DynamicEntityValues& dynamic,
                                                 std::chrono::system_clock::time_point now,
                                                 const std::vector<nlu::EntitySpan>* spans) const {
-    const auto words = entityWords(text);
+    const Search search{entityWords(text), dynamic, now, spans};
     std::vector<std::pair<size_t, EntityMatch>> candidates;   // declaration index, match
     for (size_t i = 0; i < _order.size(); ++i)
-        for (auto& match : matches(_order[i], words, dynamic, now, spans)) candidates.emplace_back(i, std::move(match));
+        for (auto& match : matches(_order[i], search)) candidates.emplace_back(i, std::move(match));
     std::stable_sort(candidates.begin(), candidates.end(), [this](const auto& left, const auto& right) {
         if (left.second.length != right.second.length) return left.second.length > right.second.length;
         const int leftRank = kindRank(left.second.entity), rightRank = kindRank(right.second.entity);
@@ -449,7 +500,7 @@ std::vector<EntityMatch> EntityCatalog::findAll(const std::string& text, const D
         return left.first < right.first;
     });
     std::vector<EntityMatch> accepted;
-    std::vector<bool> taken(words.size(), false);
+    std::vector<bool> taken(search.words.size(), false);
     for (auto& [index, match] : candidates) {
         const bool free = std::none_of(taken.begin() + static_cast<long>(match.start),
                                        taken.begin() + static_cast<long>(match.start + match.length), [](bool used) { return used; });

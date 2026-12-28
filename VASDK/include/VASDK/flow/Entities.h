@@ -7,6 +7,7 @@
 #include "vasdk/nlu/entity.pb.h"
 
 #include <chrono>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -85,9 +86,41 @@ public:
     std::vector<std::string> spokenValues(const std::string& name, const DynamicEntityValues& dynamic = {}) const;
 
 private:
-    std::vector<EntityMatch> matches(const std::string& name, const std::vector<std::string>& words,
-                                     const DynamicEntityValues& dynamic, std::chrono::system_clock::time_point now,
-                                     const std::vector<nlu::EntitySpan>* spans) const;
+    // Told of each mistake in one entity.
+    using Problem = std::function<void(const std::string&)>;
+    // What was said, and what its values depend on.
+    struct Search {
+        const std::vector<std::string> words;
+        const DynamicEntityValues& dynamic;
+        std::chrono::system_clock::time_point now;
+        const std::vector<nlu::EntitySpan>* spans;   // nullptr when no entity model ran
+    };
+
+    // build()'s parts: an entity is declared, then the kinds that read other entities are checked.
+    void declare(const vasdk::nlu::EntityType& type, const Problem& problem);
+    void checkList(const vasdk::nlu::EntityType& type, const Problem& problem) const;
+    void compilePattern(const vasdk::nlu::EntityType& type, const Problem& problem);
+    // Its parts are known entities, each filling a field once.
+    void checkComposite(const vasdk::nlu::CompositeEntity& composite, const Problem& problem) const;
+    void compileDerived(const std::string& name, const vasdk::nlu::DerivedEntity& derived, const Problem& problem);
+
+    // Every match of one entity, overlaps included; one function for each kind of entity.
+    std::vector<EntityMatch> matches(const std::string& name, const Search& search) const;
+    // Values in any of the agent's languages: "next Tuesday", "half past three", "demain".
+    std::vector<EntityMatch> systemMatches(const std::string& name, const Search& search) const;
+    std::vector<EntityMatch> listMatches(const vasdk::nlu::EntityType& entity, const Search& search) const;
+    // Where a list value's phrase is said: as it is, misspelled, or by its sound.
+    std::vector<size_t> phraseStarts(const vasdk::nlu::EntityType& entity, const std::vector<std::string>& phrase,
+                                     const Search& search) const;
+    std::vector<EntityMatch> patternMatches(const vasdk::nlu::EntityType& entity, const Search& search) const;
+    // "alpha" → "a", "five" → "5", "ab" → "ab", in the first language that reads it.
+    std::optional<std::string> spelledLetter(const std::string& word) const;
+    std::vector<EntityMatch> codeMatches(const vasdk::nlu::EntityType& entity, const Search& search) const;
+    std::vector<EntityMatch> compositeMatches(const vasdk::nlu::EntityType& entity, const Search& search) const;
+    // A composite's template said from words[start]: its words as they are, each part a match of its entity.
+    std::optional<EntityMatch> templateMatch(const std::string& name, const std::vector<std::string>& tokens, size_t start,
+                                             const Search& search) const;
+    std::vector<EntityMatch> derivedMatches(const vasdk::nlu::EntityType& entity, const Search& search) const;
     const std::vector<vasdk::nlu::EntityValue>* listValues(const std::string& name, const DynamicEntityValues& dynamic,
                                                            std::vector<vasdk::nlu::EntityValue>& declared) const;
     int kindRank(const std::string& name) const;
