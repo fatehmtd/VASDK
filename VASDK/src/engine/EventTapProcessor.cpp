@@ -110,136 +110,150 @@ bool EventTapProcessor::shouldProcess(std::shared_ptr<transport::Frame> frame) c
     }
 }
 
+namespace {
+void describeTranscript(const transport::TranscriptionFrame& frame, vasdk::engine::Transcript& transcript) {
+    const auto& said = frame.transcriptionResult.text;
+    transcript.set_text(frame.sensitive ? flow::maskValue(said) : said);
+    transcript.set_is_final(frame.isFinal);
+    transcript.set_confidence(frame.transcriptionResult.confidence);
+    transcript.set_is_backchannel(frame.isBackchannel);
+    transcript.set_is_follow_up(frame.isFollowUp);
+    transcript.set_replaces_transcripts(frame.replacesTranscripts);
+}
+
+void describeSpeaker(const transport::SpeakerIdentificationFrame& frame, vasdk::engine::SpeakerIdentified& identified) {
+    identified.set_speaker_id(frame.speakerId);
+    identified.set_similarity(frame.confidence);
+    identified.set_new_speaker(frame.isNewSpeaker);
+    identified.set_tracked_similarity(frame.trackedSimilarity);
+}
+
+void describeEnrollment(const transport::SpeakerEnrollmentFrame& frame, vasdk::engine::Event& event) {
+    if (frame.status == transport::SpeakerEnrollmentStatus::REQUESTED) return;   // no outcome yet
+    auto* outcome = event.mutable_speaker_enrollment();
+    outcome->set_speaker_id(frame.speakerId);
+    outcome->set_status(frame.status == transport::SpeakerEnrollmentStatus::ENROLLED
+                            ? vasdk::engine::SpeakerEnrollment::ENROLLED : vasdk::engine::SpeakerEnrollment::FAILED);
+    outcome->set_error(frame.errorMessage);
+}
+
+void describeLipSync(const transport::LipSyncFrame& frame, vasdk::engine::LipSync& mouth) {
+    mouth.set_delay_ms(frame.delayMs);
+    mouth.set_step_ms(frame.stepMs);
+    mouth.set_provider(frame.provider);
+    for (const auto& shape : frame.shapes) mouth.add_shapes()->mutable_weights()->Add(shape.begin(), shape.end());
+}
+
+void describeError(const transport::ErrorFrame& frame, vasdk::engine::Error& error) {
+    error.set_severity(frame.severity == transport::ErrorSeverity::WARNING ? vasdk::engine::Error::SEVERITY_WARNING
+                       : frame.severity == transport::ErrorSeverity::FATAL ? vasdk::engine::Error::SEVERITY_FATAL
+                                                                           : vasdk::engine::Error::SEVERITY_ERROR);
+    error.set_source(frame.sourceId);
+    error.set_message(frame.errorMessage);
+    error.set_code(frame.errorCode);
+}
+} // namespace
+
 void EventTapProcessor::processFrame(std::shared_ptr<transport::Frame> frame, pipeline::FlowDirection direction) {
+    const auto type = frame->getType();
+    const bool downstream = direction == pipeline::FlowDirection::DOWNSTREAM;
     vasdk::engine::Event event;
-    switch (frame->getType()) {
-    case transport::FrameType::TRANSCRIPTION: {
-        if (direction != pipeline::FlowDirection::DOWNSTREAM) break;
-        auto transcription = std::static_pointer_cast<transport::TranscriptionFrame>(frame);
-        auto* transcript = event.mutable_transcript();
-        const auto& said = transcription->transcriptionResult.text;
-        transcript->set_text(transcription->sensitive ? flow::maskValue(said) : said);
-        transcript->set_is_final(transcription->isFinal);
-        transcript->set_confidence(transcription->transcriptionResult.confidence);
-        transcript->set_is_backchannel(transcription->isBackchannel);
-        transcript->set_is_follow_up(transcription->isFollowUp);
-        transcript->set_replaces_transcripts(transcription->replacesTranscripts);
+    if (type == transport::FrameType::LIP_SYNC)
+        describeLipSync(static_cast<const transport::LipSyncFrame&>(*frame), *event.mutable_lip_sync());
+    else if (type == transport::FrameType::ERROR)
+        describeError(static_cast<const transport::ErrorFrame&>(*frame), *event.mutable_error());
+    else if (downstream)
+        describeConversation(*frame, event);
+    if (event.kind_case() != vasdk::engine::Event::KIND_NOT_SET) _dispatcher->post(std::move(event));
+
+    if (type == transport::FrameType::LIP_SYNC) return;   // comes upstream, from after TTS: no one further up needs it
+    if (downstream && type == transport::FrameType::AGENT_STATE)
+        postListeningWindow(static_cast<const transport::AgentStateFrame&>(*frame));
+    if (downstream) pushDownstream(frame);
+    else pushUpstream(frame);
+}
+
+// What was said, by whom, and the assistant's state: the frames that matter on their way downstream only.
+void EventTapProcessor::describeConversation(const transport::Frame& frame, vasdk::engine::Event& event) {
+    switch (frame.getType()) {
+    case transport::FrameType::TRANSCRIPTION:
+        describeTranscript(static_cast<const transport::TranscriptionFrame&>(frame), *event.mutable_transcript());
         break;
-    }
-    case transport::FrameType::TEXT: {
-        if (direction != pipeline::FlowDirection::DOWNSTREAM) break;
-        auto text = std::static_pointer_cast<transport::TextFrame>(frame);
-        _reply += text->text;
-        if (_reply.empty()) break;   // an empty final closing an empty reply
-        auto* reply = event.mutable_agent_reply();
-        reply->set_text(flow::redact(_reply, text->sensitiveValues));
-        reply->set_is_final(text->isFinal);
-        if (text->isFinal) {
-            reply->set_expects_reply(text->isExpecting);
-            for (const auto& choice : text->choices) {
-                reply->add_choices(choice.text);
-                reply->add_choice_values(choice.value);
-            }
-            reply->set_ui_json(text->uiJson);
-            if (!text->expectBytes.empty() && !reply->mutable_expect()->ParseFromString(text->expectBytes))
-                spdlog::warn("[EventTap] unreadable expectation on a reply");
-            if (_saidObserver) _saidObserver(reply->text(), text->sourceId);
-            _reply.clear();
-        }
+    case transport::FrameType::TEXT:
+        describeReply(static_cast<const transport::TextFrame&>(frame), event);
         break;
-    }
-    case transport::FrameType::AGENT_STATE: {
-        if (direction != pipeline::FlowDirection::DOWNSTREAM) break;
-        auto agentState = std::static_pointer_cast<transport::AgentStateFrame>(frame);
-        // A new or cut-off reply: whatever was streamed before is not part of the next one.
-        if (agentState->currentState == transport::AgentState::THINKING ||
-            agentState->currentState == transport::AgentState::INTERRUPTED) {
-            _reply.clear();
-        }
-        auto* change = event.mutable_agent_state();
-        change->set_state(transport::toString(agentState->currentState));
-        change->set_previous_state(transport::toString(agentState->previousState));
-        change->set_transition(transport::toString(agentState->transition));
-        _dispatcher->post(std::move(event));
-        event.Clear();
-        postListeningWindow(*agentState);
+    case transport::FrameType::AGENT_STATE:
+        describeAgentState(static_cast<const transport::AgentStateFrame&>(frame), event);
         break;
-    }
-    case transport::FrameType::VAD_STATE: {
-        if (direction != pipeline::FlowDirection::DOWNSTREAM) break;
-        using State = vasdk::engine::UserSpeech;
-        switch (std::static_pointer_cast<transport::VADStateFrame>(frame)->state) {
-        case transport::VADState::STARTING:
-            event.mutable_user_speech()->set_state(State::STARTED);
-            _userSpeechOpen = true;
-            _userSpeechConfirmed = false;
-            break;
-        case transport::VADState::ONGOING:
-        case transport::VADState::RESUMING:
-            event.mutable_user_speech()->set_state(State::ONGOING);
-            _userSpeechConfirmed = true;
-            break;
-        case transport::VADState::ENDED:
-            event.mutable_user_speech()->set_state(State::ENDED);
-            _userSpeechOpen = false;
-            break;
-        case transport::VADState::QUIET:
-            // Quiet with no ENDED: a false start (STARTING then QUIET), or speech that ended unannounced
-            if (_userSpeechOpen) event.mutable_user_speech()->set_state(_userSpeechConfirmed ? State::ENDED : State::CANCELLED);
-            _userSpeechOpen = false;
-            break;
-        default: break;
-        }
+    case transport::FrameType::VAD_STATE:
+        describeUserSpeech(static_cast<const transport::VADStateFrame&>(frame).state, event);
         break;
-    }
-    case transport::FrameType::SPEAKER_IDENTIFICATION: {
-        if (direction != pipeline::FlowDirection::DOWNSTREAM) break;
-        auto speaker = std::static_pointer_cast<transport::SpeakerIdentificationFrame>(frame);
-        auto* identified = event.mutable_speaker_identified();
-        identified->set_speaker_id(speaker->speakerId);
-        identified->set_similarity(speaker->confidence);
-        identified->set_new_speaker(speaker->isNewSpeaker);
-        identified->set_tracked_similarity(speaker->trackedSimilarity);
+    case transport::FrameType::SPEAKER_IDENTIFICATION:
+        describeSpeaker(static_cast<const transport::SpeakerIdentificationFrame&>(frame), *event.mutable_speaker_identified());
         break;
-    }
-    case transport::FrameType::SPEAKER_ENROLLMENT: {
-        auto enrollment = std::static_pointer_cast<transport::SpeakerEnrollmentFrame>(frame);
-        if (direction != pipeline::FlowDirection::DOWNSTREAM || enrollment->status == transport::SpeakerEnrollmentStatus::REQUESTED) break;
-        auto* outcome = event.mutable_speaker_enrollment();
-        outcome->set_speaker_id(enrollment->speakerId);
-        outcome->set_status(enrollment->status == transport::SpeakerEnrollmentStatus::ENROLLED
-                                ? vasdk::engine::SpeakerEnrollment::ENROLLED : vasdk::engine::SpeakerEnrollment::FAILED);
-        outcome->set_error(enrollment->errorMessage);
+    case transport::FrameType::SPEAKER_ENROLLMENT:
+        describeEnrollment(static_cast<const transport::SpeakerEnrollmentFrame&>(frame), event);
         break;
-    }
-    case transport::FrameType::LIP_SYNC: {   // comes upstream: its processor sits after TTS
-        auto lipSync = std::static_pointer_cast<transport::LipSyncFrame>(frame);
-        auto* mouth = event.mutable_lip_sync();
-        mouth->set_delay_ms(lipSync->delayMs);
-        mouth->set_step_ms(lipSync->stepMs);
-        mouth->set_provider(lipSync->provider);
-        for (const auto& shape : lipSync->shapes) mouth->add_shapes()->mutable_weights()->Add(shape.begin(), shape.end());
-        _dispatcher->post(std::move(event));
-        return;   // no one further up needs it
-    }
-    case transport::FrameType::ERROR: {
-        auto errorFrame = std::static_pointer_cast<transport::ErrorFrame>(frame);
-        auto* error = event.mutable_error();
-        error->set_severity(errorFrame->severity == transport::ErrorSeverity::WARNING ? vasdk::engine::Error::SEVERITY_WARNING
-                            : errorFrame->severity == transport::ErrorSeverity::FATAL ? vasdk::engine::Error::SEVERITY_FATAL
-                                                                                      : vasdk::engine::Error::SEVERITY_ERROR);
-        error->set_source(errorFrame->sourceId);
-        error->set_message(errorFrame->errorMessage);
-        error->set_code(errorFrame->errorCode);
-        break;
-    }
     default:
         break;
     }
-    if (event.kind_case() != vasdk::engine::Event::KIND_NOT_SET) _dispatcher->post(std::move(event));
+}
 
-    if (direction == pipeline::FlowDirection::DOWNSTREAM) pushDownstream(frame);
-    else pushUpstream(frame);
+// The reply so far, with this piece of it; the last piece adds the choices, UI and what's expected.
+void EventTapProcessor::describeReply(const transport::TextFrame& frame, vasdk::engine::Event& event) {
+    _reply += frame.text;
+    if (_reply.empty()) return;   // an empty final closing an empty reply
+    auto* reply = event.mutable_agent_reply();
+    reply->set_text(flow::redact(_reply, frame.sensitiveValues));
+    reply->set_is_final(frame.isFinal);
+    if (!frame.isFinal) return;
+    reply->set_expects_reply(frame.isExpecting);
+    for (const auto& choice : frame.choices) {
+        reply->add_choices(choice.text);
+        reply->add_choice_values(choice.value);
+    }
+    reply->set_ui_json(frame.uiJson);
+    if (!frame.expectBytes.empty() && !reply->mutable_expect()->ParseFromString(frame.expectBytes))
+        spdlog::warn("[EventTap] unreadable expectation on a reply");
+    if (_saidObserver) _saidObserver(reply->text(), frame.sourceId);
+    _reply.clear();
+}
+
+void EventTapProcessor::describeAgentState(const transport::AgentStateFrame& frame, vasdk::engine::Event& event) {
+    // A new or cut-off reply: whatever was streamed before is not part of the next one.
+    if (frame.currentState == transport::AgentState::THINKING || frame.currentState == transport::AgentState::INTERRUPTED)
+        _reply.clear();
+    auto* change = event.mutable_agent_state();
+    change->set_state(transport::toString(frame.currentState));
+    change->set_previous_state(transport::toString(frame.previousState));
+    change->set_transition(transport::toString(frame.transition));
+}
+
+void EventTapProcessor::describeUserSpeech(transport::VADState state, vasdk::engine::Event& event) {
+    using Speech = vasdk::engine::UserSpeech;
+    switch (state) {
+    case transport::VADState::STARTING:
+        event.mutable_user_speech()->set_state(Speech::STARTED);
+        _userSpeechOpen = true;
+        _userSpeechConfirmed = false;
+        break;
+    case transport::VADState::ONGOING:
+    case transport::VADState::RESUMING:
+        event.mutable_user_speech()->set_state(Speech::ONGOING);
+        _userSpeechConfirmed = true;
+        break;
+    case transport::VADState::ENDED:
+        event.mutable_user_speech()->set_state(Speech::ENDED);
+        _userSpeechOpen = false;
+        break;
+    case transport::VADState::QUIET:
+        // Quiet with no ENDED: a false start (STARTING then QUIET), or speech that ended unannounced
+        if (_userSpeechOpen) event.mutable_user_speech()->set_state(_userSpeechConfirmed ? Speech::ENDED : Speech::CANCELLED);
+        _userSpeechOpen = false;
+        break;
+    default:
+        break;
+    }
 }
 
 } // namespace engine
