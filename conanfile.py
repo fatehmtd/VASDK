@@ -100,6 +100,7 @@ class VasdkConan(ConanFile):
         toolchain.cache_variables["VASDK_BUILD_TESTS"] = False
         toolchain.cache_variables["VASDK_BUILD_APPS"] = False
         toolchain.cache_variables["VASDK_DOWNLOAD_MODELS"] = False
+        toolchain.cache_variables["GGML_NATIVE"] = False   # a package runs on other machines than the one that built it
         # Conan delivers the dependencies' own DLLs, when they are shared
         toolchain.cache_variables["VASDK_INSTALL_RUNTIME_DEPENDENCIES"] = False
         toolchain.generate()

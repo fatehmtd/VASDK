@@ -228,7 +228,7 @@ The same from a program: `vasdk_models_pull` in C, `vasdk::Models` in C++, `vasd
 | `VASDK_DEPENDENCY_SOURCE` | `FETCH` | `FETCH` downloads pinned versions. `SYSTEM` uses `find_package` only (Conan, distro packages) and never downloads. `AUTO` tries `find_package`, then downloads. `find_package(VASDK COMPONENTS cpp)` needs `SYSTEM`, or `AUTO` finding them |
 | `VASDK_DOWNLOAD_MODELS` | on when top-level | Download models at configure time |
 | `VASDK_DOWNLOAD_MODELS_MAX_MB` | empty | Skip the models larger than this |
-| `VASDK_ENABLE_AVX2` | `ON` | AVX2 and FMA on x86_64 (GCC, Clang). The release presets turn it off so the binary runs on any x86_64 CPU |
+| `VASDK_ENABLE_AVX2` | `ON` | AVX2 and FMA on x86_64 (GCC, Clang). `OFF` also keeps ggml from building for this machine's CPU, on any architecture. The release presets turn it off so the binary runs on any x86_64 CPU; the local LLM is slower for it |
 | `VASDK_INSTALL` | `ON` | Generate the install rules, `find_package(VASDK)` and `vasdk.pc` |
 | `VASDK_BUILD_APPS` | `OFF` | The sample apps ([apps](apps/README.md)) |
 

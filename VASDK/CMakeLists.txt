@@ -186,7 +186,7 @@ endif()
 #  Google Highway SIMD acceleration 
 # A binary built with AVX2 needs a CPU with AVX2 (Intel Haswell, AMD Excavator, 2013 or later):
 # packages for every machine turn it off (the release presets).
-option(VASDK_ENABLE_AVX2 "Compile VASDK's audio helpers for AVX2 and FMA on x86_64 (GCC and Clang)" ON)
+option(VASDK_ENABLE_AVX2 "Compile VASDK's audio helpers for AVX2 and FMA on x86_64 (GCC and Clang); OFF: ggml for any CPU too" ON)
 if(VASDK_ENABLE_HIGHWAY AND (TARGET hwy::hwy OR TARGET hwy))
     if(TARGET hwy::hwy)
         target_link_libraries(VASDK PRIVATE hwy::hwy)
