@@ -276,7 +276,10 @@ if(VASDK_ENABLE_ENGINE_CONFIG)
         ./src/flow/ExamplePattern.cpp
         ./src/flow/SlotExtraction.cpp
         ./src/flow/Entities.cpp
+        ./src/flow/AgentFiles.cpp
         ./src/flow/CompiledAgent.cpp
+        ./src/flow/CompiledAgentBuilder.cpp
+        ./src/flow/CompiledAgentChecks.cpp
         ./src/flow/FlowRegistry.cpp
         ./src/flow/AgentTool.cpp
         ./src/flow/FlowRuntime.cpp
