@@ -132,12 +132,18 @@ protected:
     void onTransportFrameReceived(std::shared_ptr<transport::Frame> frame);
 
     void handleAgentStateTransition(std::shared_ptr<transport::AgentStateFrame> agentFrame);
-    void handleInterruptTransition(transport::AgentStateTransition t);
+    void handleInterruptTransition(transport::AgentStateTransition transition);
     // Drops the reply being made: the request in flight, queued ones, streamed text, tool calls.
     void cancelReply();
     void handleUserStartedSpeakingTransition();
     void handleBackchannelTransition();
     void recordBackchannel(const std::string& text);
+    void initializeMetrics();
+    void takeUserTurn(const transport::UserTurnFrame& turn);
+    void chooseProfile(const std::string& name);
+    void noteTranscription(const transport::TranscriptionFrame& transcription);
+    void takeToolResult(const transport::ToolResultFrame& result);
+    void giveUpOnTools();
 
 private:
     std::shared_ptr<LLMTransport> _transport;
@@ -160,6 +166,10 @@ private:
     // Returns the user message as written to history (with any back-channel note). turnId tags
     // the reply's TextFrames; 0 (a speculation) keeps the running one's.
     std::string dispatchRequestNow(const std::string& text, float confidence, uint64_t turnId = 0);
+    void startTurn();
+    std::string withBackchannelNote(const std::string& text);
+    void useConfig(const LLMConfig& config);
+    void sayFailure();
     // The user turn the running request answers: its TextFrames carry it (TextFrame::turnId).
     std::atomic<uint64_t> _runningTurnId{0};
     // A TurnReplacedFrame for the last turn asked: its reply is cancelled and its exchange rolled back.
@@ -182,6 +192,10 @@ private:
 
     void handleVadStateFrame(std::shared_ptr<transport::VADStateFrame> frame);
     void cancelSpeculation(const char* reason);
+    void speculate();
+    bool settleSpeculation(const std::string& text, uint64_t turnId);
+    void releaseSpeculation(uint64_t turnId);
+    bool discardSpeculation();
     bool _speculativeFiring{false};
     int  _speculativeMinWords{3};
     std::atomic<transport::AgentState> _agentState{transport::AgentState::IDLE};
@@ -191,8 +205,8 @@ private:
         std::string requestText;  // as written to history
         std::vector<std::shared_ptr<transport::TextFrame>> held;  // speech waiting for confirmation
     };
-    std::mutex  _specMutex;
-    Speculation _spec;
+    std::mutex  _speculationMutex;
+    Speculation _speculation;
 
     // LLM requests run on their own thread, one at a time, so interrupts are handled while a
     // reply is still generating. A job queued in an older generation (barge-in happened) is
@@ -201,7 +215,7 @@ private:
     void requestWorkerLoop();
     std::thread             _requestThread;
     std::mutex              _requestMutex;
-    std::condition_variable _requestCv;
+    std::condition_variable _requestChanged;
     std::deque<std::pair<uint64_t, std::function<void()>>> _requestQueue;
     bool                    _requestStop{false};
 
@@ -220,6 +234,18 @@ private:
     static StructuredResponse parseStructuredResponse(const std::string& raw,
                                                        const std::string& reasoningTagOpen,
                                                        const std::string& reasoningTagClose);
+    static bool readStructuredResponse(const std::string& text, StructuredResponse& response);
+
+    // The reply as the transport delivers it, on the request thread.
+    void noteToken();
+    void streamReply(const std::shared_ptr<transport::TextFrame>& piece);
+    void finishReply(const transport::TextFrame& last);
+    std::string takeStreamedReply(const transport::TextFrame& last, std::string& spoken);
+    using ToolBatch = std::vector<std::pair<std::string, std::string>>;   // tool name, its arguments as JSON
+    static ToolBatch sortedBatch(const std::vector<ToolCall>& tools);
+    bool isRepeatedBatch(const ToolBatch& batch);
+    void dispatchTools(const StructuredResponse& response, ToolBatch batch);
+    void noteNativeToolCall();
 
     // Resolves the (open, close) reasoning tags to use for the next parse: the explicit
     // override from setReasoningTags() if one was set, otherwise the active ChatFormat's
@@ -254,7 +280,7 @@ private:
     int _maxToolCallDepth = 5;
 
     std::atomic<int> _pendingToolCount{0};
-    std::vector<std::pair<std::string,std::string>> _collectedToolResults;
+    std::vector<std::pair<std::string, std::string>> _collectedToolResults;   // tool name, its result as JSON
     std::mutex _toolResultsMutex;
 
     // Last dispatched tool batch as sorted (name, argsJson) pairs, plus the
@@ -262,7 +288,7 @@ private:
     // self-imitation loops (the model re-requesting the exact batch whose
     // results it just received) and to speak the last suppressed text instead
     // of going silent when the depth cap trips. Guarded by _toolResultsMutex.
-    std::vector<std::pair<std::string,std::string>> _lastToolBatch;
+    ToolBatch _lastToolBatch;
     std::string _lastToolBatchText;
 
     std::atomic<uint64_t> _currentGeneration{0};
@@ -278,11 +304,11 @@ private:
         va::metrics::CounterHandle    requests;
         va::metrics::GaugeHandle      ttftAlert;
     } _metrics;
-    std::chrono::steady_clock::time_point _llmRequestStart;
+    std::chrono::steady_clock::time_point _requestStart;
     bool _firstTokenReceived{false};
     // The [Timing] log lines of a turn: each round (the request, then each tool follow-up) on its own clock.
-    std::chrono::steady_clock::time_point _llmRoundStart;
-    std::atomic<int>  _llmRound{0};
+    std::chrono::steady_clock::time_point _roundStart;
+    std::atomic<int>  _round{0};
     std::atomic<bool> _roundFirstToken{false};
     std::atomic<bool> _firstSpeechSent{false};
 };
