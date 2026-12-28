@@ -186,7 +186,7 @@ public:
      * without an answer, the filler sink is given what the turn has said so far and, for an `llm`
      * step or a generative page, one of its `filler` phrases ("Let me think."). Default 1000 ms.
      */
-    void setLlmFillerAfterMs(int fillerAfterMs) { _llmFillerAfterMs = fillerAfterMs; }
+    void setLlmFillerAfterMs(int fillerAfterMs) { _languageModelFillerAfterMs = fillerAfterMs; }
     /**
      * Whether the turn being answered was given up (the user went on, the conversation stopped):
      * checked while the LLM thinks. Then the turn stops waiting for it, and its reply is marked
@@ -224,12 +224,12 @@ public:
      * What understands the user's intents: default, the agent's rules (its examples, fuzzy, with
      * entities and negation). A CascadeNluProvider adds stages: an on-device model, an LLM.
      */
-    void setNlu(std::shared_ptr<const nlu::NluProvider> provider) { _nlu = std::move(provider); }
+    void setNlu(std::shared_ptr<const nlu::NluProvider> provider) { _understandingProvider = std::move(provider); }
     /** The LLM answered the last turn: an intent takes the next one only when it is enough of the words
      *  ("book a tire repair", not "help" in "I'm hard of hearing, help me out"); rules only, no LLM asked.
      *  So does an entity route's entity ("tire repair", not "tire repair" in a story about last year's).
      *  And a reply that would ask the page's question again ("You're welcome.", "Are you still there?") doesn't. */
-    void setLlmHasConversation(bool has) { _llmHasConversation = has; }
+    void setLlmHasConversation(bool has) { _languageModelHasConversation = has; }
     /* On a generative page the same holds: the page's LLM has the conversation. */
     /** Mid-chat, the share of the words an intent or an entity route's entity must account for. Default 0.25. */
     void setChatMinShare(float share) { _chatMinShare = share; }
@@ -252,11 +252,11 @@ public:
      * sensitive values masked; an answer to a sensitive slot never reaches it. Unset: those
      * steps run their `offline` steps, and generative pages answer as any page does.
      */
-    void setLlm(std::shared_ptr<const llm::Completion> completion) { _llm = std::move(completion); }
-    bool hasLlm() const { return _llm != nullptr; }
+    void setLlm(std::shared_ptr<const llm::Completion> completion) { _languageModel = std::move(completion); }
+    bool hasLlm() const { return _languageModel != nullptr; }
     /** The engine config's llm_profiles, by name: an `llm` step or a generative page that names a
      *  profile asks that one; an unknown name asks setLlm's, logged. */
-    void setLlmProfiles(std::map<std::string, std::shared_ptr<const llm::Completion>> profiles) { _llmProfiles = std::move(profiles); }
+    void setLlmProfiles(std::map<std::string, std::shared_ptr<const llm::Completion>> profiles) { _languageModelProfiles = std::move(profiles); }
     /** The current values of the sensitive slots and session params, as stored and as said. */
     std::vector<std::string> sensitiveValues() const;
     /** The value a reference resolves to now ($session.tier, $form.day, $nlu.entities.service, ...). */
@@ -308,12 +308,26 @@ private:
         int reprompts = 0;
     };
     using Texts = google::protobuf::RepeatedPtrField<std::string>;
+    using Steps = google::protobuf::RepeatedPtrField<vasdk::flow::Step>;
+    using Routes = google::protobuf::RepeatedPtrField<vasdk::flow::Route>;
 
     Value resolve(const Path& path, bool spoken) const;   // spoken: entity values as replies say them
     bool store(const std::string& key, const Value& value, std::string* error = nullptr);   // logged when error is null
     std::optional<std::string> readSlot(const vasdk::goal::Slot& slot, const std::string& text) const;
-    Outcome run(const google::protobuf::RepeatedPtrField<vasdk::flow::Step>& steps, Reply& reply);
+    Value resolveUnderstanding(const Path& path, const std::string& field, bool spoken) const;
+    Value resolveTrigger(const Path& path, const std::string& field) const;
+    Value resolveForm(const Path& path, const std::string& field, bool spoken) const;
+    std::optional<std::string> spokenSlotValue(const vasdk::goal::Slot& slot, const Value& value) const;
+    Outcome run(const Steps& steps, Reply& reply);
+    Outcome runStep(const vasdk::flow::Step& step, Reply& reply);
+    void runAsk(const vasdk::flow::Ask& ask, Reply& reply);
+    Outcome runSet(const vasdk::flow::Set& set, Reply& reply);
+    Outcome runSwitch(const vasdk::flow::Switch& choice, Reply& reply);
+    Outcome runLlm(const vasdk::flow::Llm& step, Reply& reply);
+    Outcome runCustom(const google::protobuf::Any& custom, Reply& reply);
     Outcome callTool(const vasdk::flow::CallTool& call, Reply& reply);
+    ToolResult runTool(const vasdk::flow::CallTool& call, const nlohmann::json& arguments, Reply& reply);
+    void sendToFillerSink(Reply& reply);
     // Bounded NUMBERs and ENUMs (SessionParam min, max, step, entity): their bounds now (expressions
     // are read when used), increase and decrease, $bounds, and the events they raise.
     struct NumberBounds {
@@ -324,7 +338,13 @@ private:
     std::vector<vasdk::nlu::EntityValue> enumValues(const vasdk::flow::SessionParam& param) const;
     std::optional<size_t> enumIndex(const vasdk::flow::SessionParam& param, const Value& value) const;
     Value boundsValue(const vasdk::flow::SessionParam& param, const Path& path) const;
+    const vasdk::flow::SessionParam* sessionParamOf(const std::string& key) const;
+    bool fitEnum(const vasdk::flow::SessionParam& param, Value& stored);
+    bool fitBounds(const vasdk::flow::SessionParam& param, Value& stored);
     Outcome adjust(const vasdk::flow::Adjust& adjust, bool up, Reply& reply);
+    Outcome adjustEnum(const vasdk::flow::SessionParam& param, std::optional<double> by, bool up, Reply& reply);
+    Outcome adjustNumber(const vasdk::flow::SessionParam& param, std::optional<double> by, bool up, Reply& reply);
+    Outcome raiseAtLimit(const vasdk::flow::SessionParam& param, bool up, const std::string& spokenValue, Reply& reply);
     Outcome refuseOutOfRange(const vasdk::flow::SessionParam& param, Reply& reply);
     Outcome raiseEvent(const char* event, const std::string& defaultText, Reply& reply);
     // What the LLM made of the turn: where it moves, how many form slots it filled, whether it spoke.
@@ -333,9 +353,20 @@ private:
         int filled = 0;
         bool said = false;
     };
-    std::optional<LlmTurn> askLlm(const std::string& instructions, const Texts* allowedTargets, bool speaks, Reply& reply,
-                                  const Texts* filler = nullptr, const void* fillerKey = nullptr, const std::string& profile = {});
-    std::optional<std::string> waitForLlm(std::shared_ptr<const llm::Completion> llm, std::vector<llm::ConversationMessage> messages,
+    // What an `llm` step, a generative page or an unread form answer asks.
+    struct LlmQuestion {
+        std::string instructions;
+        std::string profile;                     // the llm_profiles entry that answers; empty: setLlm's
+        const Texts* allowedTargets = nullptr;   // where it may move the conversation
+        bool speaks = true;                      // it may say a reply
+        const Texts* filler = nullptr;           // said when it's slow
+        const void* fillerKey = nullptr;         // whose filler it is, so its texts take turns (pick)
+    };
+    std::optional<LlmTurn> askLlm(const LlmQuestion& question, Reply& reply);
+    std::vector<llm::ConversationMessage> llmMessages(const LlmQuestion& question) const;
+    std::string describeSlotForLlm(const vasdk::goal::Slot& slot) const;
+    int fillSlotsFromLlm(const nlohmann::json& slots);
+    std::optional<std::string> waitForLlm(std::shared_ptr<const llm::Completion> languageModel, std::vector<llm::ConversationMessage> messages,
                                           const Texts* filler, const void* fillerKey, Reply& reply);
     // Runs `work` on a thread of its own while the turn waits; past `fillerAfterMs`, a filler is
     // heard meanwhile. False when the turn was given up first (only when `mayGiveUp`).
@@ -354,6 +385,13 @@ private:
     bool conversationActive() const { return started() && !_ended; }
     void enterStartQuietly(Reply& reply, const std::string& reason);
     bool quietHours(TimePoint when) const;
+    // Why a trigger isn't delivered.
+    struct Refusal {
+        vasdk::flow::TriggerDecision decision;
+        std::string reason;
+    };
+    std::optional<Refusal> refusalOf(QueuedTrigger& fired);
+    bool reachedMostPerHour(TimePoint when);
     void arbitrate(const vasdk::flow::Trigger& trigger, const google::protobuf::Struct& payload, bool betweenTurns, Reply& reply);
     void deliver(const QueuedTrigger& queued, Reply& reply);
     void runTriggerAction(const vasdk::flow::Trigger& trigger, Reply& reply);
@@ -363,8 +401,10 @@ private:
     const vasdk::flow::Route* matchRoute();
     bool asksFreeText() const;
     const vasdk::flow::Route* sureGlobalRoute() const;
-    const vasdk::flow::Route* matchRoute(const google::protobuf::RepeatedPtrField<vasdk::flow::Route>& routes,
-                                         const google::protobuf::RepeatedPtrField<std::string>* intents);
+    const vasdk::flow::Route* matchRoute(const Routes& routes, const Texts* intents);
+    const vasdk::flow::Route* matchIntentRoute(const Routes& routes, const Texts* intents);
+    const vasdk::flow::Route* matchEntityRoute(const Routes& routes);
+    bool routeHolds(const vasdk::flow::Route& route);
     Outcome toTarget(const std::string& target, std::string reason) const;
     Outcome takeRoute(const vasdk::flow::Route& route, Reply& reply);
     const vasdk::flow::Handler* findHandler(const std::string& event) const;
@@ -372,7 +412,22 @@ private:
     Outcome miss(const std::string& event, Reply& reply);
     Outcome runHandler(const vasdk::flow::Handler& handler, Reply& reply);
     void askAgain(Reply& reply);
+    std::optional<CompiledAgent::PageRef> findPage(const std::string& flow, const std::string& page) const;
+    void restoreValues(const vasdk::flow::ConversationSnapshot& snapshot);
+    void clearConversation();
+    void finishOpening(Reply& reply);
+    const vasdk::flow::Trigger* openingTrigger();
+    void openWith(const vasdk::flow::Trigger& trigger, Reply& reply);
+    // A turn: the first of these that can answers it (true, or concluded).
     void takeTurn(const std::string& text, Reply& reply);
+    bool answerFromEnvelopes(Reply& reply);
+    bool answerFromPageType(Reply& reply);
+    bool answerFromSureGlobalRoute(Reply& reply);
+    void answerFromRoute(const vasdk::flow::Route& route, Reply& reply);
+    void answerUnmatched(Reply& reply);
+    bool answerFromLlm(bool form, Reply& reply);
+    void conclude(Outcome outcome, Reply& reply);
+    Outcome runGuard(const vasdk::flow::Guard& guard, Reply& reply);
     Outcome fromContext(const TurnContext& turn) const;
     Outcome answered(Outcome outcome, Reply& reply);
     void runAfterEnvelopes(Reply& reply);
@@ -400,12 +455,22 @@ private:
     nlohmann::json readList(const vasdk::goal::Slot& slot, const std::string& text) const;
     bool setSlot(const std::string& name, const std::string& value);
     bool fillForm(const std::string& text);
+    bool correctReadBack(const std::string& text);
+    void answerReadBack(bool yes, const std::string& text);
+    bool clearNamedSlot(const std::string& text);
+    bool fillAskedSlot(const std::string& text);
     bool fillNamedValues(const std::string& text, bool overwrite);
+    bool isUnmistakable(const vasdk::goal::Slot& slot, bool correction) const;
+    void askSlot(const vasdk::goal::Slot& slot, Reply& reply);
+    void repromptSlot(const vasdk::goal::Slot& slot, Reply& reply);
     Outcome advanceForm(Reply& reply);
     Outcome repromptForm(Reply& reply);
     Outcome conditionRoute(Reply& reply);
     PageChange changeTo(CompiledAgent::PageRef target, std::string reason) const;
     void moveTo(CompiledAgent::PageRef target, std::string reason, Reply& reply);
+    Outcome enterPage(CompiledAgent::PageRef page, const std::string& reason, Reply& reply);
+    void openForm(bool samePage);
+    Outcome enterPageType(Reply& reply);
     void end(Reply& reply);
     bool holds(const std::string& condition) const;
     Value evaluate(const std::string& expression) const;
@@ -458,7 +523,7 @@ private:
     Clock _clock;
     std::map<std::string, TimePoint> _scheduleChecked;   // per schedule trigger: when it last fired, or was first seen
     std::map<std::string, bool> _contextHeld;            // per context_change trigger: whether its condition held
-    std::shared_ptr<const nlu::NluProvider> _nlu;
+    std::shared_ptr<const nlu::NluProvider> _understandingProvider;
     std::shared_ptr<const nlu::EmbeddingNluProvider> _embeddings;
     std::shared_ptr<const nlu::EntityExtractor> _entityExtractor;
     mutable std::optional<std::pair<std::string, std::vector<nlu::EntitySpan>>> _spans;   // the last text's
@@ -466,15 +531,15 @@ private:
     // Where the entity model finds entities in `text`; nullptr without one (every match counts).
     const std::vector<nlu::EntitySpan>* entitySpans(const std::string& text) const;
     std::shared_ptr<const nlu::RuleNluProvider> rules() const { return _exactRules ? _agent->exactRules() : _agent->rules(); }
-    bool _llmHasConversation = false;
+    bool _languageModelHasConversation = false;
     float _chatMinShare = 0.25f;  // mid-chat, the share of the words an intent or a route's entity must account for
     std::optional<nlu::NluResult> _understood;   // this turn's, worked out when a route first needs it
     std::vector<std::string> _alternatives;      // intents tied for the best route this turn
     std::function<void(const Reply&)> _fillerSink;
     std::function<bool()> _interrupted;
-    int _llmFillerAfterMs = 1000;
-    std::shared_ptr<const llm::Completion> _llm;
-    std::map<std::string, std::shared_ptr<const llm::Completion>> _llmProfiles;   // setLlmProfiles
+    int _languageModelFillerAfterMs = 1000;
+    std::shared_ptr<const llm::Completion> _languageModel;
+    std::map<std::string, std::shared_ptr<const llm::Completion>> _languageModelProfiles;   // setLlmProfiles
     std::deque<llm::ConversationMessage> _transcript;   // the last turns, for the LLM
     static constexpr size_t transcriptSize = 12;
 };
