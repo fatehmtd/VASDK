@@ -75,7 +75,7 @@ cmake --build build --config Release -j
 | `--ani <phone>` | Caller ANI: the agent looks the caller up in the CRM |
 | `--dnis <number>` | The number called: answered with `agents/<number>/agent.txtpb` when there is one |
 | `--persist-dir <dir>` | A caller who hangs up mid-form is kept here, by their number (`--ani`). Their next call picks up on that form: "Welcome back", with only what's missing asked. Sensitive answers, such as the callback number, aren't kept. |
-| `--call-log <file>` | Each call's record is appended as a JSON line: handle time, completed, escalated (handed to a person), resumed, the intent, turns, reprompts, where it ended, and whether it was left mid-task. The caller's number is masked. The same record is logged at the end of the call. |
+| `--call-log <file>` | Each call's record is appended as a JSON line: handle time, completed (the agent ended the call with no form left unfinished), escalated (handed to a person), resumed, the intent, turns, reprompts, where it ended, and whether it was left mid-task (a hang-up, or a goodbye, on an unfinished form). The caller's number is masked. The same record is logged at the end of the call. |
 | `--agent <path>` | An agent file to answer with, instead of the DNIS's |
 | `--config <path>` | An engine config (`.txtpb`, `.json` or `.pb`) over the app's phone call defaults: providers, echo cancellation, turn-taking ([above](#choosing-the-providers)). `--llm-*` options win over its `llm` |
 | `--llm-endpoint <url>` | OpenAI-compatible LLM endpoint; unset (and no `LLM_ENDPOINT`): the `--config`'s LLM, else none |

@@ -28,7 +28,6 @@
 #include <VASDK/flow/CompiledAgent.h>
 #include <VASDK/flow/Expression.h>
 #include <VASDK/goal/GoalStatePersistence.h>
-#include <VASDK/metrics/CallMetrics.h>
 
 #include <VASDK/llm/Completion.h>
 #include <VASDK/llm/LLMTransport.h>
@@ -36,6 +35,7 @@
 #include <VASDK/llm/PromptTemplate.h>
 
 #include "CallCenterTools.h"
+#include "CallTracker.h"
 #include "vasdk/engine/events.pb.h"
 
 // Audio I/O
@@ -255,53 +255,6 @@ CliArgs parseCliArgs(int argc, char* argv[]) {
 }
 
 //  The agent
-
-// One call's record (call metrics), and where to pick it up when the caller hangs up mid-task.
-// Events come on the session's event thread.
-struct CallTracker {
-    std::mutex mutex;
-    va::metrics::CallMetrics metrics;
-    std::string lastTask;   // the last snapshot taken in a form, outside the handoff
-    std::string lastFlow, lastPage;
-    bool agentEnded = false;
-
-    void onEvent(const vasdk::engine::Event& event, const va::engine::Session& call) {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (event.has_agent_turn()) {
-            const auto& turn = event.agent_turn();
-            ++metrics.turnCount;
-            if (turn.event() == "no-match" || turn.event() == "no-input" || turn.event() == "max-reprompts") ++metrics.repromptCount;
-            if (!turn.intent().empty() && metrics.intentClassified.empty() && turn.intent() != "help")
-                metrics.intentClassified = turn.intent();
-            lastFlow = turn.flow();
-            lastPage = turn.page();
-            const auto snapshot = call.conversationSnapshot();
-            if (turn.flow() != "handoff" && snapshot.find("\"form\"") != std::string::npos) {
-                lastTask = snapshot;
-                metrics.goalName = nlohmann::json::parse(snapshot, nullptr, false).value("/form/goal"_json_pointer, std::string());
-            } else if (turn.flow() != "handoff") {
-                lastTask.clear();   // out of the form: done with it, or never in one
-            }
-        }
-        if (event.has_page_changed() && event.page_changed().to_flow() == "handoff") metrics.escalated = true;
-        if (event.has_session_ended()) agentEnded = true;
-    }
-
-    // The caller's number, all but its last 4 digits hidden.
-    static std::string masked(const std::string& number) {
-        return number.size() <= 4 ? std::string(number.size(), '*') : std::string(number.size() - 4, '*') + number.substr(number.size() - 4);
-    }
-
-    nlohmann::json record() {
-        std::lock_guard<std::mutex> lock(mutex);
-        metrics.goalCompleted = agentEnded && !metrics.escalated;
-        return {{"call_id", metrics.callId}, {"ani", masked(metrics.callerANI)}, {"dnis", metrics.calledDNIS},
-                {"handle_time_s", metrics.handleTime().count()}, {"completed", metrics.goalCompleted},
-                {"escalated", metrics.escalated}, {"resumed", metrics.resumed}, {"intent", metrics.intentClassified},
-                {"goal", metrics.goalName}, {"turns", metrics.turnCount}, {"reprompts", metrics.repromptCount},
-                {"ended_on", lastFlow + "/" + lastPage}, {"left_mid_task", !agentEnded && !lastTask.empty()}};
-    }
-};
 
 // The agent for the number called: agents/<dnis>/agent.txtpb when there is one, else the default.
 std::string agentFor(const CliArgs& args) {
@@ -541,7 +494,7 @@ int main(int argc, char* argv[]) {
     if (!args.ani.empty()) call->setSessionParam("caller", va::flow::stringValue(args.ani));
 
     // Resume on redial: a caller who hung up mid-form picks up where they were, by their number.
-    auto tracker = std::make_shared<CallTracker>();
+    auto tracker = std::make_shared<callcenter::CallTracker>();
     tracker->metrics.callId = callId;
     tracker->metrics.callerANI = args.ani;
     tracker->metrics.calledDNIS = args.dnis;
@@ -556,7 +509,7 @@ int main(int argc, char* argv[]) {
         if (const auto left = leftCalls->load(callerKey)) {
             call->resumeConversation(left->dump());
             tracker->metrics.resumed = true;
-            spdlog::info("[CallCenter] {} called back: picking up on {}", CallTracker::masked(args.ani), left->value("page", std::string()));
+            spdlog::info("[CallCenter] {} called back: picking up on {}", callcenter::CallTracker::masked(args.ani), left->value("page", std::string()));
         }
     }
 
@@ -565,7 +518,7 @@ int main(int argc, char* argv[]) {
         if (event.has_page_changed() && event.page_changed().to_flow() == "handoff")
             spdlog::info("[CallCenter] Transferring the call to a person");
         if (event.has_session_ended()) sessionDone = true;
-        tracker->onEvent(event, *session);
+        tracker->onEvent(event, event.has_agent_turn() ? session->conversationSnapshot() : std::string());
     });
 
     using Slot = va::engine::Session::Slot;
