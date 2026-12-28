@@ -1,16 +1,16 @@
 # LocalVQE
 
-*Echo cancellation provider, config id `localvqe` (`providers.echo_cancellation`), target `vasdk_localvqe`, build flag `-DVASDK_BUILD_LOCALVQE=ON`. Source: [`VASDK_3P_IMPL/LocalVQE/`](../../VASDK_3P_IMPL/LocalVQE/). Interface: [`EchoCancellationProvider.h`](../../VASDK/include/VASDK/EchoCancellationProvider.h).*
+*Echo cancellation provider, config id `localvqe` (`providers.echo_cancellation`), target `vasdk_localvqe`, build flag `VASDK_BUILD_LOCALVQE` (on by default, off on Android). Source: [`VASDK_3P_IMPL/LocalVQE/`](../../VASDK_3P_IMPL/LocalVQE/). Interface: [`EchoCancellationProvider.h`](../../VASDK/include/VASDK/EchoCancellationProvider.h).*
 
-Takes the assistant's own voice out of the microphone's audio, so a person at open speakers can interrupt the assistant and the assistant doesn't interrupt itself. [LocalVQE](https://github.com/localai-org/LocalVQE) is an adaptive filter followed by a small neural net (200 thousand weights, 2.9 MB), on the ggml that Phonon and llama.cpp already use. It runs on the CPU, uses about 11% to 14% of one core on an Apple M3 Pro while the assistant speaks, and adds 32 ms. It is off by default. With headphones, or in a browser (which cancels its own echo), leave it out.
+Takes the assistant's own voice out of the microphone's audio, so a person at open speakers can interrupt the assistant and the assistant doesn't interrupt itself. [LocalVQE](https://github.com/localai-org/LocalVQE) is an adaptive filter followed by a small neural net (200 thousand weights, 2.9 MB), on the ggml that Phonon and llama.cpp already use. It runs on the CPU, uses about 11% to 14% of one core on an Apple M3 Pro while the assistant speaks, and adds 32 ms. It is built by default, except on Android, and a session uses it when its config names it. The example apps' configs do: `ECHO_CANCELLATION=none` turns it off there. With headphones, or in a browser (which cancels its own echo), leave it out.
 
 ## Platforms
 
 | macOS | Linux | Windows | Android |
 | --- | --- | --- | --- |
-| yes | yes | yes | yes |
+| on by default | on by default | on by default | opt-in |
 
-On Android most devices cancel echo themselves in the voice-communication mode that [AAudio](aaudio.md) asks for: try without LocalVQE first.
+On Android most devices cancel echo themselves in the voice-communication mode that [AAudio](aaudio.md) asks for, so LocalVQE isn't built there: try without it first. To add it, pass `-DVASDK_BUILD_LOCALVQE=ON` in the CMake arguments of `VASDK_ANDROID/app/build.gradle`, and put `localvqe.gguf` in the models folder.
 
 ## Options
 

@@ -40,7 +40,7 @@ protected:
         std::string error;
         vasdk::engine::EngineConfig config;
         ASSERT_TRUE(va::engine::loadEngineConfig(CAR_APP_DIR "/config/" + configFile, config, &error)) << error;
-        config.mutable_providers()->mutable_echo_cancellation()->set_id("localvqe");   // as ECHO_CANCELLATION=localvqe
+        ASSERT_EQ(config.providers().echo_cancellation().id(), "localvqe") << "ECHO_CANCELLATION must be unset";
         config.clear_llm();   // the machine's LLM_* variables must not reach a test
         config.clear_llm_profiles();
         config.clear_understanding();

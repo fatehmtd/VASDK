@@ -82,7 +82,7 @@ Things to try:
 | `--env-file` | The `KEY=VALUE` file the config's `${...}` read |
 | `--models` | The speech models folder |
 | `--list-file` | Keep the shopping list in a JSON file |
-| `--barge-in` | Keep the mic open while it speaks (headphones); by default it's muted then, against the speakers' echo. Not needed with [echo cancellation](#known-limits) |
+| `--barge-in` | Keep the mic open while it speaks, with headphones and `ECHO_CANCELLATION=none`. Not needed by default: [echo cancellation](#known-limits) keeps it open |
 | `--mute`, `--verbose` | Don't play its voice; show tool results and errors |
 
 ## How it's put together
@@ -192,6 +192,6 @@ VASDK_LIBRARY=build/cmake/c_library/Release/vasdk_c.dll python VASDK_PYTHON_APP/
 
 ## Known limits
 
-- **Echo:** by default the microphone is muted while the assistant speaks, so laptop speakers don't make it hear itself. With headphones, `--barge-in` keeps it open, and talking over it interrupts it. On open speakers, `ECHO_CANCELLATION=localvqe` (in the environment or the env file) does the same: the app gives [LocalVQE](../providers/localvqe.md) what the speaker plays (`session.push_reference`), and the microphone stays open. It needs a build with `-DVASDK_BUILD_LOCALVQE=ON`: without it, the session doesn't start. Nobody is heard over the first 3.5 seconds it speaks, while it learns the room.
+- **Echo:** the microphone stays open while the assistant speaks, and talking over it interrupts it: the app gives [LocalVQE](../providers/localvqe.md) what the speaker plays (`session.push_reference`), so laptop speakers don't make it hear itself. `ECHO_CANCELLATION=none`, in the environment or the env file, turns that off, and a build without LocalVQE needs it, or the session doesn't start. The microphone is then muted while the assistant speaks, unless `--barge-in` keeps it open, for headphones. Nobody is heard over the first 3.5 seconds it speaks, while it learns the room.
 - **The voice mode's audio** uses `sounddevice`, which isn't a dependency of the binding; the other modes don't need it.
 - **The voice engine's loading lines** go to stderr, outside VASDK's log level.

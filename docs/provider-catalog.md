@@ -11,7 +11,7 @@ Every row is an independent target under `VASDK_3P_IMPL/`, and each name links t
 | Turn detection | [turn-1-mini](providers/turn-1-mini.md) (ONNX, streaming, English; preferred), [SmartTurn v3](providers/smartturn-v3.md) (ONNX, multilingual) | - |
 | Speaker identification | [pyannote](providers/pyannote.md) (WeSpeaker ResNet34-LM, ONNX) | - |
 | Lip sync (mouth shapes for an avatar) | [LipSyncNet](providers/lipsync-net.md) (ONNX, any language), [HeadAudio](providers/headaudio.md) (no model file, English) | - |
-| Echo cancellation (open speakers) | [LocalVQE](providers/localvqe.md) (GGUF, opt-in) | - |
+| Echo cancellation (open speakers) | [LocalVQE](providers/localvqe.md) (GGUF; opt-in on Android) | - |
 | Noise suppression | [RNNoise](providers/rnnoise.md) (not on Android) | - |
 | Intent understanding | [all-MiniLM-L6-v2](providers/minilm.md) sentence encoder (ONNX) | - |
 | Entity finding | [GLiNER](providers/gliner.md) (ONNX, opt-in), a tagger on MiniLM's word vectors | the agent's LLM |
@@ -72,7 +72,7 @@ Moonshine STT ([Useful Sensors](https://huggingface.co/UsefulSensors/moonshine-s
 
 Speaker tracking uses pyannote/speaker-diarization-3.1's embedding model (WeSpeaker ResNet34-LM, ONNX, on a Kaldi fbank front end checked by a parity test). It is on by default (`VASDK_BUILD_PYANNOTE_SPEAKER`). Any session runs it with `providers { speaker_embedding { id: "pyannote" } }`: each utterance ends in a `speaker_identified` event (same speaker or new, and the best enrolled match), and the `enroll_speaker` command enrolls the next one ([Speaker identification](reference/engine-config.md#speaker-identification)). Noise suppression is the same: `providers { audio_dsp { id: "rnnoise" } }`, heard by every stage. The two showcase apps still insert `SpeakerIdentificationProcessor` by hand, after turn detection; if the model fails to load, they log an error and run without speaker tracking.
 
-Echo cancellation takes the assistant's own voice out of the microphone's audio on open speakers: `providers { echo_cancellation { id: "localvqe" } }` ([Echo cancellation](reference/engine-config.md#echo-cancellation)). [LocalVQE](providers/localvqe.md) ([localai-org/LocalVQE](https://github.com/localai-org/LocalVQE), Apache 2.0) is a 2.9 MB model on the same ggml as Phonon and llama.cpp. It is off by default: `-DVASDK_BUILD_LOCALVQE=ON`. With headphones, or in a browser, it isn't needed.
+Echo cancellation takes the assistant's own voice out of the microphone's audio on open speakers: `providers { echo_cancellation { id: "localvqe" } }` ([Echo cancellation](reference/engine-config.md#echo-cancellation)). [LocalVQE](providers/localvqe.md) ([localai-org/LocalVQE](https://github.com/localai-org/LocalVQE), Apache 2.0) is a 2.9 MB model on the same ggml as Phonon and llama.cpp. It is built by default (`-DVASDK_BUILD_LOCALVQE=OFF` leaves it out), except on Android, whose devices cancel echo themselves. A session uses it when its config names it, as the example apps' configs do. With headphones, or in a browser, it isn't needed.
 
 Lip sync turns the assistant's speech into 15 mouth shapes for an avatar, whatever the voice or language: `providers { lip_sync { id: "lipsync-net" } }` gives `lip_sync` events ahead of the audio ([Lip sync](reference/engine-config.md#lip-sync)). [LipSyncNet](providers/lipsync-net.md) is VASDK's own net, trained by [`tools/lipsync-training`](../tools/lipsync-training/); [HeadAudio](providers/headaudio.md) needs no model file and is far less accurate.
 

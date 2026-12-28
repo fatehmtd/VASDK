@@ -1,4 +1,4 @@
-"""Voice mode on open speakers: app.py's own run_session with ECHO_CANCELLATION=localvqe, on a simulated
+"""Voice mode on open speakers: app.py's own run_session with the app's config, on a simulated
 sounddevice whose microphone hears the speaker. The microphone stays open, the assistant doesn't answer
 itself, and the user talks over it. Skipped without the models or the providers.
 """
@@ -115,7 +115,7 @@ def test_the_user_talks_over_it_on_open_speakers(vasdk, models, monkeypatch):
 
     for name in [name for name in os.environ if name.startswith("LLM_")]:
         monkeypatch.delenv(name)   # no LLM: the agent alone
-    monkeypatch.setenv("ECHO_CANCELLATION", "localvqe")
+    monkeypatch.delenv("ECHO_CANCELLATION", raising=False)   # the default: LocalVQE
     vasdk.set_log_level("warn")
     try:
         providers = vasdk.Providers()

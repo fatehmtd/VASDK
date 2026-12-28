@@ -354,6 +354,12 @@ TEST_F(EchoCancellationSessionTest, AnEngineThatIsNotBuiltInFailsTheSession) {
     EXPECT_NE(error.find("Echo cancellation"), std::string::npos) << error;
 }
 
+TEST_F(EchoCancellationSessionTest, NoneTurnsItOff) {
+    config.mutable_providers()->mutable_echo_cancellation()->set_id("none");
+    ASSERT_NO_FATAL_FAILURE(start());
+    EXPECT_EQ(session->describe().find("EchoCancellationProcessor"), std::string::npos);
+}
+
 // ---- The C API: an engine written in C, and an app that plays the speech itself
 
 struct App {

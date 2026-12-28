@@ -79,7 +79,8 @@ message Providers {
   // (audio_input and audio_output: miniaudio, aaudio), or an app that brings the audio and says so
   // (the C API's vasdk_session_push_reference); with any other transport (webrtc, whose browser
   // cancels the echo itself) the microphone passes unchanged. One instance per session.
-  // Unset: the microphone as it is; reject_echo still ignores the assistant's own words.
+  // Unset, or "none" (to turn off one that is a ${NAME:-default}): the microphone as it is;
+  // reject_echo still ignores the assistant's own words.
   ProviderSpec echo_cancellation = 16;
 }
 

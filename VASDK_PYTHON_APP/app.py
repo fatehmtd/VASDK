@@ -255,7 +255,7 @@ def main():
     parser.add_argument("--env-file", help="KEY=VALUE file for the config (default: .env.local or .env, here or at the repository root)")
     parser.add_argument("--models", help="the speech models folder (default: the build tree's)")
     parser.add_argument("--list-file", help="keep the shopping list in this JSON file")
-    parser.add_argument("--barge-in", action="store_true", help="keep the mic open while it speaks (headphones)")
+    parser.add_argument("--barge-in", action="store_true", help="keep the mic open while it speaks, with headphones and ECHO_CANCELLATION=none")
     parser.add_argument("--mute", action="store_true", help="don't play its voice")
     parser.add_argument("--verbose", action="store_true", help="tool results and errors too")
     args = parser.parse_args()

@@ -17,7 +17,7 @@ description: Echo cancellation in VASDK - taking the assistant's own voice out o
 
 ## Built in
 
-LocalVQE (`VASDK_3P_IMPL/LocalVQE/`, id `localvqe`, off by default: `-DVASDK_BUILD_LOCALVQE=ON`): an adaptive filter and a small neural net on ggml, 16 kHz only, 32 ms behind the microphone ([its page](../../docs/providers/localvqe.md)). It leaves noise alone on purpose: its joint echo and noise models made recognition worse in every condition measured. An app can write its own engine in C, Python or Kotlin (`vasdk_providers_add_echo_cancellation`, `Providers.echo_cancellation`, `Providers.echoCancellation`).
+LocalVQE (`VASDK_3P_IMPL/LocalVQE/`, id `localvqe`, built by default except on Android, and named by the example apps' configs): an adaptive filter and a small neural net on ggml, 16 kHz only, 32 ms behind the microphone ([its page](../../docs/providers/localvqe.md)). It leaves noise alone on purpose: its joint echo and noise models made recognition worse in every condition measured. An app can write its own engine in C, Python or Kotlin (`vasdk_providers_add_echo_cancellation`, `Providers.echo_cancellation`, `Providers.echoCancellation`).
 
 Sinks that report what they play: MiniAudio and AAudio. SDL doesn't, and WebRTC needn't (the browser cancels its echo). An app that plays the speech itself calls `vasdk_session_push_reference`.
 

@@ -14,8 +14,8 @@ providers {
     id: "llamacpp"
     options { [type.googleapis.com/vasdk.providers.LlamaCppOptions] { chat_format: "lfm2.5" } }
   }
-  # Open speakers: ECHO_CANCELLATION=localvqe (VASDK_BUILD_LOCALVQE), as in engine.txtpb.
-  echo_cancellation { id: "${ECHO_CANCELLATION:-}" }
+  # Open speakers, as in engine.txtpb; ECHO_CANCELLATION=none turns it off.
+  echo_cancellation { id: "${ECHO_CANCELLATION:-localvqe}" }
 }
 echo_cancellation { mute_first_ms: 3500 }
 turn_taking {

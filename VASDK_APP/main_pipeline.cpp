@@ -73,6 +73,7 @@
 #endif
 
 // Engine config + provider catalog (VAD, STT, TTS and turn detection are picked by id from the config)
+#include <VASDK/EchoCancellationProvider.h>
 #include <VASDK/engine/ProtoFileLoader.h>
 #include <VASDK/engine/ProviderRegistry.h>
 #include <VASDK/engine/Runtime.h>
@@ -828,6 +829,13 @@ int main(int argc, char* argv[]) {
 
     va::engine::ProviderRegistry registry;
     va::thirdparty::registerAllProviders(registry);
+    // No --config: open speakers, as config/engine.txtpb. A browser cancels its own echo.
+    const auto echoCancellers = registry.ids<va::audio::EchoCancellationProvider>();
+    if (args.engineConfigPath.empty() && args.webrtcPort == 0 && !echoCancellers.empty()) {
+        const char* echoCancellation = std::getenv("ECHO_CANCELLATION");
+        engineConfig.mutable_providers()->mutable_echo_cancellation()->set_id(echoCancellation ? echoCancellation : echoCancellers.front());
+        engineConfig.mutable_echo_cancellation()->set_mute_first_ms(3500);   // while it learns the room
+    }
     std::string error;
     auto engine = va::VAEngine::create(engineConfig, registry, options, &error);
     if (!engine) {

@@ -40,16 +40,16 @@ Without `LLM_ENDPOINT` in the env file there is no LLM: the commands, forms, tri
 
 ### On open speakers
 
-The car hears itself through its own speakers. With `ECHO_CANCELLATION=localvqe` in the environment or the env file, [LocalVQE](../providers/localvqe.md) takes the assistant's voice out of the microphone, and the driver can talk over it. It needs `-DVASDK_BUILD_LOCALVQE=ON`: without it, a session that asks for it doesn't start. Nobody is heard over the first 3.5 seconds the assistant speaks, while it learns the cabin. Not with `--webrtc`: the browser cancels its own echo.
+The car hears itself through its own speakers. [LocalVQE](../providers/localvqe.md) takes the assistant's voice out of the microphone, so the driver can talk over it. `ECHO_CANCELLATION=none`, in the environment or the env file, turns it off: with headphones, or in a build without LocalVQE, where the session otherwise doesn't start. Nobody is heard over the first 3.5 seconds the assistant speaks, while it learns the cabin. With `--webrtc` it does nothing: the browser cancels its own echo.
 
 ### With the LLM on board
 
 [`config/offline.txtpb`](../../VASDK_CAR_APP/config/offline.txtpb) has an LLM on [llama.cpp](../providers/llamacpp.md) answer what the rules don't, so nothing leaves the car:
 
 ```bash
-cmake -B build -S . -DVASDK_BUILD_CAR=ON -DVASDK_BUILD_LOCALVQE=ON -DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON
+cmake -B build -S . -DVASDK_BUILD_CAR=ON -DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON
 cmake --build build --config Release --target VASDK_Car
-ECHO_CANCELLATION=localvqe ./build/VASDK_CAR_APP/VASDK_Car --config VASDK_CAR_APP/config/offline.txtpb
+./build/VASDK_CAR_APP/VASDK_Car --config VASDK_CAR_APP/config/offline.txtpb
 ```
 
 Its model, LFM2.5 1.2B, is for trying it out: it makes facts up, and may say it did something without calling the tool. The commands stay the rules'. For real drivers, name a larger GGUF with `model_path`.

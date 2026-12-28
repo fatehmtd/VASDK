@@ -22,6 +22,7 @@
 #include <VASDK/RecoveryProcessor.h>
 #include <VASDK/FrameProcessor.h>
 #include <VASDK/Frame.h>
+#include <VASDK/EchoCancellationProvider.h>
 #include <VASDK/engine/ProtoFileLoader.h>
 #include <VASDK/engine/Runtime.h>
 #include <VASDK/flow/CompiledAgent.h>
@@ -498,6 +499,13 @@ int main(int argc, char* argv[]) {
     runtimeOptions.frameSize = 16000 / 8;   // 125 ms at 16 kHz
     va::engine::ProviderRegistry registry;
     va::thirdparty::registerAllProviders(registry);
+    // No --config: open speakers, as config/engine.txtpb. A browser cancels its own echo.
+    const auto echoCancellers = registry.ids<va::audio::EchoCancellationProvider>();
+    if (args.engineConfigPath.empty() && args.webrtcPort == 0 && !echoCancellers.empty()) {
+        const char* echoCancellation = std::getenv("ECHO_CANCELLATION");
+        engineConfig.mutable_providers()->mutable_echo_cancellation()->set_id(echoCancellation ? echoCancellation : echoCancellers.front());
+        engineConfig.mutable_echo_cancellation()->set_mute_first_ms(3500);   // while it learns the room
+    }
     auto runtime = va::engine::Runtime::create(engineConfig, registry, runtimeOptions, &error);
     if (!runtime) {
         spdlog::error("[CallCenter] {}", error);

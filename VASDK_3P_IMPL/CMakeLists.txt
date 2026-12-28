@@ -58,7 +58,11 @@ option(VASDK_BUILD_MOSS_TTS "Build MOSS-TTS-Nano provider (multilingual autoregr
 option(VASDK_BUILD_NEUTTS "Build NeuTTS Mini 1 provider (Neuphonic's GGUF TTS at 24 kHz on its own ggml runtime, nine languages)" OFF)
 
 # Echo cancellation
-option(VASDK_BUILD_LOCALVQE "Build LocalVQE echo cancellation provider (open speakers; GGUF model on ggml)" OFF)
+if(ANDROID)   # its devices cancel echo themselves (AAudio's voice-communication mode)
+    option(VASDK_BUILD_LOCALVQE "Build LocalVQE echo cancellation provider (open speakers; GGUF model on ggml)" OFF)
+else()
+    option(VASDK_BUILD_LOCALVQE "Build LocalVQE echo cancellation provider (open speakers; GGUF model on ggml)" ON)
+endif()
 
 # Audio processing
 option(VASDK_BUILD_RNNOISE "Build RNNoise noise-suppression DSP provider" ON)
