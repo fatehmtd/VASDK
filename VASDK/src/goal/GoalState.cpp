@@ -117,139 +117,118 @@ bool isValidISOTime(const std::string& s) {
     return true;
 }
 
+std::string joined(const std::vector<std::string>& items) {
+    std::string text;
+    for (size_t i = 0; i < items.size(); ++i) text += (i ? ", " : "") + items[i];
+    return text;
+}
+
+SlotValidationResult accepted(nlohmann::json value) { return {true, std::move(value), ""}; }
+SlotValidationResult rejected(std::string reason) { return {false, {}, std::move(reason)}; }
+
+// 7 or 10 digits, or 11 with the country code 1: "555-123-4567".
+SlotValidationResult checkPhone(const std::string& raw) {
+    std::string digits = stripNonDigits(raw);
+    if (digits.size() == 11 && digits[0] == '1') digits = digits.substr(1);
+    if (digits.size() == 10) return accepted(digits.substr(0, 3) + "-" + digits.substr(3, 3) + "-" + digits.substr(6));
+    if (digits.size() == 7) return accepted(digits.substr(0, 3) + "-" + digits.substr(3));
+    return rejected("phone number must be 7 or 10 digits (got " + std::to_string(digits.size()) + ")");
+}
+
+SlotValidationResult checkEmail(const std::string& raw) {
+    const auto at = raw.find('@');
+    if (at == std::string::npos || at == 0) return rejected("email must contain '@'");
+    const auto dot = raw.find('.', at + 1);
+    if (dot == std::string::npos || dot == raw.size() - 1) return rejected("email must have a domain (e.g. user@example.com)");
+    return accepted(raw);
+}
+
+SlotValidationResult checkDate(const std::string& raw, bool mustBeFuture, std::chrono::system_clock::time_point now) {
+    if (!isValidISODate(raw)) return rejected("date must be in ISO 8601 format YYYY-MM-DD (got '" + raw + "')");
+    if (mustBeFuture && raw <= todayISO(now)) return rejected("date must be in the future (got '" + raw + "')");
+    return accepted(raw);
+}
+
+// "9:30" → "09:30".
+SlotValidationResult checkTime(const std::string& raw) {
+    if (!isValidISOTime(raw)) return rejected("time must be in HH:MM format (got '" + raw + "')");
+    return accepted(raw.size() == 4 ? "0" + raw : raw);
+}
+
+// Any text: the LLM is asked for ISO 8601. With a time ("2026-11-06T17:00"), the future is later
+// than now to the minute: later today counts. A date alone must be a later day, as in checkDate.
+SlotValidationResult checkDateTime(const std::string& raw, bool mustBeFuture, std::chrono::system_clock::time_point now) {
+    if (raw.empty()) return rejected("datetime must be a valid ISO 8601 datetime");
+    const bool hasTime = raw.size() >= 16 && raw[10] == 'T';
+    const bool future = hasTime ? raw.substr(0, 16) > localISO(now, "%Y-%m-%dT%H:%M") : raw.substr(0, 10) > todayISO(now);
+    if (mustBeFuture && !future) return rejected("datetime must be in the future (got '" + raw + "')");
+    return accepted(raw);
+}
+
+SlotValidationResult checkNumber(const std::string& raw, const SlotConstraints& constraints) {
+    try {
+        const double value = std::stod(raw);
+        if (value < constraints.min || value > constraints.max)
+            return rejected("value " + raw + " is outside allowed range [" + std::to_string(constraints.min) + ", " +
+                            std::to_string(constraints.max) + "]");
+        return accepted(value);
+    } catch (...) {
+        return rejected("'" + raw + "' is not a valid number");
+    }
+}
+
+SlotValidationResult checkInteger(const std::string& raw, const SlotConstraints& constraints) {
+    try {
+        const long long value = std::stoll(raw);
+        if (static_cast<double>(value) < constraints.min || static_cast<double>(value) > constraints.max)
+            return rejected("value " + raw + " is outside allowed range");
+        return accepted(value);
+    } catch (...) {
+        return rejected("'" + raw + "' is not a valid integer");
+    }
+}
+
+SlotValidationResult checkBoolean(const std::string& raw) {
+    const std::string lower = toLower(raw);
+    if (lower == "yes" || lower == "true" || lower == "1" || lower == "on") return accepted(true);
+    if (lower == "no" || lower == "false" || lower == "0" || lower == "off") return accepted(false);
+    return rejected("'" + raw + "' is not a boolean (yes/no/true/false)");
+}
+
+// One of the allowed values, whatever its case.
+SlotValidationResult checkEnum(const std::string& raw, const std::vector<std::string>& allowedValues) {
+    const std::string lower = toLower(raw);
+    for (const auto& value : allowedValues)
+        if (toLower(value) == lower) return accepted(value);
+    return rejected("'" + raw + "' is not valid - must be one of: " + joined(allowedValues));
+}
+
 } // namespace
 
-SlotValidationResult GoalState::validateAndNormalize(const GoalSlot& slot,
-                                                      const std::string& raw) const {
-    if (slot.validator) {
-        return slot.validator(nlohmann::json(raw));
-    }
-
+SlotValidationResult GoalState::validateAndNormalize(const GoalSlot& slot, const std::string& raw) const {
+    if (slot.validator) return slot.validator(nlohmann::json(raw));
+    const auto& constraints = slot.constraints;
+    const auto now = _now.value_or(std::chrono::system_clock::now());
     switch (slot.type) {
-
-    case SlotType::STRING:
-        return {true, nlohmann::json(raw), ""};
-
-    case SlotType::PHONE: {
-        std::string digits = stripNonDigits(raw);
-        if (digits.size() == 11 && digits[0] == '1') digits = digits.substr(1);
-        if (digits.size() == 10) {
-            std::string formatted = digits.substr(0,3) + "-" + digits.substr(3,3) + "-" + digits.substr(6);
-            return {true, nlohmann::json(formatted), ""};
-        }
-        if (digits.size() == 7) {
-            std::string formatted = digits.substr(0,3) + "-" + digits.substr(3);
-            return {true, nlohmann::json(formatted), ""};
-        }
-        return {false, {}, "phone number must be 7 or 10 digits (got " + std::to_string(digits.size()) + ")"};
-    }
-
-    case SlotType::EMAIL: {
-        auto at = raw.find('@');
-        if (at == std::string::npos || at == 0)
-            return {false, {}, "email must contain '@'"};
-        auto dot = raw.find('.', at + 1);
-        if (dot == std::string::npos || dot == raw.size() - 1)
-            return {false, {}, "email must have a domain (e.g. user@example.com)"};
-        return {true, nlohmann::json(raw), ""};
-    }
-
-    case SlotType::DATE: {
-        if (!isValidISODate(raw))
-            return {false, {}, "date must be in ISO 8601 format YYYY-MM-DD (got '" + raw + "')"};
-        if (slot.constraints.mustBeFuture && raw <= todayISO(_now.value_or(std::chrono::system_clock::now())))
-            return {false, {}, "date must be in the future (got '" + raw + "')"};
-        return {true, nlohmann::json(raw), ""};
-    }
-
-    case SlotType::TIME: {
-        // Normalise to HH:MM
-        std::string t = raw;
-        if (!isValidISOTime(t))
-            return {false, {}, "time must be in HH:MM format (got '" + raw + "')"};
-        if (t.size() == 4) t = "0" + t; // H:MM → HH:MM
-        return {true, nlohmann::json(t), ""};
-    }
-
-    case SlotType::DATETIME: {
-        // Accept any non-empty string; LLM should resolve to ISO 8601
-        if (raw.empty())
-            return {false, {}, "datetime must be a valid ISO 8601 datetime"};
-        if (slot.constraints.mustBeFuture) {
-            // With a time ("2026-11-06T17:00"), later than now to the minute: later today counts.
-            // A date alone must be a later day, as for DATE.
-            auto now = _now.value_or(std::chrono::system_clock::now());
-            bool hasTime = raw.size() >= 16 && raw[10] == 'T';
-            bool future = hasTime ? raw.substr(0, 16) > localISO(now, "%Y-%m-%dT%H:%M")
-                                  : raw.substr(0, std::min<size_t>(raw.size(), 10)) > todayISO(now);
-            if (!future)
-                return {false, {}, "datetime must be in the future (got '" + raw + "')"};
-        }
-        return {true, nlohmann::json(raw), ""};
-    }
-
-    case SlotType::NUMBER: {
-        try {
-            double v = std::stod(raw);
-            if (v < slot.constraints.min || v > slot.constraints.max) {
-                return {false, {}, "value " + raw + " is outside allowed range ["
-                    + std::to_string(slot.constraints.min) + ", "
-                    + std::to_string(slot.constraints.max) + "]"};
-            }
-            return {true, nlohmann::json(v), ""};
-        } catch (...) {
-            return {false, {}, "'" + raw + "' is not a valid number"};
-        }
-    }
-
-    case SlotType::INTEGER: {
-        try {
-            long long v = std::stoll(raw);
-            if (static_cast<double>(v) < slot.constraints.min ||
-                static_cast<double>(v) > slot.constraints.max) {
-                return {false, {}, "value " + raw + " is outside allowed range"};
-            }
-            return {true, nlohmann::json(v), ""};
-        } catch (...) {
-            return {false, {}, "'" + raw + "' is not a valid integer"};
-        }
-    }
-
-    case SlotType::BOOLEAN: {
-        std::string lo = toLower(raw);
-        if (lo == "yes" || lo == "true"  || lo == "1" || lo == "on")
-            return {true, nlohmann::json(true), ""};
-        if (lo == "no"  || lo == "false" || lo == "0" || lo == "off")
-            return {true, nlohmann::json(false), ""};
-        return {false, {}, "'" + raw + "' is not a boolean (yes/no/true/false)"};
-    }
-
-    case SlotType::ENUM: {
-        std::string lo = toLower(raw);
-        for (const auto& v : slot.constraints.allowedValues) {
-            if (toLower(v) == lo) return {true, nlohmann::json(v), ""};
-        }
-        std::string allowed;
-        for (size_t i = 0; i < slot.constraints.allowedValues.size(); ++i) {
-            if (i) allowed += ", ";
-            allowed += slot.constraints.allowedValues[i];
-        }
-        return {false, {}, "'" + raw + "' is not valid - must be one of: " + allowed};
-    }
-
-    case SlotType::OBJECT:
-        // Scalar updateSlot called for an OBJECT slot: try to parse raw as JSON
+    case SlotType::STRING: return accepted(raw);
+    case SlotType::PHONE: return checkPhone(raw);
+    case SlotType::EMAIL: return checkEmail(raw);
+    case SlotType::DATE: return checkDate(raw, constraints.mustBeFuture, now);
+    case SlotType::TIME: return checkTime(raw);
+    case SlotType::DATETIME: return checkDateTime(raw, constraints.mustBeFuture, now);
+    case SlotType::NUMBER: return checkNumber(raw, constraints);
+    case SlotType::INTEGER: return checkInteger(raw, constraints);
+    case SlotType::BOOLEAN: return checkBoolean(raw);
+    case SlotType::ENUM: return checkEnum(raw, constraints.allowedValues);
+    case SlotType::OBJECT:   // from updateSlot(), which has only text: it may be JSON
         try {
             return validateObject(slot, nlohmann::json::parse(raw));
         } catch (...) {
-            return {false, {}, "slot '" + slot.name + "' is an OBJECT type - use update_object_slot instead"};
+            return rejected("slot '" + slot.name + "' is an OBJECT type - use update_object_slot instead");
         }
-
-    case SlotType::COMPOSITE:
-        return {false, {}, "use dot notation (e.g. '" + slot.name + ".field') for COMPOSITE slots"};
+    case SlotType::COMPOSITE: return rejected("use dot notation (e.g. '" + slot.name + ".field') for COMPOSITE slots");
     }
-
-    return {false, {}, "unknown slot type"};
+    return rejected("unknown slot type");
 }
 
 SlotValidationResult GoalState::validateObject(const GoalSlot& slot,
@@ -422,93 +401,60 @@ nlohmann::json GoalState::slotValueJson(const std::string& name) const {
 
 //  Prompt summary helpers 
 
-std::string GoalState::describeMissingSlot(const GoalSlot& slot) const {
-    std::string line = "- " + slot.name + ": " + slot.description;
+namespace {
 
+// " - range: 1 to any"; empty when there is no limit.
+std::string describeRange(const SlotConstraints& constraints) {
+    constexpr double unlimited = std::numeric_limits<double>::infinity();
+    const bool hasMin = constraints.min != -unlimited, hasMax = constraints.max != unlimited;
+    if (!hasMin && !hasMax) return {};
+    auto limit = [](bool set, double value) { return set ? std::to_string(static_cast<long long>(value)) : std::string("any"); };
+    return " - range: " + limit(hasMin, constraints.min) + " to " + limit(hasMax, constraints.max);
+}
+
+std::string describeObject(const SlotConstraints& constraints) {
+    std::vector<std::string> fields;
+    for (const auto& field : constraints.objectSchema)
+        fields.push_back(field.name + " (" + field.jsonType + (field.required ? ", required" : ", optional") + ")");
+    return "OBJECT - use update_object_slot; fields: " + joined(fields);
+}
+
+} // namespace
+
+std::string GoalState::describeMissingSlot(const GoalSlot& slot) const {
+    const auto& constraints = slot.constraints;
+    std::string kind;
     switch (slot.type) {
-    case SlotType::ENUM: {
-        std::string vals;
-        for (size_t i = 0; i < slot.constraints.allowedValues.size(); ++i) {
-            if (i) vals += ", ";
-            vals += slot.constraints.allowedValues[i];
-        }
-        line += " (ENUM - must be one of: " + vals + ")";
-        break;
-    }
+    case SlotType::ENUM: kind = "ENUM - must be one of: " + joined(constraints.allowedValues); break;
     case SlotType::DATE:
-        line += " (DATE - ISO 8601 YYYY-MM-DD";
-        if (slot.constraints.mustBeFuture) line += ", must be a future date";
-        line += ")";
+        kind = std::string("DATE - ISO 8601 YYYY-MM-DD") + (constraints.mustBeFuture ? ", must be a future date" : "");
         break;
-    case SlotType::TIME:
-        line += " (TIME - HH:MM)";
-        break;
+    case SlotType::TIME: kind = "TIME - HH:MM"; break;
     case SlotType::DATETIME:
-        line += " (DATETIME - ISO 8601";
-        if (slot.constraints.mustBeFuture) line += ", must be in the future";
-        line += ")";
+        kind = std::string("DATETIME - ISO 8601") + (constraints.mustBeFuture ? ", must be in the future" : "");
         break;
-    case SlotType::NUMBER:
-    case SlotType::INTEGER: {
-        line += " (" + std::string(slot.type == SlotType::INTEGER ? "INTEGER" : "NUMBER");
-        bool hasMin = slot.constraints.min != -std::numeric_limits<double>::infinity();
-        bool hasMax = slot.constraints.max !=  std::numeric_limits<double>::infinity();
-        if (hasMin || hasMax) {
-            line += " - range: ";
-            if (hasMin) line += std::to_string(static_cast<long long>(slot.constraints.min));
-            else        line += "any";
-            line += " to ";
-            if (hasMax) line += std::to_string(static_cast<long long>(slot.constraints.max));
-            else        line += "any";
-        }
-        line += ")";
-        break;
+    case SlotType::NUMBER: kind = "NUMBER" + describeRange(constraints); break;
+    case SlotType::INTEGER: kind = "INTEGER" + describeRange(constraints); break;
+    case SlotType::BOOLEAN: kind = "BOOLEAN - yes/no"; break;
+    case SlotType::PHONE: kind = "PHONE"; break;
+    case SlotType::EMAIL: kind = "EMAIL"; break;
+    case SlotType::OBJECT: kind = describeObject(constraints); break;
+    case SlotType::COMPOSITE: kind = describeComposite(slot); break;
+    default: break;
     }
-    case SlotType::BOOLEAN:
-        line += " (BOOLEAN - yes/no)";
-        break;
-    case SlotType::PHONE:
-        line += " (PHONE)";
-        break;
-    case SlotType::EMAIL:
-        line += " (EMAIL)";
-        break;
-    case SlotType::OBJECT: {
-        line += " (OBJECT - use update_object_slot; fields: ";
-        bool first = true;
-        for (const auto& f : slot.constraints.objectSchema) {
-            if (!first) line += ", ";
-            first = false;
-            line += f.name + " (" + f.jsonType;
-            line += f.required ? ", required" : ", optional";
-            line += ")";
-        }
-        line += ")";
-        break;
+    return "- " + slot.name + ": " + slot.description + (kind.empty() ? "" : " (" + kind + ")");
+}
+
+std::string GoalState::describeComposite(const GoalSlot& slot) const {
+    std::vector<std::string> collected, missing;
+    for (const auto& sub : slot.subSlots) {
+        if (sub.value.has_value()) collected.push_back(sub.name + "=" + sub.value->dump());
+        else if (isRequired(sub)) missing.push_back(sub.name);
     }
-    case SlotType::COMPOSITE: {
-        // Show which sub-slots are still missing
-        std::vector<std::string> done, missing;
-        for (const auto& sub : slot.subSlots) {
-            if (sub.value.has_value()) done.push_back(sub.name + "=" + sub.value->dump());
-            else if (isRequired(sub))  missing.push_back(sub.name);
-        }
-        line += " (COMPOSITE - use update_slot with dot path";
-        if (!done.empty()) {
-            line += "; collected: ";
-            for (size_t i = 0; i < done.size(); ++i) { if (i) line += ", "; line += done[i]; }
-        }
-        if (!missing.empty()) {
-            line += "; still needed: ";
-            for (size_t i = 0; i < missing.size(); ++i) { if (i) line += ", "; line += missing[i]; }
-        }
-        line += ")";
-        break;
-    }
-    default:
-        break;
-    }
-    return line;
+    std::string text = "COMPOSITE - use update_slot with dot path";
+    if (!collected.empty()) text += "; collected: " + joined(collected);
+    if (!missing.empty()) text += "; still needed: " + joined(missing);
+    return text;
 }
 
 std::string GoalState::describeCollectedSlot(const GoalSlot& slot) const {
