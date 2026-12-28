@@ -124,6 +124,11 @@ int main() {
     expect("sys.phone", "zéro six, douze, trente-quatre, cinquante-six", "06123456");
     expect("sys.ordinal", "la deuxième", "2");
     check(value("sys.date", "tomorrow") == "(none)", "a French-only agent doesn't read English dates");
+    // Numbers too big for an int, such as an account's: not a date, and the rest is still read.
+    expect("sys.date", "2026 10 99999999999", "(none)");
+    expect("sys.date", "compte 4111 99999999999 10, demain", "2026-11-03");
+    expect("sys.duration", std::string(400, '9') + " minutes", "(none)");
+    expect("sys.duration", std::string(400, '9') + " minutes, dix minutes", "PT10M");
 
     // How a French reply says them.
     check(french->spokenDate("2026-11-10") == "mardi 10 novembre", "a date: " + french->spokenDate("2026-11-10"));

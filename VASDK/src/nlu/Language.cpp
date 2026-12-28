@@ -520,7 +520,8 @@ std::optional<Language::SaidDate> Language::dateSaidAt(const std::vector<std::st
 }
 
 std::optional<Language::SaidDate> Language::writtenDate(const std::vector<std::string>& words, size_t at) const {
-    if (at + 2 >= words.size() || words[at].size() != 4) return std::nullopt;
+    // The sizes first: a longer number ("2026 10 99999999999") may not fit an int.
+    if (at + 2 >= words.size() || words[at].size() != 4 || words[at + 1].size() > 2 || words[at + 2].size() > 2) return std::nullopt;
     if (!isDigits(words[at]) || !isDigits(words[at + 1]) || !isDigits(words[at + 2])) return std::nullopt;
     const Date date{std::stoi(words[at]), std::stoi(words[at + 1]), std::stoi(words[at + 2])};
     if (!validDate(date.year, date.month, date.day)) return std::nullopt;
@@ -748,6 +749,7 @@ std::vector<Found> Language::dateTimes(const std::vector<std::string>& words, Da
 }
 
 std::vector<Found> Language::durations(const std::vector<std::string>& words) const {
+    constexpr size_t mostAmountDigits = 12;   // a longer number isn't an amount of time, and may not fit in one
     std::vector<Found> result;
     for (size_t i = 0; i < words.size(); ++i) {
         double total = 0;
@@ -760,7 +762,7 @@ std::vector<Found> Language::durations(const std::vector<std::string>& words) co
             if (const auto said = _amounts.at(words, cursor)) {                  // "a", "half an", "a quarter of an"
                 amount = said->first;
                 cursor += said->second;
-            } else if (cursor < words.size() && std::regex_match(words[cursor], _decimal)) {
+            } else if (cursor < words.size() && words[cursor].size() <= mostAmountDigits && std::regex_match(words[cursor], _decimal)) {
                 amount = std::stod(words[cursor]);
                 cursor += 1;
             } else if (const auto number = smallNumber(words, cursor, length)) {
