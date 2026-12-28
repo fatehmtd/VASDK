@@ -71,6 +71,54 @@ long long placeOf(long long value) {
     return place;
 }
 
+// A number as its words are read: "two" "hundred" "twenty" "five" → 225.
+class NumberInWords {
+public:
+    bool started() const { return _started; }
+    long long value() const { return _total + _current; }
+
+    // Whether "a hundred" may come next: not after "five".
+    bool takesOneScale() const { return !_started || _current == 0; }
+    // Whether `scale` may come next: not in "hundred hundred".
+    bool takesScale(long long scale) const { return !_scaleLimit || scale > _scaleLimit || _current != 0; }
+    void multiply(long long scale) {
+        const long long multiplied = std::max<long long>(_current, 1) * scale;
+        if (scale >= 1000) _total += multiplied;
+        _current = scale >= 1000 ? 0 : multiplied;
+        _scaleLimit = scale;
+        _last = 0;
+        _started = true;
+    }
+
+    // Whether `value` is part of this number. "twenty" "five" is: 5 fills the ones of 20. "five five",
+    // "ten five" and "twenty thirty" start a new one. After "hundred", a smaller part.
+    bool takes(long long value) const {
+        if (!_started) return true;
+        if (value == 0) return false;
+        if (_scaleLimit) return value < _scaleLimit;
+        const long long place = placeOf(value) * 10;
+        return _last % place == 0 && _last > place;
+    }
+    void add(long long value) {
+        _current += value;
+        _last = value;
+        _scaleLimit = 0;
+        _started = true;
+    }
+
+private:
+    long long _total = 0;        // the thousands and up, done
+    long long _current = 0;      // the part below the next scale
+    long long _last = 0;         // the last number word; 0 after a scale
+    long long _scaleLimit = 0;   // the scale just said; 0 after a number word
+    bool _started = false;
+};
+
+// A year said after a date ("November 10th 2027"): it replaces the date's, and `end` moves past it.
+void readYear(const std::vector<std::string>& words, size_t& end, Date& date) {
+    if (end < words.size() && words[end].size() == 4 && isDigits(words[end])) date.year = std::stoi(words[end++]);
+}
+
 // A month and day without a year: the next one from today.
 Date upcoming(Date today, int month, int day) {
     Date date{today.year, month, day};
@@ -179,11 +227,21 @@ std::string foldedText(const std::string& text) {
 }
 
 Language::Language(vasdk::nlu::Language pack, std::vector<std::string>* errors) : _pack(std::move(pack)) {
-    auto problem = [&](const std::string& text) {
+    const Problem problem = [&](const std::string& text) {
         if (errors) errors->push_back("language " + quoted(_pack.code()) + ": " + text);
     };
     if (_pack.code().empty()) problem("has no code");
+    readNumbers(problem);
+    readOrdinals(problem);
+    readCalendar(problem);
+    readClock(problem);
+    readDurations();
+    readSingleWords();
+    readSpeaking(problem);
+    readSpeakable();
+}
 
+void Language::readNumbers(const Problem& problem) {
     const auto& numbers = _pack.numbers();
     for (const auto& [phrase, value] : numbers.words()) addPhrase(_numberWords, phrase, value);
     for (const auto& [phrase, value] : numbers.scales()) {
@@ -198,6 +256,10 @@ Language::Language(vasdk::nlu::Language pack, std::vector<std::string>* errors) 
         addPhrase(_digitAliases, phrase, value);
     }
     for (const auto& [phrase, value] : numbers.repeats()) addPhrase(_repeats, phrase, value);
+}
+
+void Language::readOrdinals(const Problem& problem) {
+    const auto& numbers = _pack.numbers();
     for (const auto& [phrase, value] : numbers.ordinals()) addPhrase(_ordinals, phrase, value);
     if (!numbers.ordinal_suffix().empty()) {
         try {
@@ -209,7 +271,9 @@ Language::Language(vasdk::nlu::Language pack, std::vector<std::string>* errors) 
     addPhrases(_ordinalLeads, numbers.ordinal_leads());
     addPhrases(_ordinalTrailers, numbers.ordinal_trailers());
     addPhrases(_articles, _pack.articles());
+}
 
+void Language::readCalendar(const Problem& problem) {
     const auto& calendar = _pack.calendar();
     if (calendar.weekdays_size() != 0 && calendar.weekdays_size() != 7) problem("calendar needs 7 weekdays, Monday first");
     for (int day = 0; day < calendar.weekdays_size(); ++day) {
@@ -228,7 +292,9 @@ Language::Language(vasdk::nlu::Language pack, std::vector<std::string>* errors) 
     addPhrases(_next, calendar.next());
     addPhrases(_coming, calendar.coming());
     addPhrases(_dayOfMonth, calendar.day_of_month());
+}
 
+void Language::readClock(const Problem& problem) {
     const auto& clockWords = _pack.clock();
     addPhrases(_noon, clockWords.noon());
     addPhrases(_midnight, clockWords.midnight());
@@ -245,17 +311,20 @@ Language::Language(vasdk::nlu::Language pack, std::vector<std::string>* errors) 
     }
     addPhrases(_zero, clockWords.zero());
     addPhrases(_minus, clockWords.minus());
+}
 
+void Language::readDurations() {
     const auto& durations = _pack.durations();
     for (const auto& [phrase, seconds] : durations.units()) addPhrase(_durationUnits, phrase, seconds);
     for (const auto& [phrase, amount] : durations.amounts()) addPhrase(_amounts, phrase, amount);
     addPhrases(_andAHalf, durations.and_a_half());
     addPhrases(_durationJoiners, durations.joiners());
+}
 
+void Language::readSingleWords() {
     addPhrases(_emailAt, _pack.emails().at());
     for (const auto& [phrase, symbol] : _pack.emails().symbols())
         if (const auto word = oneWord(phrase); !word.empty()) _emailSymbols[word] = symbol;
-
     for (const auto& phrase : _pack.yes()) addPhrase(_yesNo, phrase, true);
     for (const auto& phrase : _pack.no()) addPhrase(_yesNo, phrase, false);
     for (const auto& word : _pack.negations())
@@ -264,7 +333,9 @@ Language::Language(vasdk::nlu::Language pack, std::vector<std::string>* errors) 
         if (const auto said = oneWord(word); !said.empty()) _stopWords.insert(said);
     for (const auto& [word, letter] : _pack.spelling_alphabet())
         if (const auto said = oneWord(word); !said.empty()) _spelling[said] = letter;
+}
 
+void Language::readSpeaking(const Problem& problem) {
     const auto& speaking = _pack.speaking();
     auto rule = [&](const std::string& condition, std::string text, const std::string& where) {
         std::string parseError;
@@ -284,10 +355,11 @@ Language::Language(vasdk::nlu::Language pack, std::vector<std::string>* errors) 
         problem("replies too_few_digits has " + std::to_string(_pack.replies().too_few_digits_size()) + " forms; plural_rules make " +
                 std::to_string(forms));
     if (speaking.digits_size() != 0 && speaking.digits_size() != 10) problem("speaking needs 10 digits, 0 to 9");
+}
 
-    // Text a voice reads: a date, a phone number, a 24-hour time (not one followed by am or pm).
-    std::string periods;
-    for (const auto* list : {&clockWords.am(), &clockWords.pm()}) {
+void Language::readSpeakable() {
+    std::string periods;   // the ways to write am and pm: "am", "a.m.", "a m"
+    for (const auto* list : {&_pack.clock().am(), &_pack.clock().pm()}) {
         for (const auto& phrase : *list) {
             std::string letters;
             for (const auto& word : flow::entityWords(phrase)) letters += word;
@@ -363,70 +435,33 @@ std::string Language::plural(const std::vector<std::string>& forms, double count
 
 std::optional<long long> Language::wordNumber(const std::vector<std::string>& words, size_t at, size_t& length,
                                               bool scales) const {
-    long long total = 0, current = 0, last = 0, scaleLimit = 0;
-    bool any = false;
-    size_t end = at;
-    auto applyScale = [&](long long scale) {
-        if (scale >= 1000) {
-            total += std::max<long long>(current, 1) * scale;
-            current = 0;
+    NumberInWords number;
+    size_t next = at, end = at;   // `end`: after the last word that is part of the number
+    while (next < words.size()) {
+        const size_t connector = number.started() ? _connectors.length(words, next) : 0;
+        if (connector) {   // "a hundred and two": when a number goes on after it
+            next += connector;
+            if (!_numberWords.length(words, next) && !(scales && _scales.length(words, next))) break;
+            continue;
+        }
+        const size_t one = scales && number.takesOneScale() ? _ones.length(words, next) : 0;   // "a hundred"
+        if (const auto scale = one ? _scales.at(words, next + one) : std::nullopt) {
+            number.multiply(scale->first);
+            next = end = next + one + scale->second;
+        } else if (const auto scale = scales ? _scales.at(words, next) : std::nullopt) {
+            if (!number.takesScale(scale->first)) break;
+            number.multiply(scale->first);
+            next = end = next + scale->second;
         } else {
-            current = std::max<long long>(current, 1) * scale;
+            const auto word = _numberWords.at(words, next);
+            if (!word || !number.takes(word->first)) break;
+            number.add(word->first);
+            next = end = next + word->second;
         }
-        scaleLimit = scale;
-        last = 0;
-        any = true;
-    };
-    for (size_t j = at; j < words.size();) {
-        if (any) {   // "a hundred and two": a connector, when a number goes on after it
-            if (const size_t connector = _connectors.length(words, j)) {
-                const size_t next = j + connector;
-                if (_numberWords.length(words, next) || (scales && _scales.length(words, next))) {
-                    j = next;
-                    continue;
-                }
-                break;
-            }
-        }
-        if (scales) {
-            if (const size_t one = _ones.length(words, j)) {   // "a hundred"
-                if (const auto scale = _scales.at(words, j + one); scale && (!any || current == 0)) {
-                    applyScale(scale->first);
-                    j += one + scale->second;
-                    end = j;
-                    continue;
-                }
-            }
-            if (const auto scale = _scales.at(words, j)) {
-                if (scaleLimit && scale->first <= scaleLimit && current == 0) break;   // "hundred hundred"
-                applyScale(scale->first);
-                j += scale->second;
-                end = j;
-                continue;
-            }
-        }
-        const auto word = _numberWords.at(words, j);
-        if (!word) break;
-        const long long value = word->first;
-        if (any) {
-            if (value == 0) break;
-            if (scaleLimit) {
-                if (value >= scaleLimit) break;            // after "hundred", a smaller part
-            } else {
-                const long long place = placeOf(value) * 10;   // "twenty" "five": 5 fills the ones of 20
-                if (last % place != 0 || last <= place) break;   // "five five", "ten five", "twenty thirty": a new number
-            }
-        }
-        current += value;
-        last = value;
-        scaleLimit = 0;
-        any = true;
-        j += word->second;
-        end = j;
     }
-    if (!any) return std::nullopt;
+    if (!number.started()) return std::nullopt;
     length = end - at;
-    return total + current;
+    return number.value();
 }
 
 std::optional<int> Language::smallNumber(const std::vector<std::string>& words, size_t at, size_t& length) const {
@@ -467,115 +502,102 @@ std::optional<int> Language::ordinalNumber(const std::vector<std::string>& words
 
 std::vector<Found> Language::dates(const std::vector<std::string>& words, Date today) const {
     std::vector<Found> result;
-    auto add = [&](Date date, size_t start, size_t end) { result.push_back(found(iso(date), spokenDate(iso(date)), start, end)); };
-    const bool nextIsComing = _pack.calendar().next_is_coming();
-    for (size_t i = 0; i < words.size(); ++i) {
-        const auto& word = words[i];
-        size_t length = 0;
-        // 2026-11-10, as entityWords() splits it
-        if (word.size() == 4 && isDigits(word) && i + 2 < words.size() && isDigits(words[i + 1]) && isDigits(words[i + 2]) &&
-            validDate(std::stoi(word), std::stoi(words[i + 1]), std::stoi(words[i + 2]))) {
-            add({std::stoi(word), std::stoi(words[i + 1]), std::stoi(words[i + 2])}, i, i + 3);
-            i += 2;
-            continue;
-        }
-        // "today", "tomorrow", "day after tomorrow", "next week"
-        if (const auto relative = _relativeDays.at(words, i)) {
-            add(addDays(today, relative->first), i, i + relative->second);
-            i += relative->second - 1;
-            continue;
-        }
-        // "in two weeks", "in a week", "in 3 days"
-        if (const size_t from = _fromToday.length(words, i)) {
-            const size_t amountAt = i + from;
-            std::optional<int> count;
-            if (const size_t one = _ones.length(words, amountAt)) {
-                count = 1;
-                length = one;
-            } else {
-                count = smallNumber(words, amountAt, length);
-            }
-            const size_t unitAt = amountAt + length;
-            if (count) {
-                const size_t dayUnit = _dayUnits.length(words, unitAt), weekUnit = dayUnit ? 0 : _weekUnits.length(words, unitAt);
-                if (dayUnit || weekUnit) {
-                    add(addDays(today, *count * (dayUnit ? 1 : 7)), i, unitAt + dayUnit + weekUnit);
-                    i = unitAt + dayUnit + weekUnit - 1;
-                    continue;
-                }
-            }
-        }
-        // "next Tuesday" (the Tuesday of next week), "mardi prochain"; "Tuesday", "this Tuesday": the next one from today
-        {
-            bool next = false;
-            size_t before = _next.length(words, i);
-            if (before) next = true;
-            else before = _coming.length(words, i);
-            if (const auto weekday = _weekdays.at(words, i + before)) {
-                size_t end = i + before + weekday->second;
-                if (!before)
-                    if (const size_t after = _next.length(words, end)) {
-                        next = true;
-                        end += after;
-                    }
-                const long todayDays = daysOf(today);
-                const int sundayFirst = (weekday->first + 1) % 7;
-                long ahead = (sundayFirst - weekdayOf(todayDays) + 7) % 7;
-                if (ahead == 0) ahead = 7;
-                if (next && !nextIsComing) {
-                    const long weekStart = todayDays - (weekdayOf(todayDays) + 6) % 7;   // Monday
-                    if (todayDays + ahead < weekStart + 7) ahead += 7;                   // still this week: the one after
-                }
-                add(addDays(today, ahead), i, end);
-                i = end - 1;
-                continue;
-            }
-        }
-        // "November 10th", "nov 10", "November tenth 2027"
-        if (const auto month = _months.at(words, i)) {
-            const size_t dayAt = i + month->second;
-            std::optional<int> day = ordinalNumber(words, dayAt, length);
-            if (!day) day = smallNumber(words, dayAt, length);
-            if (day && validDate(today.year, month->first, *day)) {
-                size_t end = dayAt + length;
-                Date date = upcoming(today, month->first, *day);
-                if (end < words.size() && words[end].size() == 4 && isDigits(words[end])) date.year = std::stoi(words[end++]);
-                add(date, i, end);
-                i = end - 1;
-                continue;
-            }
-        }
-        // "the fifth", "on the fifth", "the 10th of November", "10 November", "le 10 novembre"
-        size_t ordinalAt = i;
-        if (const size_t coming = _coming.length(words, ordinalAt); coming && _articles.length(words, ordinalAt + coming))
-            ordinalAt += coming;
-        ordinalAt += _articles.length(words, ordinalAt);
-        std::optional<int> day = ordinalNumber(words, ordinalAt, length);
-        const bool spelledOrdinal = day.has_value();
-        if (!day) day = smallNumber(words, ordinalAt, length);
-        if (day && *day >= 1 && *day <= 31) {
-            const size_t end = ordinalAt + length;
-            const size_t monthAt = end + _dayOfMonth.length(words, end);
-            if (const auto month = _months.at(words, monthAt); month && validDate(today.year, month->first, *day)) {
-                size_t last = monthAt + month->second;
-                Date date = upcoming(today, month->first, *day);
-                if (last < words.size() && words[last].size() == 4 && isDigits(words[last])) date.year = std::stoi(words[last++]);
-                add(date, i, last);
-                i = last - 1;
-                continue;
-            }
-            if (spelledOrdinal && ordinalAt > i) {   // "the fifth": this month, or next once it's past
-                Date date{today.year, today.month, *day};
-                if (*day < today.day) date = Date{today.month == 12 ? today.year + 1 : today.year, today.month % 12 + 1, *day};
-                if (validDate(date.year, date.month, date.day)) {
-                    add(date, i, end);
-                    i = end - 1;
-                    continue;
-                }
-            }
-        }
+    for (size_t i = 0; i < words.size();) {
+        const auto said = dateSaidAt(words, i, today);
+        if (said) result.push_back(found(iso(said->date), spokenDate(iso(said->date)), i, said->end));
+        i = said ? said->end : i + 1;
     }
     return result;
+}
+
+std::optional<Language::SaidDate> Language::dateSaidAt(const std::vector<std::string>& words, size_t at, Date today) const {
+    if (const auto date = writtenDate(words, at)) return date;
+    if (const auto relative = _relativeDays.at(words, at)) return SaidDate{addDays(today, relative->first), at + relative->second};
+    if (const auto date = dateFromToday(words, at, today)) return date;
+    if (const auto date = weekdayDate(words, at, today)) return date;
+    if (const auto date = monthThenDay(words, at, today)) return date;
+    return dayThenMonth(words, at, today);
+}
+
+std::optional<Language::SaidDate> Language::writtenDate(const std::vector<std::string>& words, size_t at) const {
+    if (at + 2 >= words.size() || words[at].size() != 4) return std::nullopt;
+    if (!isDigits(words[at]) || !isDigits(words[at + 1]) || !isDigits(words[at + 2])) return std::nullopt;
+    const Date date{std::stoi(words[at]), std::stoi(words[at + 1]), std::stoi(words[at + 2])};
+    if (!validDate(date.year, date.month, date.day)) return std::nullopt;
+    return SaidDate{date, at + 3};
+}
+
+std::optional<Language::SaidDate> Language::dateFromToday(const std::vector<std::string>& words, size_t at, Date today) const {
+    const size_t from = _fromToday.length(words, at);
+    if (!from) return std::nullopt;
+    const size_t amountAt = at + from;
+    size_t length = _ones.length(words, amountAt);   // "in a week"
+    const std::optional<int> count = length ? 1 : smallNumber(words, amountAt, length);
+    if (!count) return std::nullopt;
+    const size_t unitAt = amountAt + length;
+    if (const size_t days = _dayUnits.length(words, unitAt)) return SaidDate{addDays(today, *count), unitAt + days};
+    if (const size_t weeks = _weekUnits.length(words, unitAt)) return SaidDate{addDays(today, *count * 7), unitAt + weeks};
+    return std::nullopt;
+}
+
+std::optional<Language::SaidDate> Language::weekdayDate(const std::vector<std::string>& words, size_t at, Date today) const {
+    size_t before = _next.length(words, at);
+    bool next = before > 0;
+    if (!next) before = _coming.length(words, at);
+    const auto weekday = _weekdays.at(words, at + before);
+    if (!weekday) return std::nullopt;
+    size_t end = at + before + weekday->second;
+    if (const size_t after = before ? 0 : _next.length(words, end)) {   // "mardi prochain"
+        next = true;
+        end += after;
+    }
+    const long todayDays = daysOf(today);
+    const int sundayFirst = (weekday->first + 1) % 7;
+    long ahead = (sundayFirst - weekdayOf(todayDays) + 7) % 7;
+    if (ahead == 0) ahead = 7;
+    if (next && !_pack.calendar().next_is_coming()) {
+        const long weekStart = todayDays - (weekdayOf(todayDays) + 6) % 7;   // Monday
+        if (todayDays + ahead < weekStart + 7) ahead += 7;                   // still this week: the one after
+    }
+    return SaidDate{addDays(today, ahead), end};
+}
+
+std::optional<Language::SaidDate> Language::monthThenDay(const std::vector<std::string>& words, size_t at, Date today) const {
+    const auto month = _months.at(words, at);
+    if (!month) return std::nullopt;
+    const size_t dayAt = at + month->second;
+    size_t length = 0;
+    std::optional<int> day = ordinalNumber(words, dayAt, length);
+    if (!day) day = smallNumber(words, dayAt, length);
+    if (!day || !validDate(today.year, month->first, *day)) return std::nullopt;
+    SaidDate said{upcoming(today, month->first, *day), dayAt + length};
+    readYear(words, said.end, said.date);
+    return said;
+}
+
+std::optional<Language::SaidDate> Language::dayThenMonth(const std::vector<std::string>& words, size_t at, Date today) const {
+    size_t dayAt = at;
+    if (const size_t coming = _coming.length(words, dayAt); coming && _articles.length(words, dayAt + coming)) dayAt += coming;
+    dayAt += _articles.length(words, dayAt);
+    size_t length = 0;
+    std::optional<int> day = ordinalNumber(words, dayAt, length);
+    const bool ordinal = day.has_value();
+    if (!day) day = smallNumber(words, dayAt, length);
+    if (!day || *day < 1 || *day > 31) return std::nullopt;
+
+    const size_t end = dayAt + length;
+    const size_t monthAt = end + _dayOfMonth.length(words, end);
+    if (const auto month = _months.at(words, monthAt); month && validDate(today.year, month->first, *day)) {
+        SaidDate said{upcoming(today, month->first, *day), monthAt + month->second};
+        readYear(words, said.end, said.date);
+        return said;
+    }
+    if (!ordinal || dayAt == at) return std::nullopt;
+    // "the fifth": this month, or next once it's past
+    Date date{today.year, today.month, *day};
+    if (*day < today.day) date = Date{today.month == 12 ? today.year + 1 : today.year, today.month % 12 + 1, *day};
+    if (!validDate(date.year, date.month, date.day)) return std::nullopt;
+    return SaidDate{date, end};
 }
 
 size_t Language::period(const std::vector<std::string>& words, size_t at, int& hour) const {
@@ -592,113 +614,124 @@ size_t Language::period(const std::vector<std::string>& words, size_t at, int& h
 
 std::vector<Found> Language::times(const std::vector<std::string>& words) const {
     std::vector<Found> result;
-    for (size_t i = 0; i < words.size(); ++i) {
-        const auto& word = words[i];
+    for (size_t i = 0; i < words.size();) {
         size_t start = i;   // "at 9": the word before is part of it
         for (size_t back = 1; back <= std::min<size_t>(i, 3); ++back)
             if (_at.length(words, i - back) == back) {
                 start = i - back;
                 break;
             }
-        auto add = [&](int hour, int minute, size_t end) {
-            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return false;
-            result.push_back(found(clock(hour, minute), spokenTime(clock(hour, minute)), start, end));
-            i = end - 1;
-            return true;
-        };
-        if (const size_t noon = _noon.length(words, i)) { add(12, 0, i + noon); continue; }
-        if (const size_t midnight = _midnight.length(words, i)) { add(0, 0, i + midnight); continue; }
-        std::smatch parts;
-        if (std::regex_match(word, parts, _writtenTime) && (parts[2].matched || parts[3].length() > 0)) {
-            int hour = std::stoi(parts[1].str());
-            const int minute = parts[2].matched ? std::stoi(parts[2].str()) : 0;
-            const std::vector<std::string> suffix{parts[3].str()};
-            if (suffix[0].empty()) {
-                const size_t taken = period(words, i + 1, hour);
-                add(hour, minute, i + 1 + taken);
-            } else if (period(suffix, 0, hour) == 1 || _hourWords.length(suffix, 0) == 1) {
-                add(hour, minute, i + 1);
-            }
+        const auto said = timeSaidAt(words, i, start < i);
+        if (!said || said->hour < 0 || said->hour > 23 || said->minute < 0 || said->minute > 59) {
+            ++i;
             continue;
         }
-        // "half past three", "quarter to five", "twenty past six"
-        size_t length = 0;
-        std::optional<int> minutes;
-        if (const auto fraction = _fractions.at(words, i)) {
-            minutes = fraction->first;
-            length = fraction->second;
-        } else {
-            minutes = smallNumber(words, i, length);
-        }
-        if (minutes) {
-            const size_t linkAt = i + length;
-            const size_t past = _past.length(words, linkAt), to = past ? 0 : _to.length(words, linkAt);
-            size_t hourLength = 0;
-            if (past || to)
-                if (auto hour = smallNumber(words, linkAt + past + to, hourLength); hour && *hour >= 1 && *hour <= 12) {
-                    int h = *hour, m = *minutes;
-                    if (to) {
-                        h = h == 1 ? 12 : h - 1;
-                        m = 60 - m;
-                    }
-                    size_t end = linkAt + past + to + hourLength;
-                    end += _hourWords.length(words, end);
-                    const size_t taken = period(words, end, h);
-                    add(h, m, end + taken);
-                    continue;
-                }
-        }
-        // "three thirty pm", "9 am", "three o'clock", "at 9", "nine oh five", "trois heures et quart"
-        size_t hourLength = 0;
-        const auto hour = smallNumber(words, i, hourLength);
-        if (!hour || *hour > 23) continue;
-        size_t end = i + hourLength;
-        int h = *hour, minute = 0;
-        bool shaped = start < i;
-        const size_t hourWord = _hourWords.length(words, end);
-        if (hourWord) {
-            end += hourWord;
-            shaped = true;
-        }
-        size_t minuteLength = 0;
-        if (const auto after = _afterHour.at(words, end)) {   // "et quart", "moins le quart"
-            minute = after->first;
-            if (minute < 0) {
-                minute += 60;
-                h = (h + 23) % 24;
-            }
-            end += after->second;
-            shaped = true;
-        } else if (const size_t zero = _zero.length(words, end); zero && end + zero < words.size()) {   // "nine oh five"
-            if (const auto m = smallNumber(words, end + zero, minuteLength); m && *m < 10) {
-                minute = *m;
-                end += zero + minuteLength;
-                shaped = true;
-            }
-        } else if (const size_t to = _minus.length(words, end)) {   // "cinq heures moins dix"
-            std::optional<int> before;
-            if (const auto fraction = _fractions.at(words, end + to)) {
-                before = fraction->first;
-                minuteLength = fraction->second;
-            } else {
-                before = smallNumber(words, end + to, minuteLength);
-            }
-            if (before && *before > 0 && *before < 60) {
-                minute = 60 - *before;
-                h = (h + 23) % 24;
-                end += to + minuteLength;
-            }
-        } else if (const auto m = smallNumber(words, end, minuteLength); m && (*m >= 10 || hourWord) && *m < 60) {   // "three thirty", "trois heures cinq"
-            minute = *m;
-            end += minuteLength;
-            shaped = true;
-        }
-        const size_t taken = period(words, end, h);
-        if (taken) shaped = true;
-        if (!shaped || (taken == 0 && *hour > 12 && minute == 0 && start == i && !hourWord)) continue;
-        add(h, minute, end + taken);
+        const std::string time = clock(said->hour, said->minute);
+        result.push_back(found(time, spokenTime(time), start, said->end));
+        i = said->end;
     }
     return result;
+}
+
+std::optional<Language::SaidTime> Language::timeSaidAt(const std::vector<std::string>& words, size_t at, bool afterAt) const {
+    if (const size_t noon = _noon.length(words, at)) return SaidTime{12, 0, at + noon};
+    if (const size_t midnight = _midnight.length(words, at)) return SaidTime{0, 0, at + midnight};
+    std::smatch parts;
+    if (std::regex_match(words[at], parts, _writtenTime) && (parts[2].matched || parts[3].length() > 0))
+        return writtenTime(words, at, parts);
+    if (const auto time = minutesThenHour(words, at)) return time;
+    return hourThenMinutes(words, at, afterAt);
+}
+
+std::optional<Language::SaidTime> Language::writtenTime(const std::vector<std::string>& words, size_t at, const std::smatch& parts) const {
+    SaidTime time{std::stoi(parts[1].str()), parts[2].matched ? std::stoi(parts[2].str()) : 0, at + 1};
+    const std::vector<std::string> suffix{parts[3].str()};
+    if (suffix[0].empty()) {
+        time.end += period(words, at + 1, time.hour);
+        return time;
+    }
+    if (period(suffix, 0, time.hour) == 1 || _hourWords.length(suffix, 0) == 1) return time;
+    return std::nullopt;
+}
+
+std::optional<int> Language::minutesSaid(const std::vector<std::string>& words, size_t at, size_t& length) const {
+    if (const auto fraction = _fractions.at(words, at)) {
+        length = fraction->second;
+        return fraction->first;
+    }
+    return smallNumber(words, at, length);
+}
+
+std::optional<Language::SaidTime> Language::minutesThenHour(const std::vector<std::string>& words, size_t at) const {
+    size_t minutesLength = 0, hourLength = 0;
+    const auto minutes = minutesSaid(words, at, minutesLength);
+    if (!minutes) return std::nullopt;
+    const size_t linkAt = at + minutesLength;
+    const size_t past = _past.length(words, linkAt), to = past ? 0 : _to.length(words, linkAt);
+    if (!past && !to) return std::nullopt;
+    const size_t hourAt = linkAt + past + to;
+    const auto hour = smallNumber(words, hourAt, hourLength);
+    if (!hour || *hour < 1 || *hour > 12) return std::nullopt;
+
+    SaidTime time{*hour, *minutes, hourAt + hourLength};
+    if (to) {
+        time.hour = *hour == 1 ? 12 : *hour - 1;
+        time.minute = 60 - *minutes;
+    }
+    time.end += _hourWords.length(words, time.end);
+    time.end += period(words, time.end, time.hour);
+    return time;
+}
+
+std::optional<Language::SaidTime> Language::hourThenMinutes(const std::vector<std::string>& words, size_t at, bool afterAt) const {
+    size_t hourLength = 0;
+    const auto hour = smallNumber(words, at, hourLength);
+    if (!hour || *hour > 23) return std::nullopt;
+    SaidTime time{*hour, 0, at + hourLength};
+    const size_t hourWord = _hourWords.length(words, time.end);
+    time.end += hourWord;
+    const bool minutesShowTime = addMinutes(words, time, hourWord > 0);
+    const size_t periodLength = period(words, time.end, time.hour);
+    time.end += periodLength;
+
+    // A number alone isn't a time: something said with it has to show that it is.
+    if (!afterAt && !hourWord && !minutesShowTime && !periodLength) return std::nullopt;
+    if (!periodLength && !afterAt && !hourWord && *hour > 12 && time.minute == 0) return std::nullopt;
+    return time;
+}
+
+bool Language::addMinutes(const std::vector<std::string>& words, SaidTime& time, bool hourWord) const {
+    size_t length = 0;
+    if (const auto after = _afterHour.at(words, time.end)) {   // "et quart", "moins le quart"
+        time.minute = after->first;
+        if (time.minute < 0) {
+            time.minute += 60;
+            time.hour = (time.hour + 23) % 24;
+        }
+        time.end += after->second;
+        return true;
+    }
+    if (const size_t zero = _zero.length(words, time.end); zero && time.end + zero < words.size()) {   // "nine oh five"
+        const auto minute = smallNumber(words, time.end + zero, length);
+        if (!minute || *minute >= 10) return false;
+        time.minute = *minute;
+        time.end += zero + length;
+        return true;
+    }
+    if (const size_t minus = _minus.length(words, time.end)) {   // "cinq heures moins dix"
+        const auto before = minutesSaid(words, time.end + minus, length);
+        if (before && *before > 0 && *before < 60) {
+            time.minute = 60 - *before;
+            time.hour = (time.hour + 23) % 24;
+            time.end += minus + length;
+        }
+        return false;   // "cinq moins dix" is a subtraction, unless something else shows a time
+    }
+    const auto minute = smallNumber(words, time.end, length);   // "three thirty", "trois heures cinq"
+    if (!minute || *minute >= 60 || (*minute < 10 && !hourWord)) return false;
+    time.minute = *minute;
+    time.end += length;
+    return true;
 }
 
 std::vector<Found> Language::dateTimes(const std::vector<std::string>& words, Date today) const {

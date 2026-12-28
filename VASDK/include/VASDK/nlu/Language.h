@@ -5,6 +5,7 @@
 #include "vasdk/nlu/language.pb.h"
 
 #include <algorithm>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -180,6 +181,57 @@ private:
         std::shared_ptr<const flow::Expression> condition;
         std::string text;
     };
+    struct SaidDate {
+        Date date;
+        size_t end;   // the word after it
+    };
+    struct SaidTime {
+        int hour, minute;
+        size_t end;   // the word after it
+    };
+    // Told of each mistake in the pack.
+    using Problem = std::function<void(const std::string&)>;
+
+    // The constructor's parts: each reads some of the pack into the tables below.
+    void readNumbers(const Problem& problem);
+    void readOrdinals(const Problem& problem);
+    void readCalendar(const Problem& problem);
+    void readClock(const Problem& problem);
+    void readDurations();
+    // Emails, yes and no, negations, stop words and the spelling alphabet.
+    void readSingleWords();
+    // How ordinals and plurals are said.
+    void readSpeaking(const Problem& problem);
+    // What speakable() rewrites: a date, a phone number, a 24-hour time (not one followed by am or pm).
+    void readSpeakable();
+
+    // A date that starts at words[at], in any of the forms below.
+    std::optional<SaidDate> dateSaidAt(const std::vector<std::string>& words, size_t at, Date today) const;
+    // "2026-11-10", three words once entityWords() has split it.
+    std::optional<SaidDate> writtenDate(const std::vector<std::string>& words, size_t at) const;
+    // "in two weeks", "in a week", "in 3 days".
+    std::optional<SaidDate> dateFromToday(const std::vector<std::string>& words, size_t at, Date today) const;
+    // "Tuesday", "this Tuesday": the next one from today. "next Tuesday", "mardi prochain": next week's.
+    std::optional<SaidDate> weekdayDate(const std::vector<std::string>& words, size_t at, Date today) const;
+    // "November 10th", "nov 10", "November tenth 2027".
+    std::optional<SaidDate> monthThenDay(const std::vector<std::string>& words, size_t at, Date today) const;
+    // "the 10th of November", "10 November", "le 10 novembre"; "the fifth", "on the fifth" without a month.
+    std::optional<SaidDate> dayThenMonth(const std::vector<std::string>& words, size_t at, Date today) const;
+
+    // A time that starts at words[at], in any of the forms below; its hour or minute may be out of
+    // range. `afterAt`: "at" comes before it.
+    std::optional<SaidTime> timeSaidAt(const std::vector<std::string>& words, size_t at, bool afterAt) const;
+    // "3:30", "15h30", "3pm": `parts` are _writtenTime's.
+    std::optional<SaidTime> writtenTime(const std::vector<std::string>& words, size_t at, const std::smatch& parts) const;
+    // "half past three", "quarter to five", "twenty past six".
+    std::optional<SaidTime> minutesThenHour(const std::vector<std::string>& words, size_t at) const;
+    // "three thirty pm", "9 am", "three o'clock", "at 9", "nine oh five", "trois heures et quart".
+    std::optional<SaidTime> hourThenMinutes(const std::vector<std::string>& words, size_t at, bool afterAt) const;
+    // The minutes said after an hour, added to `time`; whether they show that it is a time.
+    // `hourWord`: a word like "o'clock" came between.
+    bool addMinutes(const std::vector<std::string>& words, SaidTime& time, bool hourWord) const;
+    // "quarter", "twenty"; `length`: the words it took.
+    std::optional<int> minutesSaid(const std::vector<std::string>& words, size_t at, size_t& length) const;
     // am or pm after a time: the words it took, and the hour changed.
     size_t period(const std::vector<std::string>& words, size_t at, int& hour) const;
     // The number of words of number words at words[at] ("twenty five"); `scales`: "a hundred and two" too.
