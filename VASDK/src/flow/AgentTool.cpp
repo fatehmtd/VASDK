@@ -541,7 +541,7 @@ int Evaluation::readSweep(const std::string& sweep) {
                  : name == "keyword_words"  ? &_keywordWords
                  : name == "chat_min_share" ? &_chatMinShares
                                             : nullptr;
-    if (equals == std::string::npos || !values) {
+    if (equals == std::string::npos || equals + 1 == sweep.size() || !values) {
         std::fprintf(stderr, "--sweep %s: min_confidence, keyword_words or chat_min_share=<value>,<value>...\n", sweep.c_str());
         return 2;
     }

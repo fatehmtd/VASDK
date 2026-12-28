@@ -604,6 +604,9 @@ if(VASDK_BUILD_TESTS)
         # An agent's barge_in_decision: a part's, a page's, the agent's
         vasdk_add_gtest(vasdk_barge_in_agent LABEL unit SOURCES tests/barge_in_agent_test.cpp LIBRARIES VASDK)
 
+        # vasdk_agentc's command line
+        vasdk_add_gtest(vasdk_agent_tool LABEL unit SOURCES tests/agent_tool_test.cpp LIBRARIES VASDK)
+
         add_executable(vasdk_speech_style_test tests/speech_style_test.cpp)
         target_link_libraries(vasdk_speech_style_test PRIVATE VASDK)
         add_test(NAME vasdk_speech_style COMMAND vasdk_speech_style_test)
