@@ -133,6 +133,9 @@ public:
     /** Numbers in digits ("25", "2.5") or words ("twenty five", "a hundred and two") → "25", "102";
      *  "five five" is two. `decimals`: "2.5" and "two point five" too. */
     virtual std::vector<Found> numbers(const std::vector<std::string>& words, bool decimals) const;
+    /** Four-digit numbers said in pairs, as years are: "twenty twelve" → "2012", "nineteen oh five" →
+     *  "1905". None in a language that doesn't (numbers.said_in_pairs). */
+    virtual std::vector<Found> pairedNumbers(const std::vector<std::string>& words) const;
     /** Runs of digits written or said one by one ("five five five", "double four"), or in pairs
      *  ("zéro six, douze, trente quatre"), of `fewest` to `most`. */
     virtual std::vector<Found> digitRuns(const std::vector<std::string>& words, size_t fewest, size_t most) const;

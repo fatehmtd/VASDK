@@ -79,7 +79,7 @@ message PatternEntity {
 // The values of `base` that also meet these constraints.
 message DerivedEntity {
   string base = 1;               // "@sys.integer", "@sys.number", or a list or pattern entity
-  optional double min = 2;       // numbers
+  optional double min = 2;       // numbers; from 1000 up, also said in pairs: "twenty twelve" (language.proto)
   optional double max = 3;
   string condition = 4;          // an expression on $value: "$value != 'tire_repair'"
 }

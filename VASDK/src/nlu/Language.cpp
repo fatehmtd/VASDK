@@ -925,6 +925,27 @@ std::vector<Found> Language::numbers(const std::vector<std::string>& words, bool
     return result;
 }
 
+std::vector<Found> Language::pairedNumbers(const std::vector<std::string>& words) const {
+    std::vector<Found> result;
+    if (!_pack.numbers().said_in_pairs()) return result;
+    for (size_t i = 0; i < words.size(); ++i) {
+        size_t length = 0, secondLength = 0;
+        const auto first = smallNumber(words, i, length);
+        if (!first || *first < 10 || *first > 99) continue;
+        const size_t next = i + length;
+        auto second = smallNumber(words, next, secondLength);
+        if (next + 1 < words.size() && digit(words[next]) == '0' && digit(words[next + 1])) {   // "oh five"
+            second = *digit(words[next + 1]) - '0';
+            secondLength = 2;
+        } else if (!second || *second < 10 || *second > 99) {
+            continue;
+        }
+        const auto text = std::to_string(*first * 100 + *second);
+        result.push_back(found(text, text, i, next + secondLength));
+    }
+    return result;
+}
+
 std::vector<Found> Language::digitRuns(const std::vector<std::string>& words, size_t fewest, size_t most) const {
     std::vector<Found> result;
     for (size_t i = 0; i < words.size();) {

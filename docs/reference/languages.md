@@ -45,7 +45,7 @@ Copy `en-US.txtpb` and change it; `language_test.cpp` uses [a French pack](../..
 
 | Section | Holds |
 |---|---|
-| `numbers` | Number words with their values, scales (`hundred`, `mille`), connectors (`and`, `et`), the decimal point word, digit aliases (`oh`), repeats (`double`), ordinals and their written suffix (`st\|nd\|rd\|th`). |
+| `numbers` | Number words with their values, scales (`hundred`, `mille`), connectors (`and`, `et`), the decimal point word, digit aliases (`oh`), repeats (`double`), ordinals and their written suffix (`st\|nd\|rd\|th`), and whether years are said as two numbers (`said_in_pairs`). |
 | `calendar` | 7 weekdays (Monday first) and 12 months, each with its spellings. Days from today ("tomorrow": 1, "day after tomorrow": 2), "in" + days or weeks, "next" and "this" around a weekday, "of" between day and month. |
 | `clock` | noon, midnight, am and pm phrases, "at", hour words (`o'clock`, `heures`, `h`), fractions before the hour ("half past"), phrases after it ("et quart": 15, "moins le quart": -15), `minus` ("cinq heures moins dix"). |
 | `durations` | Units in seconds, amounts before a unit ("half an": 0.5), "and a half". |
@@ -58,7 +58,7 @@ Copy `en-US.txtpb` and change it; `language_test.cpp` uses [a French pack](../..
 | `replies` | The engine's own replies: not understood, a tool failed, a slot's answer not read, "say yes or no", the slot question (`{slot}`), too few digits (`{count}`, one form per plural), a param already at its bound (`at_limit`, `{value}`), a value it refuses (`out_of_range`, `{min}` and `{max}`). |
 | `speaking` | Formats with placeholders: date (`{weekday}, {month} {day_ordinal}`), time (`{hour}:{minute} {period}`), whole hour, date and time. Also 12 or 24 hours, am and pm, ordinal suffixes, plural rules, duration units, list separators, and digit names for phone numbers read one by one. |
 
-**Numbers.** Words follow each other while each fills a smaller place: "twenty" "five" is 25, while "five" "five" is two numbers. A scale multiplies what comes before it: "two hundred and five" is 205. Where a language builds numbers some other way, list the phrase with its value: "soixante dix": 70, "quatre vingt": 80. A language that writes compounds as one word lists each one ("einundzwanzig": 21). Phone numbers can be said digit by digit or in pairs ("zéro six, douze, trente-quatre").
+**Numbers.** Words follow each other while each fills a smaller place: "twenty" "five" is 25, while "five" "five" is two numbers. A scale multiplies what comes before it: "two hundred and five" is 205. Where a language builds numbers some other way, list the phrase with its value: "soixante dix": 70, "quatre vingt": 80. A language that writes compounds as one word lists each one ("einundzwanzig": 21). Phone numbers can be said digit by digit or in pairs ("zéro six, douze, trente-quatre"). With `said_in_pairs`, "twenty twelve" is 2012 and "nineteen oh five" 1905, only for an entity derived from numbers with a `min` of 1000 or more; elsewhere they stay two numbers.
 
 **Rules.** Plural forms and ordinal suffixes are expressions over `$n`, in the flow language. English has one rule, `"$n = 1"`, so 2 forms: "1 day", "2 days", "0 days". French has `"$n < 2"`, so 0 is singular. A language with 3 forms has 2 rules:
 

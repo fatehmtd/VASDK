@@ -461,8 +461,15 @@ std::optional<EntityMatch> EntityCatalog::templateMatch(const std::string& name,
 std::vector<EntityMatch> EntityCatalog::derivedMatches(const vasdk::nlu::EntityType& entity, const Search& search) const {
     const auto& derived = entity.derived();
     const auto condition = _conditions.find(entity.name());
+    const std::string base = withoutAt(derived.base());
+    auto candidates = matches(base, search);
+    if ((base == "sys.integer" || base == "sys.number") && derived.min() >= 1000) {   // a year: "twenty twelve"
+        auto pairs = converted(base, _languages->each([&](const nlu::Language& language) { return language.pairedNumbers(search.words); }),
+                               search.words, Kind::Number);
+        candidates.insert(candidates.end(), std::make_move_iterator(pairs.begin()), std::make_move_iterator(pairs.end()));
+    }
     std::vector<EntityMatch> found;
-    for (auto& match : matches(withoutAt(derived.base()), search)) {
+    for (auto& match : candidates) {
         if (match.value.kind_case() == Value::kNumberValue) {
             if (derived.has_min() && match.value.number_value() < derived.min()) continue;
             if (derived.has_max() && match.value.number_value() > derived.max()) continue;
