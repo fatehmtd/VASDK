@@ -1099,6 +1099,21 @@ const vasdk::flow::Route* FlowRuntime::matchRoute() {
     return fallback;
 }
 
+std::string FlowRuntime::intentByRules(const std::string& text) const {
+    FlowRuntime trial = *this;
+    if (!started() || _ended) {   // where the next turn begins
+        trial._position = _agent->startPage();
+        trial._form.reset();
+        trial._ended = false;
+    }
+    trial._understandingProvider.reset();
+    trial._entityExtractor.reset();
+    trial._inputText = text;
+    trial._understood.reset();
+    const auto* route = trial.matchRoute();
+    return route ? route->intent() : std::string();
+}
+
 bool FlowRuntime::asksFreeText() const {
     const auto* slot = formActive() ? askedSlot() : nullptr;
     return slot && slot->type() == vasdk::goal::Slot::STRING && slot->entity().empty() && slot->values().empty();

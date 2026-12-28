@@ -472,6 +472,32 @@ int main() {
         dialog->stop();
         recorder->stop();
     }
+    // Resumed with another request, when the whole would only get the same answer again.
+    {
+        auto helpful = compile(R"(
+          start_flow: "main"
+          intents { name: "help" examples: ["what can you do"] }
+          intents { name: "repair" examples: ["repair"] }
+          flows { name: "main" start_page: "welcome"
+            pages { name: "welcome" routes { intent: "help" steps { say { text: "Repairs." } } }
+                                    routes { intent: "repair" steps { say { text: "Which car?" } } } } }
+        )");
+        auto dialog = std::make_shared<flow::DialogProcessor>(helpful);
+        auto recorder = std::make_shared<Recorder>();
+        dialog->setDownstream(recorder);
+        recorder->initialize();
+        recorder->start();
+        dialog->initialize();
+        dialog->start();
+        dialog->processFrame(userTurn("what can you do for me"), pipeline::FlowDirection::DOWNSTREAM);
+        dialog->processFrame(userTurn("what can you do for me today", true), pipeline::FlowDirection::DOWNSTREAM);
+        dialog->processFrame(userTurn("what can you do for me today let's do a repair please", true), pipeline::FlowDirection::DOWNSTREAM);
+        const auto texts = recorder->settled();
+        check(texts.size() == 3 && texts[1].text == "Repairs." && texts[2].text == "Which car?",
+              "[resumed] more of the same is answered whole, another request on its own");
+        dialog->stop();
+        recorder->stop();
+    }
     // Turns the LLM takes aren't the agent's misses: no max-reprompts handoff behind the LLM's back.
     {
         auto patient = compile(R"(

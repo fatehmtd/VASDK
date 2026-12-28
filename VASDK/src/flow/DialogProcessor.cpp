@@ -503,19 +503,38 @@ void DialogProcessor::takeUserTurn(const std::shared_ptr<transport::UserTurnFram
     post([this, turn, privateAnswer = _privateAnswer, number] { answerTurn(turn, privateAnswer, number); });
 }
 
+// The turn's words. Resumed, the conversation goes back to before the previous turn and the whole
+// is answered; but when that would only get the previous answer again and the new words ask for
+// something else, they are answered on their own.
+std::string DialogProcessor::wordsToAnswer(const transport::UserTurnFrame& turn) {
+    if (!turn.replacesPrevious) return turn.text;
+    std::string whole = turn.text;
+    if (!_lastTurnText.empty() && turn.text.rfind(_lastTurnText + " ", 0) == 0) {
+        const std::string added = turn.text.substr(_lastTurnText.size() + 1);
+        whole = _lastAnswered + " " + added;
+        const std::string addedIntent = _lastIntent.empty() ? std::string() : _conversation.intentByRules(added);
+        if (!addedIntent.empty() && addedIntent != _lastIntent && _beforeLastTurn.intentByRules(whole) == _lastIntent) return added;
+    }
+    _conversation = _beforeLastTurn;
+    return whole;
+}
+
 // On the conversation's thread.
 void DialogProcessor::answerTurn(const std::shared_ptr<transport::UserTurnFrame>& turn, bool privateAnswer, uint64_t number) {
     _answering = number;
     _answeringTurnId = turn->turnId;
-    if (turn->replacesPrevious) _conversation = _beforeLastTurn;
+    const std::string words = wordsToAnswer(*turn);
     _beforeLastTurn = _conversation;
     const bool confirming = _conversation.awaitsConfirmation();
     const auto started = std::chrono::steady_clock::now();
     _conversation.setLlmHasConversation(_languageModelTookLastTurn && _passUnmatchedTurns);
-    auto reply = _conversation.handleText(turn->text);
+    auto reply = _conversation.handleText(words);
+    _lastTurnText = turn->text;
+    _lastAnswered = words;
+    _lastIntent = reply.intent;
     _flowMetrics.turns.increment();
     _flowMetrics.turnMs.observe(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
-    spdlog::info("[Dialog] \"{}\" → {} on {}/{}", privateAnswer ? maskValue(turn->text) : redact(turn->text, reply.sensitiveValues),
+    spdlog::info("[Dialog] \"{}\" → {} on {}/{}", privateAnswer ? maskValue(words) : redact(words, reply.sensitiveValues),
                  reply.matched ? "route " + reply.intent + (reply.toLlm ? " → LLM" : "") : "not understood",
                  _conversation.flowName(), _conversation.pageName());
     // Not understood, or a route that hands the turn to the LLM (target LLM). A private answer never goes

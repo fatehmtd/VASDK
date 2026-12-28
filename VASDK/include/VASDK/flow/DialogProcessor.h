@@ -27,7 +27,9 @@ namespace flow {
  * The start page's greeting is spoken once the assistant is listening (at start when always on,
  * else on the wake word or button) and someone is there to hear it (setConnected), and again
  * after the conversation ended. When the caller leaves, the next one starts a new conversation.
- * A turn the user resumed (UserTurnFrame::replacesPrevious) undoes the previous one first.
+ * A turn the user resumed (UserTurnFrame::replacesPrevious) undoes the previous one first, unless
+ * the new words ask for something else and the whole would only get the previous answer again
+ * ("What can you do?" "Book a repair."): then they are a turn of their own.
  * After a question has played, silence for the page's no_input_ms raises no-input
  * (FlowRuntime::handleNoInput); the user starting to speak cancels it.
  * Each reply also goes upstream as a FollowUpListenFrame, for how long AgentStateProcessor keeps
@@ -143,6 +145,7 @@ private:
     void post(std::function<void()> task);
     void deliver(Reply reply, std::shared_ptr<transport::Frame> turn = nullptr, bool mayPassOn = false, bool fromTrigger = false);
     void answerTurn(const std::shared_ptr<transport::UserTurnFrame>& turn, bool privateAnswer, uint64_t number);
+    std::string wordsToAnswer(const transport::UserTurnFrame& turn);
     void noteWhoAnswers(Reply& reply, bool passOn);
     void conversationLoop();
     void prepare(FlowRuntime& conversation);
@@ -162,6 +165,9 @@ private:
     // Used only on the conversation's thread.
     FlowRuntime _conversation;
     FlowRuntime _beforeLastTurn;   // restored when the user resumes the last turn
+    std::string _lastTurnText;     // the last user turn as it came, with any words before it
+    std::string _lastAnswered;     // and the words of it that were answered
+    std::string _lastIntent;       // and the intent they were answered for
     std::shared_ptr<const CompiledAgent> _agent;
     ToolCaller _toolCaller;
     std::shared_ptr<const nlu::NluProvider> _understandingProvider;

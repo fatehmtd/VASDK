@@ -149,6 +149,9 @@ public:
 
     /** A form has been read back and waits for a yes. */
     bool awaitsConfirmation() const { return _form && _form->awaitingConfirmation; }
+    /** The intent of the route the agent's rules alone would take for `text` now; "" for none.
+     *  Nothing happens: no step runs, and no tool, model or LLM is asked. */
+    std::string intentByRules(const std::string& text) const;
 
     bool started() const { return _position.valid(); }
     bool ended() const { return _ended; }
