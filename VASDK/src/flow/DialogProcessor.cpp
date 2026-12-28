@@ -91,9 +91,10 @@ public:
     const std::string name;
     const google::protobuf::Struct payload;
 };
+} // namespace
 
 // A reply from the conversation's thread, spoken on the processor's own.
-class ReplyFrame : public transport::Frame {
+class DialogProcessor::ReplyFrame : public transport::Frame {
 public:
     transport::FrameType getType() const override { return transport::FrameType::CONTROL; }
     std::shared_ptr<transport::Frame> clone() const override { return std::make_shared<ReplyFrame>(*this); }
@@ -105,7 +106,6 @@ public:
     bool fromTrigger = false;                  // a trigger's; with nothing to say, it changes nothing
     uint64_t turnId = 0;                       // the UserTurnFrame::turnId it answers; 0: none
 };
-} // namespace
 
 DialogProcessor::DialogProcessor(std::shared_ptr<const CompiledAgent> agent)
     : _conversation(agent), _beforeLastTurn(agent), _agent(agent) {
@@ -127,12 +127,12 @@ void DialogProcessor::prepare(FlowRuntime& conversation) {
     conversation.setChatMinShare(_chatMinShare);
     conversation.setContextSource(_contextSource);
     if (_toolCaller) conversation.setToolCaller(_toolCaller);
-    if (_nlu) conversation.setNlu(_nlu);
+    if (_understandingProvider) conversation.setNlu(_understandingProvider);
     if (_embeddings) conversation.setEmbeddings(_embeddings);
     if (_entityExtractor) conversation.setEntityExtractor(_entityExtractor);
     conversation.setExactRules(_exactRules);
-    if (_llm) conversation.setLlm(_llm);
-    conversation.setLlmProfiles(_llmProfiles);
+    if (_languageModel) conversation.setLlm(_languageModel);
+    conversation.setLlmProfiles(_languageModelProfiles);
     conversation.setInterrupted([this] { return _givenUpBefore.load() > _answering; });
     conversation.setFillerSink([this](const Reply& sofar) {
         auto frame = std::make_shared<ReplyFrame>();
@@ -263,10 +263,10 @@ void DialogProcessor::deliver(Reply reply, std::shared_ptr<transport::Frame> tur
     enqueueFrame(frame, pipeline::FlowDirection::DOWNSTREAM);
 }
 
-void DialogProcessor::arm(Timer& timer, int ms) {
+void DialogProcessor::arm(Timer& timer, int milliseconds) {
     std::lock_guard<std::mutex> lock(_timerMutex);
     ++timer.generation;
-    timer.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+    timer.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(milliseconds);
     _timerChanged.notify_all();
 }
 
@@ -356,20 +356,20 @@ void DialogProcessor::setContextSource(FlowRuntime::ContextSource source) {
 
 void DialogProcessor::setNlu(std::shared_ptr<const nlu::NluProvider> provider,
                              std::shared_ptr<const nlu::EmbeddingNluProvider> embeddings) {
-    _nlu = std::move(provider);
+    _understandingProvider = std::move(provider);
     _embeddings = std::move(embeddings);
     prepare(_conversation);
     prepare(_beforeLastTurn);
 }
 
 void DialogProcessor::setLlm(std::shared_ptr<const llm::Completion> completion) {
-    _llm = std::move(completion);
+    _languageModel = std::move(completion);
     prepare(_conversation);
     prepare(_beforeLastTurn);
 }
 
 void DialogProcessor::setLlmProfiles(std::map<std::string, std::shared_ptr<const llm::Completion>> profiles) {
-    _llmProfiles = std::move(profiles);
+    _languageModelProfiles = std::move(profiles);
     prepare(_conversation);
     prepare(_beforeLastTurn);
 }
@@ -397,198 +397,228 @@ void DialogProcessor::processFrame(std::shared_ptr<transport::Frame> frame, pipe
         pushUpstream(frame);
         return;
     }
-    if (frame->getType() == transport::FrameType::TRANSCRIPTION) {
+    switch (frame->getType()) {
+    case transport::FrameType::TRANSCRIPTION:
         if (_privateAnswer) std::static_pointer_cast<transport::TranscriptionFrame>(frame)->sensitive = true;
         pushDownstream(frame);
-        return;
+        break;
+    case transport::FrameType::USER_TURN:
+        takeUserTurn(std::static_pointer_cast<transport::UserTurnFrame>(frame));
+        break;
+    case transport::FrameType::AGENT_STATE:
+        pushDownstream(frame);
+        followAgentState(static_cast<const transport::AgentStateFrame&>(*frame));
+        break;
+    default:
+        handleControlFrame(frame);
     }
-    auto sayReply = [this](const ReplyFrame& ready) {
-        _noInputMs = ready.noInputMs;
-        if (ready.mayPassOn && _passUnmatchedTurns) {
-            _flowMetrics.passedToLlm.increment();
-            // The LLM a route named answers it (llm_profile); otherwise the conversation's own.
-            if (auto turn = std::dynamic_pointer_cast<transport::UserTurnFrame>(ready.turn)) turn->llmProfile = ready.reply.llmProfile;
-            pushDownstream(ready.turn);
-            return;
-        }
-        if (ready.reply.endsSession) _greetingPending = true;   // on the next activation or caller
-        // What it answers, for the LLM to know of later turns; not an answer to a private question.
-        const auto turn = std::dynamic_pointer_cast<transport::UserTurnFrame>(ready.turn);
-        speak(ready.reply, false, ready.turnId, turn && !_privateAnswer ? turn->text : std::string());
-    };
+}
+
+// This processor's own frames: what another thread asked for, or a timer that fired.
+void DialogProcessor::handleControlFrame(const std::shared_ptr<transport::Frame>& frame) {
     if (auto replaced = dynamic_cast<const transport::TurnReplacedFrame*>(frame.get())) {
         // Ahead of the stale turn's reply when it overtook its handling: that reply goes unsaid.
         _replacedTurns.push_back(replaced->turnId);
         if (_replacedTurns.size() > 16) _replacedTurns.pop_front();
         pushDownstream(frame);
-        return;
-    }
-    if (auto ready = std::dynamic_pointer_cast<ReplyFrame>(frame)) {
-        if (ready->turnId != 0 &&
-            std::find(_replacedTurns.begin(), _replacedTurns.end(), ready->turnId) != _replacedTurns.end()) {
-            spdlog::info("[Dialog] turn {} was replaced: its reply is dropped", ready->turnId);
-            return;
-        }
-        if (ready->filler) {
-            speak(ready->reply, true, ready->turnId);
-            return;
-        }
-        // A trigger queued or dropped: the conversation is where it was.
-        if (ready->fromTrigger && ready->reply.text.empty() && !ready->reply.expectsReply && !ready->reply.endsSession) return;
-        // An IMMEDIATE trigger while a reply plays: that reply is cut off, as by the cancel button,
-        // and this one said once it is (TTS drops text that comes before the interrupt resolves).
-        if (ready->reply.cutsIn && _replyPlaying && _interrupter && _agentState == transport::AgentState::SPEAKING) {
-            spdlog::info("[Dialog] an immediate trigger cuts off the reply playing");
-            _cutIn = ready;
-            _interrupter();
-            return;
-        }
-        sayReply(*ready);
-        return;
-    }
-    if (frame->getType() == transport::FrameType::USER_TURN) {
-        disarmNoInput();
-        disarm(_inactivity);
-        _nextInactivity = 0;
-        _greetingPending = false;   // the user spoke first: their words are routed on the start page
-        const bool privateAnswer = _privateAnswer;
-        // A resumed turn: the one it replaces, if it's still waiting for the LLM, stops waiting.
-        const uint64_t number = ++_turnsSeen;
-        if (static_cast<const transport::UserTurnFrame&>(*frame).replacesPrevious) _givenUpBefore = number;
-        post([this, frame, privateAnswer, number] {
-            _answering = number;
-            const auto& turn = static_cast<const transport::UserTurnFrame&>(*frame);
-            _answeringTurnId = turn.turnId;
-            if (turn.replacesPrevious) _conversation = _beforeLastTurn;
-            _beforeLastTurn = _conversation;
-            const auto started = std::chrono::steady_clock::now();
-            _conversation.setLlmHasConversation(_llmTookLastTurn && _passUnmatchedTurns);
-            auto reply = _conversation.handleText(turn.text);
-            _flowMetrics.turns.increment();
-            _flowMetrics.turnMs.observe(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
-            spdlog::info("[Dialog] \"{}\" → {} on {}/{}", privateAnswer ? maskValue(turn.text) : redact(turn.text, reply.sensitiveValues),
-                         reply.matched ? "route " + reply.intent + (reply.toLlm ? " → LLM" : "") : "not understood",
-                         _conversation.flowName(), _conversation.pageName());
-            // Not understood, or a route that hands the turn to the LLM (target LLM); a private answer never goes to one.
-            const bool mayPassOn = (!reply.matched || reply.toLlm) && !privateAnswer;
-            // The LLM takes the turn: the agent's miss (its count, a no-match or max-reprompts handler) never happened.
-            const bool passOn = mayPassOn && _passUnmatchedTurns;
-            if (passOn) _conversation = _beforeLastTurn;
-            // A route's llm_profile keeps the conversation with that LLM: a quiz's answers, nothing
-            // understood, go to the profile that asked the question, until a route answers a turn.
-            if (passOn && reply.toLlm) _llmProfile = reply.llmProfile;
-            else if (!passOn && !reply.intent.empty()) _llmProfile.clear();
-            if (passOn) reply.llmProfile = _llmProfile;
-            // The LLM keeps the conversation until the agent takes a route ("You're welcome." doesn't).
-            if (passOn || !reply.intent.empty()) _llmTookLastTurn = passOn;
-            deliver(std::move(reply), frame, mayPassOn);
-        });
-        return;
-    }
-    if (auto noInput = dynamic_cast<const NoInputFrame*>(frame.get())) {
-        {
-            std::lock_guard<std::mutex> lock(_timerMutex);
-            if (noInput->generation != _noInput.generation) return;   // moved on since it fired
-        }
-        post([this] {
-            _beforeLastTurn = _conversation;
-            _conversation.setLlmHasConversation(_llmTookLastTurn && _passUnmatchedTurns);
-            auto reply = _conversation.handleNoInput();
-            spdlog::info("[Dialog] no input → {} on {}/{}", reply.event, _conversation.flowName(), _conversation.pageName());
-            deliver(std::move(reply));
-        });
-        return;
-    }
-    if (auto inactivity = dynamic_cast<const InactivityFrame*>(frame.get())) {
-        {
-            std::lock_guard<std::mutex> lock(_timerMutex);
-            if (inactivity->generation != _inactivity.generation) return;
-        }
-        if (_nextInactivity >= _inactivityTriggers.size()) return;
-        const std::string name = _inactivityTriggers[_nextInactivity++].first;
-        post([this, name] { deliver(_conversation.fireTrigger(name), nullptr, false, true); });
-        return;
-    }
-    if (dynamic_cast<const TickFrame*>(frame.get())) {
-        arm(_tick, 1000);
-        const bool betweenTurns = !_replyPlaying && !_userSpeaking && _agentState != transport::AgentState::THINKING &&
-                                  _agentState != transport::AgentState::SPEAKING;
-        post([this, betweenTurns] {
-            auto reply = _conversation.checkTriggers(betweenTurns);
-            keepTriggerState();
-            if (!reply.triggers.empty()) deliver(std::move(reply), nullptr, false, true);
-        });
-        return;
-    }
-    if (auto trigger = std::dynamic_pointer_cast<TriggerFrame>(frame)) {
-        // Between turns: no reply playing or on its way, and the user isn't speaking.
-        const bool betweenTurns = !_replyPlaying && !_userSpeaking && _agentState != transport::AgentState::THINKING &&
-                                  _agentState != transport::AgentState::SPEAKING;
-        post([this, trigger, betweenTurns] {
+    } else if (auto ready = std::dynamic_pointer_cast<ReplyFrame>(frame)) {
+        takeReply(ready);
+    } else if (auto noInput = dynamic_cast<const NoInputFrame*>(frame.get())) {
+        if (isCurrent(_noInput, noInput->generation)) answerNoInput();
+    } else if (auto inactivity = dynamic_cast<const InactivityFrame*>(frame.get())) {
+        if (isCurrent(_inactivity, inactivity->generation)) fireNextInactivityTrigger();
+    } else if (dynamic_cast<const TickFrame*>(frame.get())) {
+        checkTimedTriggers();
+    } else if (auto trigger = std::dynamic_pointer_cast<TriggerFrame>(frame)) {
+        post([this, trigger, betweenTurns = betweenTurns()] {
             deliver(_conversation.fireTrigger(trigger->name, trigger->payload, betweenTurns), nullptr, false, true);
         });
-        return;
-    }
-    if (auto choice = dynamic_cast<const ChoiceFrame*>(frame.get())) {
-        disarmNoInput();
-        _greetingPending = false;
-        post([this, index = choice->index] {
-            _beforeLastTurn = _conversation;
-            auto reply = _conversation.selectChoice(index);
-            spdlog::info("[Dialog] choice {} → {} on {}/{}", index, reply.matched ? "route " + reply.intent : "not understood",
-                         _conversation.flowName(), _conversation.pageName());
-            deliver(std::move(reply));
-        });
-        return;
-    }
-    if (auto param = std::dynamic_pointer_cast<SessionParamFrame>(frame)) {
+    } else if (auto choice = dynamic_cast<const ChoiceFrame*>(frame.get())) {
+        takeChoice(choice->index);
+    } else if (auto param = std::dynamic_pointer_cast<SessionParamFrame>(frame)) {
         post([this, param] {
             std::string error;
             if (!_conversation.setSessionParam(param->name, param->value, &error)) spdlog::error("[Dialog] {}", error);
         });
-        return;
-    }
-    if (auto entityValues = std::dynamic_pointer_cast<EntityValuesFrame>(frame)) {
+    } else if (auto entityValues = std::dynamic_pointer_cast<EntityValuesFrame>(frame)) {
         post([this, entityValues] {
             std::string error;
             if (!_conversation.setEntityValues(entityValues->name, entityValues->values, &error)) spdlog::error("[Dialog] {}", error);
         });
-        return;
-    }
-    auto startOver = [this] {
-        disarmNoInput();
-        giveUpTurns();
-        post([this, number = _turnsSeen.load()] {
-            _answering = number;
-            _conversation = FlowRuntime(_agent);
-            prepare(_conversation);
-            _beforeLastTurn = _conversation;
-        });
-        _greetingPending = true;
-        _privateAnswer = false;
-        _awaitingAnswer = false;
-        _cutIn.reset();
-    };
-    if (dynamic_cast<const RestartFrame*>(frame.get())) {
+    } else if (dynamic_cast<const RestartFrame*>(frame.get())) {
         startOver();
+    } else if (auto connection = dynamic_cast<const ConnectionFrame*>(frame.get())) {
+        changeConnection(connection->connected);
+    }
+}
+
+// A reply is ready: said, unless its turn was replaced or it has to cut off the one playing first.
+void DialogProcessor::takeReply(const std::shared_ptr<ReplyFrame>& ready) {
+    if (ready->turnId != 0 &&
+        std::find(_replacedTurns.begin(), _replacedTurns.end(), ready->turnId) != _replacedTurns.end()) {
+        spdlog::info("[Dialog] turn {} was replaced: its reply is dropped", ready->turnId);
         return;
     }
-    if (auto connection = dynamic_cast<const ConnectionFrame*>(frame.get())) {
-        if (connection->connected == _connected) return;
-        _connected = connection->connected;
-        if (!_connected) {
-            // The caller left: whoever connects next starts a new conversation.
-            spdlog::info("[Dialog] Disconnected - the next conversation starts over");
-            startOver();
-        }
-        greetIfReady();
+    if (ready->filler) {
+        speak(ready->reply, true, ready->turnId);
         return;
     }
-    pushDownstream(frame);
-    const auto& state = static_cast<const transport::AgentStateFrame&>(*frame);
+    // A trigger queued or dropped: the conversation is where it was.
+    if (ready->fromTrigger && ready->reply.text.empty() && !ready->reply.expectsReply && !ready->reply.endsSession) return;
+    // An IMMEDIATE trigger while a reply plays: that reply is cut off, as by the cancel button,
+    // and this one said once it is (TTS drops text that comes before the interrupt resolves).
+    if (ready->reply.cutsIn && _replyPlaying && _interrupter && _agentState == transport::AgentState::SPEAKING) {
+        spdlog::info("[Dialog] an immediate trigger cuts off the reply playing");
+        _cutIn = ready;
+        _interrupter();
+        return;
+    }
+    sayReply(*ready);
+}
+
+// Speaks a reply, or passes its turn on to the LLM when that may answer it.
+void DialogProcessor::sayReply(const ReplyFrame& ready) {
+    _noInputMs = ready.noInputMs;
+    const auto turn = std::dynamic_pointer_cast<transport::UserTurnFrame>(ready.turn);
+    if (ready.mayPassOn && _passUnmatchedTurns) {
+        _flowMetrics.passedToLlm.increment();
+        // The LLM a route named answers it (llm_profile); otherwise the conversation's own.
+        if (turn) turn->llmProfile = ready.reply.llmProfile;
+        pushDownstream(ready.turn);
+        return;
+    }
+    if (ready.reply.endsSession) _greetingPending = true;   // on the next activation or caller
+    // What it answers, for the LLM to know of later turns; not an answer to a private question.
+    speak(ready.reply, false, ready.turnId, turn && !_privateAnswer ? turn->text : std::string());
+}
+
+void DialogProcessor::takeUserTurn(const std::shared_ptr<transport::UserTurnFrame>& turn) {
+    disarmNoInput();
+    disarm(_inactivity);
+    _nextInactivity = 0;
+    _greetingPending = false;   // the user spoke first: their words are routed on the start page
+    // A resumed turn: the one it replaces, if it's still waiting for the LLM, stops waiting.
+    const uint64_t number = ++_turnsSeen;
+    if (turn->replacesPrevious) _givenUpBefore = number;
+    post([this, turn, privateAnswer = _privateAnswer, number] { answerTurn(turn, privateAnswer, number); });
+}
+
+// On the conversation's thread.
+void DialogProcessor::answerTurn(const std::shared_ptr<transport::UserTurnFrame>& turn, bool privateAnswer, uint64_t number) {
+    _answering = number;
+    _answeringTurnId = turn->turnId;
+    if (turn->replacesPrevious) _conversation = _beforeLastTurn;
+    _beforeLastTurn = _conversation;
+    const auto started = std::chrono::steady_clock::now();
+    _conversation.setLlmHasConversation(_languageModelTookLastTurn && _passUnmatchedTurns);
+    auto reply = _conversation.handleText(turn->text);
+    _flowMetrics.turns.increment();
+    _flowMetrics.turnMs.observe(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+    spdlog::info("[Dialog] \"{}\" → {} on {}/{}", privateAnswer ? maskValue(turn->text) : redact(turn->text, reply.sensitiveValues),
+                 reply.matched ? "route " + reply.intent + (reply.toLlm ? " → LLM" : "") : "not understood",
+                 _conversation.flowName(), _conversation.pageName());
+    // Not understood, or a route that hands the turn to the LLM (target LLM); a private answer never goes to one.
+    const bool mayPassOn = (!reply.matched || reply.toLlm) && !privateAnswer;
+    noteWhoAnswers(reply, mayPassOn && _passUnmatchedTurns);
+    deliver(std::move(reply), turn, mayPassOn);
+}
+
+// Whether the LLM takes the turn (`passOn`) or the agent does, and with which profile. On the
+// conversation's thread.
+void DialogProcessor::noteWhoAnswers(Reply& reply, bool passOn) {
+    // The LLM takes the turn: the agent's miss (its count, a no-match or max-reprompts handler) never happened.
+    if (passOn) _conversation = _beforeLastTurn;
+    // A route's llm_profile keeps the conversation with that LLM: a quiz's answers, nothing
+    // understood, go to the profile that asked the question, until a route answers a turn.
+    if (passOn && reply.toLlm) _languageModelProfile = reply.llmProfile;
+    else if (!passOn && !reply.intent.empty()) _languageModelProfile.clear();
+    if (passOn) reply.llmProfile = _languageModelProfile;
+    // The LLM keeps the conversation until the agent takes a route ("You're welcome." doesn't).
+    if (passOn || !reply.intent.empty()) _languageModelTookLastTurn = passOn;
+}
+
+void DialogProcessor::answerNoInput() {
+    post([this] {
+        _beforeLastTurn = _conversation;
+        _conversation.setLlmHasConversation(_languageModelTookLastTurn && _passUnmatchedTurns);
+        auto reply = _conversation.handleNoInput();
+        spdlog::info("[Dialog] no input → {} on {}/{}", reply.event, _conversation.flowName(), _conversation.pageName());
+        deliver(std::move(reply));
+    });
+}
+
+void DialogProcessor::fireNextInactivityTrigger() {
+    if (_nextInactivity >= _inactivityTriggers.size()) return;
+    const std::string name = _inactivityTriggers[_nextInactivity++].first;
+    post([this, name] { deliver(_conversation.fireTrigger(name), nullptr, false, true); });
+}
+
+// Each second: the schedule and context_change triggers that are due.
+void DialogProcessor::checkTimedTriggers() {
+    arm(_tick, 1000);
+    post([this, betweenTurns = betweenTurns()] {
+        auto reply = _conversation.checkTriggers(betweenTurns);
+        keepTriggerState();
+        if (!reply.triggers.empty()) deliver(std::move(reply), nullptr, false, true);
+    });
+}
+
+void DialogProcessor::takeChoice(int index) {
+    disarmNoInput();
+    _greetingPending = false;
+    post([this, index] {
+        _beforeLastTurn = _conversation;
+        auto reply = _conversation.selectChoice(index);
+        spdlog::info("[Dialog] choice {} → {} on {}/{}", index, reply.matched ? "route " + reply.intent : "not understood",
+                     _conversation.flowName(), _conversation.pageName());
+        deliver(std::move(reply));
+    });
+}
+
+void DialogProcessor::startOver() {
+    disarmNoInput();
+    giveUpTurns();
+    post([this, number = _turnsSeen.load()] {
+        _answering = number;
+        _conversation = FlowRuntime(_agent);
+        prepare(_conversation);
+        _beforeLastTurn = _conversation;
+    });
+    _greetingPending = true;
+    _privateAnswer = false;
+    _awaitingAnswer = false;
+    _cutIn.reset();
+}
+
+void DialogProcessor::changeConnection(bool connected) {
+    if (connected == _connected) return;
+    _connected = connected;
+    if (!_connected) {
+        // The caller left: whoever connects next starts a new conversation.
+        spdlog::info("[Dialog] Disconnected - the next conversation starts over");
+        startOver();
+    }
+    greetIfReady();
+}
+
+// Whether a fired timer still counts: false once it was armed again or disarmed.
+bool DialogProcessor::isCurrent(const Timer& timer, uint64_t generation) {
+    std::lock_guard<std::mutex> lock(_timerMutex);
+    return generation == timer.generation;
+}
+
+// No reply playing or on its way, and the user isn't speaking.
+bool DialogProcessor::betweenTurns() const {
+    return !_replyPlaying && !_userSpeaking && _agentState != transport::AgentState::THINKING &&
+           _agentState != transport::AgentState::SPEAKING;
+}
+
+// What the agent's state means for the conversation: timers, the greeting, replies that waited.
+void DialogProcessor::followAgentState(const transport::AgentStateFrame& state) {
     _agentState = state.currentState;
+    const bool replyEnded = state.transition == transport::AgentStateTransition::SYNTHESIS_COMPLETED;
     // The flow's reply played to its end, or the user cut it off.
-    if (state.transition == transport::AgentStateTransition::SYNTHESIS_COMPLETED) {
+    if (replyEnded) {
         _replyPlaying = false;
     } else if (state.transition == transport::AgentStateTransition::BARGE_IN_INTERRUPT && _replyPlaying) {
         _replyPlaying = false;
@@ -596,32 +626,39 @@ void DialogProcessor::processFrame(std::shared_ptr<transport::Frame> frame, pipe
     }
     if (state.transition == transport::AgentStateTransition::USER_STARTED_SPEAKING) _userSpeaking = true;
     else if (state.currentState != transport::AgentState::LISTENING) _userSpeaking = false;
-    if (state.transition == transport::AgentStateTransition::SYNTHESIS_COMPLETED && !_greetingPending) {
+    if (replyEnded && !_greetingPending) {
         armInactivity();
-        post([this] {   // a trigger that waited for this reply to end
-            auto reply = _conversation.deliverQueued();
-            if (!reply.triggers.empty()) deliver(std::move(reply), nullptr, false, true);
-        });
+        deliverQueuedTriggers();
     }
-    // A question has finished playing: wait for an answer. Anything else stops waiting.
-    if (state.transition == transport::AgentStateTransition::SYNTHESIS_COMPLETED &&
-        state.currentState == transport::AgentState::LISTENING && _awaitingAnswer) {
-        if (_noInputMs > 0) armNoInput(_noInputMs);
-    } else if (state.transition != transport::AgentStateTransition::FOLLOW_UP_WINDOW_CLOSED ||
-               state.currentState != transport::AgentState::LISTENING) {
-        disarmNoInput();
-    }
+    waitForAnswer(state);
     // Activated (at start when always on, else by the wake word or button): greet if it's due.
     if (state.previousState == transport::AgentState::IDLE && state.currentState == transport::AgentState::LISTENING)
         greetIfReady();
     // The reply an IMMEDIATE trigger cut off has stopped (or played out first): the trigger's turn.
-    if (_cutIn && (state.transition == transport::AgentStateTransition::INTERRUPT_RESOLVED ||
-                   state.transition == transport::AgentStateTransition::SYNTHESIS_COMPLETED)) {
-        const auto cutIn = std::static_pointer_cast<ReplyFrame>(std::move(_cutIn));
+    if (_cutIn && (replyEnded || state.transition == transport::AgentStateTransition::INTERRUPT_RESOLVED)) {
+        const auto cutIn = std::move(_cutIn);
         _cutIn.reset();
         disarmNoInput();
         disarm(_inactivity);
         sayReply(*cutIn);
+    }
+}
+
+// The triggers that waited for the reply to end.
+void DialogProcessor::deliverQueuedTriggers() {
+    post([this] {
+        auto reply = _conversation.deliverQueued();
+        if (!reply.triggers.empty()) deliver(std::move(reply), nullptr, false, true);
+    });
+}
+
+// A question has finished playing: wait for an answer. Anything else stops waiting.
+void DialogProcessor::waitForAnswer(const transport::AgentStateFrame& state) {
+    const bool listening = state.currentState == transport::AgentState::LISTENING;
+    if (state.transition == transport::AgentStateTransition::SYNTHESIS_COMPLETED && listening && _awaitingAnswer) {
+        if (_noInputMs > 0) armNoInput(_noInputMs);
+    } else if (state.transition != transport::AgentStateTransition::FOLLOW_UP_WINDOW_CLOSED || !listening) {
+        disarmNoInput();
     }
 }
 
@@ -649,49 +686,58 @@ void DialogProcessor::speak(const Reply& reply, bool filler, uint64_t turnId, co
     }
     if (reply.text.empty()) return;
     _replyPlaying = true;
+    if (!filler) announceListening(reply);
+    // A frame per part: a part that can't be interrupted, or has SSML, is spoken on its own.
+    for (size_t i = 0; i < reply.segments.size(); ++i) {
+        auto text = partOf(reply, i);
+        text->turnId = turnId;
+        if (text->isFinal && !filler) text->answers = heard;
+        pushDownstream(text);
+    }
+}
+
+// Tells the stages before this one how long to listen after the reply, and how.
+void DialogProcessor::announceListening(const Reply& reply) {
     // How long the mic stays open after this reply: the agent's own setting, and at least until
     // the no-input reprompt of a question.
     auto window = std::make_shared<transport::FollowUpListenFrame>();
     window->listenMs = reply.followUpListenMs;
     if (const int noInputMs = reply.expectsReply ? _noInputMs : 0; noInputMs > 0)
         window->atLeastMs = noInputMs + noInputReplyMarginMs;
-    if (!filler) pushUpstream(window);
-    if (!filler) {   // how to listen for the answer; a reply that asks nothing resets it
-        auto policy = std::make_shared<transport::TurnPolicyFrame>();
-        using TurnEnd = transport::TurnPolicyFrame::TurnEnd;
-        const auto turnEnd = reply.expectsReply ? reply.expectation.turn_end() : vasdk::flow::Expectation::NORMAL;
-        policy->turnEnd = turnEnd == vasdk::flow::Expectation::PATIENT ? TurnEnd::Patient
-                        : turnEnd == vasdk::flow::Expectation::SNAPPY  ? TurnEnd::Snappy
-                                                                        : TurnEnd::Normal;
-        if (reply.expectsReply) policy->hints.assign(reply.expectation.hints().begin(), reply.expectation.hints().end());
-        policy->privateAnswer = _privateAnswer;
-        pushUpstream(policy);
-    }
-    // A frame per part: a part that can't be interrupted, or has SSML, is spoken on its own.
-    const auto& segments = reply.segments;
-    for (size_t i = 0; i < segments.size(); ++i) {
-        auto text = std::make_shared<transport::TextFrame>();
-        text->text = i == 0 ? segments[i].text : " " + segments[i].text;   // listeners join the parts as they come
-        text->ssml = segments[i].ssml;
-        text->interruptible = segments[i].interruptible;
-        if (segments[i].bargeInDecision)   // the same order: transport::BargeInDecisionMode
-            text->bargeInDecision = static_cast<transport::BargeInDecisionMode>(*segments[i].bargeInDecision);
-        text->voice = segments[i].voice;
-        text->speed = segments[i].speed;
-        text->language = _agent->languages().speaking().code();
-        text->isFinal = i + 1 == segments.size();
-        text->sourceId = getName();
-        text->sensitiveValues = reply.sensitiveValues;
-        text->turnId = turnId;
-        if (text->isFinal) {
-            if (!filler) text->answers = heard;
-            text->isExpecting = reply.expectsReply;
-            for (const auto& choice : reply.choices) text->choices.push_back({choice.label, choice.value});
-            if (reply.ui.fields_size() > 0) (void)google::protobuf::util::MessageToJsonString(reply.ui, &text->uiJson);
-            text->expectBytes = reply.expectation.SerializeAsString();
-        }
-        pushDownstream(text);
-    }
+    pushUpstream(window);
+    // How to listen for the answer; a reply that asks nothing resets it.
+    auto policy = std::make_shared<transport::TurnPolicyFrame>();
+    using TurnEnd = transport::TurnPolicyFrame::TurnEnd;
+    const auto turnEnd = reply.expectsReply ? reply.expectation.turn_end() : vasdk::flow::Expectation::NORMAL;
+    policy->turnEnd = turnEnd == vasdk::flow::Expectation::PATIENT ? TurnEnd::Patient
+                    : turnEnd == vasdk::flow::Expectation::SNAPPY  ? TurnEnd::Snappy
+                                                                    : TurnEnd::Normal;
+    if (reply.expectsReply) policy->hints.assign(reply.expectation.hints().begin(), reply.expectation.hints().end());
+    policy->privateAnswer = _privateAnswer;
+    pushUpstream(policy);
+}
+
+// The reply's part at `index`, to be spoken; the last one carries the choices, UI and what's expected.
+std::shared_ptr<transport::TextFrame> DialogProcessor::partOf(const Reply& reply, size_t index) const {
+    const auto& segment = reply.segments[index];
+    auto text = std::make_shared<transport::TextFrame>();
+    text->text = index == 0 ? segment.text : " " + segment.text;   // listeners join the parts as they come
+    text->ssml = segment.ssml;
+    text->interruptible = segment.interruptible;
+    if (segment.bargeInDecision)   // the same order: transport::BargeInDecisionMode
+        text->bargeInDecision = static_cast<transport::BargeInDecisionMode>(*segment.bargeInDecision);
+    text->voice = segment.voice;
+    text->speed = segment.speed;
+    text->language = _agent->languages().speaking().code();
+    text->isFinal = index + 1 == reply.segments.size();
+    text->sourceId = getName();
+    text->sensitiveValues = reply.sensitiveValues;
+    if (!text->isFinal) return text;
+    text->isExpecting = reply.expectsReply;
+    for (const auto& choice : reply.choices) text->choices.push_back({choice.label, choice.value});
+    if (reply.ui.fields_size() > 0) (void)google::protobuf::util::MessageToJsonString(reply.ui, &text->uiJson);
+    text->expectBytes = reply.expectation.SerializeAsString();
+    return text;
 }
 
 } // namespace flow
