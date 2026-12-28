@@ -55,7 +55,8 @@ public:
     void processFrame(std::shared_ptr<transport::Frame> frame, pipeline::FlowDirection direction) override;
 
     /** With an LLM after this stage: turns no route understands go on to it instead of the
-     *  not-understood reply. Thread-safe. */
+     *  not-understood reply. Not while a form waits for a yes to its read-back: the question is
+     *  asked again, since the LLM can't confirm it and may say it did. Thread-safe. */
     void setPassUnmatchedTurns(bool pass) { _passUnmatchedTurns = pass; }
     using ReplyObserver = std::function<void(const Reply& reply, const FlowRuntime& conversation)>;
     /** Called with every reply (page changes, tool calls, the end of the conversation) and where

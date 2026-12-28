@@ -509,6 +509,7 @@ void DialogProcessor::answerTurn(const std::shared_ptr<transport::UserTurnFrame>
     _answeringTurnId = turn->turnId;
     if (turn->replacesPrevious) _conversation = _beforeLastTurn;
     _beforeLastTurn = _conversation;
+    const bool confirming = _conversation.awaitsConfirmation();
     const auto started = std::chrono::steady_clock::now();
     _conversation.setLlmHasConversation(_languageModelTookLastTurn && _passUnmatchedTurns);
     auto reply = _conversation.handleText(turn->text);
@@ -517,8 +518,9 @@ void DialogProcessor::answerTurn(const std::shared_ptr<transport::UserTurnFrame>
     spdlog::info("[Dialog] \"{}\" → {} on {}/{}", privateAnswer ? maskValue(turn->text) : redact(turn->text, reply.sensitiveValues),
                  reply.matched ? "route " + reply.intent + (reply.toLlm ? " → LLM" : "") : "not understood",
                  _conversation.flowName(), _conversation.pageName());
-    // Not understood, or a route that hands the turn to the LLM (target LLM); a private answer never goes to one.
-    const bool mayPassOn = (!reply.matched || reply.toLlm) && !privateAnswer;
+    // Not understood, or a route that hands the turn to the LLM (target LLM). A private answer never goes
+    // to one, nor does what isn't a yes or no to a read-back: it can't confirm, and may say it did.
+    const bool mayPassOn = ((!reply.matched && !confirming) || reply.toLlm) && !privateAnswer;
     noteWhoAnswers(reply, mayPassOn && _passUnmatchedTurns);
     deliver(std::move(reply), turn, mayPassOn);
 }

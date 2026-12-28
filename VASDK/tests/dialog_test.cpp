@@ -442,6 +442,36 @@ int main() {
         dialog->stop();
         recorder->stop();
     }
+    // A form read back waits for a yes: other words don't go to the LLM, which would say it's done.
+    {
+        auto form = compile(R"(
+          start_flow: "main"
+          intents { name: "book" examples: ["book"] }
+          goals { name: "booking" require_confirmation: true confirm: "Book it for $form.day?"
+                  slots { name: "day" values: ["monday", "tuesday"] type: ENUM prompt: "Which day?" } }
+          flows { name: "main" start_page: "welcome"
+            pages { name: "welcome" routes { intent: "book" target: "booking" } }
+            pages { name: "booking" form { goal: "booking" }
+                    routes { condition: "$form.confirmed" steps { say { text: "Booked." } } } } }
+        )");
+        check(form != nullptr, "the form agent compiles");
+        auto dialog = std::make_shared<flow::DialogProcessor>(form);
+        auto recorder = std::make_shared<Recorder>();
+        dialog->setPassUnmatchedTurns(true);
+        dialog->setDownstream(recorder);
+        recorder->initialize();
+        recorder->start();
+        dialog->initialize();
+        dialog->start();
+        for (const char* words : {"book", "monday", "oh the name is solid snake", "yes"})
+            dialog->processFrame(userTurn(words), pipeline::FlowDirection::DOWNSTREAM);
+        const auto texts = recorder->settled();
+        check(recorder->turns == 0, "[confirm] nothing goes to the LLM at a read-back");
+        check(texts.size() == 4 && contains(texts[1].text, "Book it for monday?") && contains(texts[2].text, "Book it for monday?") &&
+                  texts[3].text == "Booked.", "[confirm] the question is asked again, and a yes still counts");
+        dialog->stop();
+        recorder->stop();
+    }
     // Turns the LLM takes aren't the agent's misses: no max-reprompts handoff behind the LLM's back.
     {
         auto patient = compile(R"(

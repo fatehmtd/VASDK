@@ -147,6 +147,9 @@ public:
      */
     Reply selectChoice(int index);
 
+    /** A form has been read back and waits for a yes. */
+    bool awaitsConfirmation() const { return _form && _form->awaitingConfirmation; }
+
     bool started() const { return _position.valid(); }
     bool ended() const { return _ended; }
     std::string flowName() const;
