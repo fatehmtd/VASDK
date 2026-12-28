@@ -11,7 +11,6 @@
 
 #include <google/protobuf/util/json_util.h>
 #include <algorithm>
-#include <array>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -28,7 +27,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <type_traits>
 #include <string>
 #include <vector>
 
@@ -241,17 +239,544 @@ void print(const va::flow::Reply& reply, const va::flow::FlowRuntime& conversati
     }
 }
 
-} // namespace
+// The models a command was given (--llm, --engine-config), and how an agent understands with them:
+// its rules (exact with a sentence encoder), the encoder, then the LLM. Tests and evals wait for
+// the LLM's answer (no time limit), so results don't depend on how fast the network is.
+class Models {
+public:
+    using Agent = std::shared_ptr<const CompiledAgent>;
+    struct Settings {   // the engine config's `understanding`
+        float minConfidence = 0.55f;
+        float keywordWords = 6.0f;
+        float chatMinShare = 0.25f;
+    };
 
-int runAgentTool(int argc, char** argv, std::shared_ptr<const FlowRegistry> registry, const engine::ProviderRegistry* providers) {
-    const std::string program = argc > 0 ? std::filesystem::path(argv[0]).filename().string() : "vasdk_agentc";
-    auto usage = [&program] { return flow::usage(program); };
-    auto load = [&registry](const std::string& path, bool showWarnings) { return flow::load(path, showWarnings, registry); };
-    spdlog::set_level(spdlog::level::warn);
+    // Takes the flags out of `arguments`. 0, or the exit code when one is wrong or a model doesn't load.
+    int take(std::vector<std::string>& arguments, const engine::ProviderRegistry* providers);
+
+    const std::shared_ptr<const llm::Completion>& completion() const { return _completion; }
+    const Settings& settings() const { return _settings; }
+    // What understands, for the user: "exact rules, minilm, llm; entities by gliner".
+    std::string stagesText() const;
+
+    std::shared_ptr<const nlu::NluProvider> rulesOf(const Agent& agent) const { return _encoder ? agent->exactRules() : agent->rules(); }
+    // Null without a sentence encoder.
+    std::shared_ptr<const nlu::EmbeddingNluProvider> embeddingsOf(const Agent& agent) const;
+    // Null without an entity model.
+    std::shared_ptr<const nlu::EntityExtractor> extractorOf(const Agent& agent) const;
+    // The stages one after another; `asked` is the LLM, null for none.
+    std::shared_ptr<const nlu::NluProvider> understander(const Agent& agent, std::shared_ptr<const nlu::EmbeddingNluProvider> embeddings,
+                                                         std::shared_ptr<const llm::Completion> asked, const Settings& settings) const;
+    // Gives a conversation these models; null when there are none.
+    FlowTestSetup setupFor(const Agent& agent) const;
+
+private:
+    int load(const vasdk::engine::EngineConfig& config, const std::string& program, const engine::ProviderRegistry* providers);
+    int loadEntityModel(const vasdk::engine::ProviderSpec& spec, const engine::ProviderContext& context,
+                        const engine::ProviderRegistry* providers);
+
+    std::shared_ptr<const llm::Completion> _completion;
+    std::shared_ptr<const nlu::SentenceEncoder> _encoder;
+    std::shared_ptr<const nlu::EntityExtractor> _providedExtractor;   // a provider's (gliner): every agent's
+    std::string _entityModel;                                         // its id; "llm" and "tagger" need no provider
+    Settings _settings;
+};
+
+// A provider the engine config names; null, with the reason on stderr, when there is none.
+template <class Interface>
+std::shared_ptr<const Interface> provided(const char* what, const vasdk::engine::ProviderSpec& spec, const engine::ProviderContext& context,
+                                          const engine::ProviderRegistry* providers) {
+    if (!providers) {
+        std::fprintf(stderr, "%s %s: this tool has no providers (an app's own tool, such as garage_agentc, has them)\n", what,
+                     spec.id().c_str());
+        return nullptr;
+    }
+    std::string reason;
+    auto provider = providers->create<Interface>(spec, context, &reason);
+    if (!provider) std::fprintf(stderr, "%s %s: %s\n", what, spec.id().c_str(), reason.c_str());
+    return provider;
+}
+
+int Models::take(std::vector<std::string>& arguments, const engine::ProviderRegistry* providers) {
+    std::string error;
+    _completion = takeLlmFlags(arguments, &error);
+    const auto config = error.empty() ? takeEngineConfig(arguments, &error) : std::nullopt;
+    if (!error.empty()) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 2;
+    }
+    return config ? load(*config, arguments[0], providers) : 0;
+}
+
+int Models::load(const vasdk::engine::EngineConfig& config, const std::string& program, const engine::ProviderRegistry* providers) {
+    const engine::ProviderContext context{config.models_dir().empty() ? modelsNear(program) : config.models_dir(), {}, 0, nullptr};
+    if (const auto& spec = config.providers().sentence_encoder(); !spec.id().empty()) {
+        _encoder = provided<nlu::SentenceEncoder>("sentence_encoder", spec, context, providers);
+        if (!_encoder) return 1;
+    }
+    if (const int code = loadEntityModel(config.providers().entity_model(), context, providers)) return code;
+    const auto& understanding = config.understanding();
+    if (understanding.has_min_confidence()) _settings.minConfidence = understanding.min_confidence();
+    if (understanding.has_keyword_words()) _settings.keywordWords = understanding.keyword_words();
+    if (understanding.has_chat_min_share()) _settings.chatMinShare = understanding.chat_min_share();
+    return 0;
+}
+
+int Models::loadEntityModel(const vasdk::engine::ProviderSpec& spec, const engine::ProviderContext& context,
+                            const engine::ProviderRegistry* providers) {
+    _entityModel = spec.id();
+    if (_entityModel == "llm" && !_completion) {
+        std::fprintf(stderr, "entity_model llm needs --llm\n");
+        return 2;
+    }
+    if (_entityModel == "tagger" && !_encoder) {
+        std::fprintf(stderr, "entity_model tagger needs a sentence_encoder\n");
+        return 2;
+    }
+    if (_entityModel.empty() || _entityModel == "llm" || _entityModel == "tagger") return 0;
+    _providedExtractor = provided<nlu::EntityExtractor>("entity_model", spec, context, providers);
+    return _providedExtractor ? 0 : 1;
+}
+
+std::string Models::stagesText() const {
+    std::string text = _encoder ? "exact rules, " + _encoder->name() : "rules";
+    if (_completion) text += ", llm";
+    if (!_entityModel.empty()) text += "; entities by " + _entityModel;
+    return text;
+}
+
+std::shared_ptr<const nlu::EmbeddingNluProvider> Models::embeddingsOf(const Agent& agent) const {
+    return _encoder ? std::make_shared<nlu::EmbeddingNluProvider>(_encoder, agent->definition().intents()) : nullptr;
+}
+
+std::shared_ptr<const nlu::EntityExtractor> Models::extractorOf(const Agent& agent) const {
+    if (_entityModel == "llm") return std::make_shared<nlu::LlmEntityExtractor>(_completion, 0);
+    if (_entityModel != "tagger") return _providedExtractor;
+    std::vector<std::string> examples;
+    for (const auto& intent : agent->definition().intents()) {   // at most 64 each, as a session trains it
+        const auto some = plainExamples({intent.examples().begin(), intent.examples().end()}, mostEncodedExamples);
+        examples.insert(examples.end(), some.begin(), some.end());
+    }
+    auto tagger = std::make_shared<nlu::TaggerEntityExtractor>(_encoder, agent->entities().modelLabels(), examples);
+    return tagger->trained() ? tagger : nullptr;
+}
+
+std::shared_ptr<const nlu::NluProvider> Models::understander(const Agent& agent, std::shared_ptr<const nlu::EmbeddingNluProvider> embeddings,
+                                                             std::shared_ptr<const llm::Completion> asked, const Settings& settings) const {
+    std::vector<std::shared_ptr<const nlu::NluProvider>> stages{rulesOf(agent)};
+    if (embeddings) stages.push_back(std::move(embeddings));
+    if (asked) stages.push_back(std::make_shared<nlu::LlmNluProvider>(std::move(asked), agent->definition().intents(), 0));
+    if (stages.size() == 1) return stages.front();
+    return std::make_shared<nlu::CascadeNluProvider>(std::move(stages), settings.minConfidence, settings.keywordWords);
+}
+
+FlowTestSetup Models::setupFor(const Agent& agent) const {
+    if (!_completion && !_encoder && _entityModel.empty()) return nullptr;
+    const auto embeddings = embeddingsOf(agent);
+    return [nlu = understander(agent, embeddings, _completion, _settings), completion = _completion, embeddings, extractor = extractorOf(agent),
+            exact = _encoder != nullptr, chatMinShare = _settings.chatMinShare](FlowRuntime& conversation) {
+        conversation.setNlu(nlu);
+        if (completion) conversation.setLlm(completion);
+        if (embeddings) conversation.setEmbeddings(embeddings);
+        if (extractor) conversation.setEntityExtractor(extractor);
+        conversation.setExactRules(exact);
+        conversation.setChatMinShare(chatMinShare);
+    };
+}
+
+// A command as it was typed: vasdk_agentc <command> <agent> <operands>.
+struct CommandLine {
+    std::string program;
+    std::string agentPath;
+    std::vector<std::string> operands;
+    std::shared_ptr<const FlowRegistry> registry;
+    Models models;
+
+    std::shared_ptr<const CompiledAgent> load(bool showWarnings = false) const { return flow::load(agentPath, showWarnings, registry); }
+    int usage() const { return flow::usage(program); }
+};
+
+int lintAgent(const CommandLine& line) {
+    if (isPhraseSetPack(line.agentPath)) return lintPack(line.agentPath);
+    const auto agent = line.load(true);
+    if (!agent) return 1;
+    const auto& definition = agent->definition();
+    int pages = 0;
+    for (const auto& flow : definition.flows()) pages += flow.pages_size();
+    std::printf("%s: ok (%d flows, %d pages, %d intents, %d entities)\n", line.agentPath.c_str(), definition.flows_size(), pages,
+                definition.intents_size(), definition.entity_types_size());
+    return 0;
+}
+
+// The collisions among the warnings a compiled agent gave.
+void printCollisions(const std::vector<std::string>& warnings) {
+    int found = 0;
+    for (const auto& warning : warnings) {
+        if (warning.rfind("intents ", 0) != 0) continue;
+        std::printf("%s\n", warning.c_str());
+        ++found;
+    }
+    std::printf("%d collision(s)\n", found);
+}
+
+int expandExamples(const CommandLine& line) {
+    std::vector<std::string> wanted;   // intents; empty for all
+    bool collisions = false;
+    for (const auto& operand : line.operands) {
+        if (operand == "--collisions") collisions = true;
+        else wanted.push_back(operand);
+    }
+    std::string error;
+    std::vector<std::string> warnings;
+    const auto agent = CompiledAgent::load(line.agentPath, &error, &warnings, line.registry);
+    if (!agent) {
+        std::fprintf(stderr, "%s: %s\n", line.agentPath.c_str(), error.c_str());
+        return 1;
+    }
+    if (collisions) {
+        printCollisions(warnings);
+        return 0;
+    }
+    for (const auto& intent : agent->definition().intents()) {
+        if (!wanted.empty() && std::find(wanted.begin(), wanted.end(), intent.name()) == wanted.end()) continue;
+        std::printf("%s (%d)\n", intent.name().c_str(), intent.examples_size());
+        for (const auto& example : intent.examples()) std::printf("  %s\n", example.c_str());
+        for (const auto& example : intent.negative_examples()) std::printf("  not: %s\n", example.c_str());
+    }
+    return 0;
+}
+
+int runCases(const CommandLine& line) {
+    if (line.operands.empty()) return line.usage();
+    const auto agent = line.load();
+    if (!agent) return 1;
+    const auto setup = line.models.setupFor(agent);
+    size_t passed = 0;
+    for (const auto& path : line.operands) {
+        const auto result = runFlowTestFile(agent, path, setup);
+        std::printf("%s %s\n", result.passed() ? "PASS" : "FAIL", result.name.c_str());
+        for (const auto& failure : result.failures) std::printf("    %s\n", failure.c_str());
+        if (result.passed()) ++passed;
+    }
+    std::printf("%zu of %zu passed\n", passed, line.operands.size());
+    return passed == line.operands.size() ? 0 : 1;
+}
+
+// An LLM asked once for each question: an evaluation asks the same ones at every setting.
+class RememberedCompletion : public llm::Completion {
+public:
+    explicit RememberedCompletion(std::shared_ptr<const llm::Completion> asked) : _asked(std::move(asked)) {}
+    std::optional<std::string> complete(const std::vector<llm::ConversationMessage>& messages) const override {
+        std::string key;
+        for (const auto& message : messages) key += message.content + "\n";
+        const auto found = _answers.find(key);
+        if (found != _answers.end()) return found->second;
+        return _answers[key] = _asked->complete(messages);
+    }
+
+private:
+    std::shared_ptr<const llm::Completion> _asked;
+    mutable std::map<std::string, std::optional<std::string>> _answers;
+};
+
+// How well an agent understands a set of sentences: its intents at each combination of settings, and its entities.
+class Evaluation {
+public:
+    Evaluation(const CommandLine& line, std::shared_ptr<const CompiledAgent> agent, vasdk::flow::NluEvalSet set);
+    // --min-accuracy 0.8, --sweep name=0.1,0.2. 0, or the exit code when one is wrong.
+    int readOptions();
+    // Prints the results; 0 when the accuracy is high enough.
+    int run();
+
+private:
+    struct Run {
+        Models::Settings settings;
+        int right = 0;
+        std::vector<std::string> misses;
+    };
+    struct EntityCount {
+        int right = 0, found = 0, expected = 0;
+    };
+
+    int readSweep(const std::string& sweep);
+    // Where the entity model found entities in a sentence of the set; null without one.
+    const std::vector<nlu::EntitySpan>* spansOf(const std::string& text) const;
+    Run evaluate(const Models::Settings& settings) const;
+    // The intent understood, "" for none.
+    std::string intentOf(const vasdk::flow::NluEvalCase& item, const nlu::NluProvider& understander, float chatMinShare) const;
+    std::map<std::string, EntityCount> countEntities() const;
+    double accuracyOf(const Run& run) const { return _set.cases_size() ? static_cast<double>(run.right) / _set.cases_size() : 1.0; }
+    void printRuns(const std::vector<Run>& runs, const Run& best) const;
+
+    const CommandLine& _line;
+    std::shared_ptr<const CompiledAgent> _agent;
+    vasdk::flow::NluEvalSet _set;
+    double _minAccuracy = 0;
+    bool _swept = false;
+    // The values each setting is tried at.
+    std::vector<float> _minConfidences, _keywordWords, _chatMinShares;
+    std::map<std::string, std::vector<nlu::EntitySpan>> _spans;              // by sentence, found once
+    std::shared_ptr<const nlu::EmbeddingNluProvider> _embeddings;            // its vectors are kept across the settings
+    std::shared_ptr<const llm::Completion> _completion;
+};
+
+Evaluation::Evaluation(const CommandLine& line, std::shared_ptr<const CompiledAgent> agent, vasdk::flow::NluEvalSet set)
+    : _line(line), _agent(std::move(agent)), _set(std::move(set)), _minConfidences{line.models.settings().minConfidence},
+      _keywordWords{line.models.settings().keywordWords}, _chatMinShares{line.models.settings().chatMinShare} {}
+
+int Evaluation::readOptions() {
+    const auto& options = _line.operands;   // after the set's path
+    for (size_t i = 1; i + 1 < options.size(); i += 2) {
+        if (options[i] == "--min-accuracy") _minAccuracy = std::atof(options[i + 1].c_str());
+        else if (options[i] != "--sweep") return _line.usage();
+        else if (const int code = readSweep(options[i + 1])) return code;
+    }
+    return 0;
+}
+
+int Evaluation::readSweep(const std::string& sweep) {
+    const auto equals = sweep.find('=');
+    const std::string name = sweep.substr(0, equals);
+    auto* values = name == "min_confidence" ? &_minConfidences
+                 : name == "keyword_words"  ? &_keywordWords
+                 : name == "chat_min_share" ? &_chatMinShares
+                                            : nullptr;
+    if (equals == std::string::npos || !values) {
+        std::fprintf(stderr, "--sweep %s: min_confidence, keyword_words or chat_min_share=<value>,<value>...\n", sweep.c_str());
+        return 2;
+    }
+    values->clear();
+    std::stringstream list(sweep.substr(equals + 1));
+    for (std::string value; std::getline(list, value, ',');) values->push_back(static_cast<float>(std::atof(value.c_str())));
+    _swept = true;
+    return 0;
+}
+
+const std::vector<nlu::EntitySpan>* Evaluation::spansOf(const std::string& text) const {
+    const auto found = _spans.find(text);
+    return found == _spans.end() ? nullptr : &found->second;
+}
+
+std::string Evaluation::intentOf(const vasdk::flow::NluEvalCase& item, const nlu::NluProvider& understander, float chatMinShare) const {
+    nlu::NluRequest request;
+    request.text = item.text();
+    request.mentions = [&](const std::string& name) {
+        return _agent->entities().find(name, item.text(), {}, std::chrono::system_clock::now(), spansOf(item.text())).has_value();
+    };
+    if (!item.mid_chat()) {
+        const auto understood = understander.understand(request);
+        return understood.intents.empty() ? std::string() : understood.intents.front().intent;
+    }
+    // Mid-chat, as FlowRuntime has it: the rules only, and only intents that explain most of the words.
+    for (const auto& match : _line.models.rulesOf(_agent)->understand(request).intents)
+        if (!(match.explains < chatMinShare)) return match.intent;
+    return {};
+}
+
+Evaluation::Run Evaluation::evaluate(const Models::Settings& settings) const {
+    Run run{settings, 0, {}};
+    const auto understander = _line.models.understander(_agent, _embeddings, _completion, settings);
+    auto shown = [](const std::string& intent) { return intent.empty() ? std::string("(none)") : intent; };
+    for (const auto& item : _set.cases()) {
+        const std::string intent = intentOf(item, *understander, settings.chatMinShare);
+        if (intent == item.intent()) ++run.right;
+        else run.misses.push_back("\"" + item.text() + "\"" + (item.mid_chat() ? " (mid-chat)" : "") + ": " + shown(intent) + ", expected " +
+                                  shown(item.intent()));
+    }
+    return run;
+}
+
+std::map<std::string, Evaluation::EntityCount> Evaluation::countEntities() const {
+    std::map<std::string, EntityCount> counts;
+    for (const auto& item : _set.cases()) {
+        std::map<std::string, std::string> found;
+        for (const auto& match : _agent->entities().findAll(item.text(), {}, std::chrono::system_clock::now(), spansOf(item.text())))
+            found.emplace(match.entity, toText(match.value));
+        for (const auto& [name, value] : found) {
+            ++counts[name].found;
+            const auto expected = item.entities().find(name);
+            if (expected != item.entities().end() && expected->second == value) ++counts[name].right;
+        }
+        for (const auto& [name, value] : item.entities()) ++counts[name].expected;
+    }
+    return counts;
+}
+
+void Evaluation::printRuns(const std::vector<Run>& runs, const Run& best) const {
+    if (!_completion && (_minConfidences.size() > 1 || _keywordWords.size() > 1))
+        std::printf("(min_confidence and keyword_words only matter with a stage after the rules: --llm)\n");
+    for (const auto& run : runs)
+        std::printf("min_confidence %.2f  keyword_words %.1f  chat_min_share %.2f: %.1f%% (%d of %d)%s\n", run.settings.minConfidence,
+                    run.settings.keywordWords, run.settings.chatMinShare, accuracyOf(run) * 100, run.right, _set.cases_size(),
+                    &run == &best ? "  best" : "");
+}
+
+int Evaluation::run() {
+    if (const auto extractor = _line.models.extractorOf(_agent))
+        for (const auto& item : _set.cases())
+            _spans.emplace(item.text(), extractor->extract(entityWords(item.text()), _agent->entities().modelLabels(), false));
+    _embeddings = _line.models.embeddingsOf(_agent);
+    if (_line.models.completion()) _completion = std::make_shared<RememberedCompletion>(_line.models.completion());
+
+    std::vector<Run> runs;
+    for (const float minConfidence : _minConfidences)
+        for (const float keywordWords : _keywordWords)
+            for (const float chatMinShare : _chatMinShares) runs.push_back(evaluate({minConfidence, keywordWords, chatMinShare}));
+    const Run& best = *std::max_element(runs.begin(), runs.end(), [](const Run& a, const Run& b) { return a.right < b.right; });
+    const auto counts = countEntities();
+
+    std::printf("%s: %d utterances, stages %s\n", _line.agentPath.c_str(), _set.cases_size(), _line.models.stagesText().c_str());
+    if (_swept) printRuns(runs, best);
+    std::printf("intent accuracy: %.1f%% (%d of %d)%s\n", accuracyOf(best) * 100, best.right, _set.cases_size(),
+                _swept ? " at the best settings" : "");
+    for (const auto& [name, count] : counts) {
+        const double precision = count.found ? static_cast<double>(count.right) / count.found : 1.0;
+        const double recall = count.expected ? static_cast<double>(count.right) / count.expected : 1.0;
+        const double f1 = precision + recall > 0 ? 2 * precision * recall / (precision + recall) : 0.0;
+        std::printf("@%s  precision %.2f  recall %.2f  F1 %.2f\n", name.c_str(), precision, recall, f1);
+    }
+    for (const auto& miss : best.misses) std::printf("  miss %s\n", miss.c_str());
+    return accuracyOf(best) + 1e-9 >= _minAccuracy ? 0 : 1;
+}
+
+int evaluateSet(const CommandLine& line) {
+    if (line.operands.empty()) return line.usage();
+    const auto agent = line.load();
+    if (!agent) return 1;
+    vasdk::flow::NluEvalSet set;
+    std::string error;
+    if (!engine::loadProtoFile(line.operands[0], set, &error)) {
+        std::fprintf(stderr, "%s\n", error.c_str());
+        return 1;
+    }
+    Evaluation evaluation(line, agent, std::move(set));
+    if (const int code = evaluation.readOptions()) return code;
+    return evaluation.run();
+}
+
+// Where the entity model finds entities in `words`, printed too; nullopt without one.
+std::optional<std::vector<nlu::EntitySpan>> findSpans(const CommandLine& line, const std::shared_ptr<const CompiledAgent>& agent,
+                                                      const std::string& words) {
+    const auto extractor = line.models.extractorOf(agent);
+    if (!extractor) return std::nullopt;
+    const auto heard = entityWords(words);
+    const auto spans = extractor->extract(heard, agent->entities().modelLabels(), false);
+    for (const auto& span : spans) {
+        std::string said;
+        for (size_t i = span.start; i < span.start + span.length && i < heard.size(); ++i) said += (said.empty() ? "" : " ") + heard[i];
+        std::printf("%s: @%s \"%s\" (%.2f)\n", extractor->name().c_str(), span.entity.c_str(), said.c_str(), span.score);
+    }
+    return spans;
+}
+
+void printIntents(const nlu::NluResult& understood) {
+    if (understood.intents.empty()) std::printf("intent: (none)\n");
+    else std::printf("stage: %s\n", understood.stage.c_str());
+    for (size_t i = 0; i < understood.intents.size() && i < 3; ++i) {
+        const auto& match = understood.intents[i];
+        std::printf("%s %s (score %.2f, confidence %.2f)\n", i == 0 ? "intent:" : "   or:", match.intent.c_str(), match.score,
+                    match.confidence);
+    }
+}
+
+int tryWords(const CommandLine& line) {
+    std::string entity, words;
+    for (size_t i = 0; i < line.operands.size(); ++i) {
+        if (line.operands[i] == "--entity" && i + 1 < line.operands.size()) entity = entityName(line.operands[++i]);
+        else words += (words.empty() ? "" : " ") + line.operands[i];
+    }
+    if (words.empty()) return line.usage();
+    const auto agent = line.load();
+    if (!agent) return 1;
+    if (!entity.empty() && !agent->entities().knows(entity)) {
+        std::fprintf(stderr, "unknown entity @%s\n", entity.c_str());
+        return 1;
+    }
+    const auto found = findSpans(line, agent, words);   // with an entity model, misspellings count only there
+    const auto* spans = found ? &*found : nullptr;
+    const auto now = std::chrono::system_clock::now();
+    if (!entity.empty()) {
+        const auto match = agent->entities().find(entity, words, {}, now, spans);
+        std::printf("%s\n", match ? describe(*match).c_str() : ("@" + entity + ": not found").c_str());
+        return match ? 0 : 1;
+    }
+    // Among every intent: a conversation's page narrows this down.
+    nlu::NluRequest request;
+    request.text = words;
+    request.mentions = [&](const std::string& name) { return agent->entities().find(name, words, {}, now, spans).has_value(); };
+    const auto& models = line.models;
+    printIntents(models.understander(agent, models.embeddingsOf(agent), models.completion(), models.settings())->understand(request));
+    for (const auto& match : agent->entities().findAll(words, {}, now, spans)) std::printf("%s\n", describe(match).c_str());
+    return 0;
+}
+
+// A session param as typed: true or false, a number, or else a string; the param's type converts it.
+Value typedValue(const std::string& text) {
+    if (text == "true" || text == "false") return boolValue(text == "true");
+    char* end = nullptr;
+    const double number = std::strtod(text.c_str(), &end);
+    return !text.empty() && *end == '\0' ? numberValue(number) : stringValue(text);
+}
+
+// --session name=value, any number of times. 0, or the exit code when one is wrong.
+int setSessionParams(FlowRuntime& conversation, const CommandLine& line) {
+    for (size_t i = 0; i < line.operands.size(); i += 2) {
+        if (line.operands[i] != "--session" || i + 1 >= line.operands.size()) return line.usage();
+        const std::string& assignment = line.operands[i + 1];
+        const auto split = assignment.find('=');
+        if (split == std::string::npos) return line.usage();
+        std::string error;
+        if (!conversation.setSessionParam(assignment.substr(0, split), typedValue(assignment.substr(split + 1)), &error)) {
+            std::fprintf(stderr, "--session %s: %s\n", assignment.c_str(), error.c_str());
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// !car-ready {"car": "Golf"}: the app fires a trigger.
+void fireTrigger(FlowRuntime& conversation, const std::string& typed) {
+    const auto space = typed.find(' ');
+    google::protobuf::Struct payload;
+    if (space != std::string::npos && !google::protobuf::util::JsonStringToMessage(typed.substr(space + 1), &payload).ok()) {
+        std::printf("(the payload must be a JSON object)\n");
+        return;
+    }
+    const auto reply = conversation.fireTrigger(typed.substr(1, space == std::string::npos ? std::string::npos : space - 1), payload);
+    for (const auto& trigger : reply.triggers)
+        std::printf("(trigger %s: %s%s%s)\n", trigger.name.c_str(), vasdk::flow::TriggerDecision_Name(trigger.decision).c_str(),
+                    trigger.reason.empty() ? "" : ", ", trigger.reason.c_str());
+    if (!reply.text.empty()) print(reply, conversation);
+}
+
+int chat(const CommandLine& line) {
+    const auto agent = line.load();
+    if (!agent) return 1;
+    FlowRuntime conversation(agent);
+    if (const auto setup = line.models.setupFor(agent)) setup(conversation);
+    if (const int code = setSessionParams(conversation, line)) return code;
+    print(conversation.start(), conversation);
+    std::string typed;
+    while (std::printf("you: "), std::fflush(stdout), std::getline(std::cin, typed)) {
+        if (typed.size() > 1 && typed[0] == '!') {
+            fireTrigger(conversation, typed);
+            continue;
+        }
+        const bool tap = typed.size() > 1 && typed[0] == '#' && std::isdigit(static_cast<unsigned char>(typed[1]));
+        print(typed.empty() ? conversation.handleNoInput()
+              : tap         ? conversation.selectChoice(std::atoi(typed.c_str() + 1) - 1)
+                            : conversation.handleText(typed),
+              conversation);
+    }
+    std::printf("\n");
+    return 0;
+}
+
+// The arguments in UTF-8. On Windows, words with accents ("le 2 août") as typed, and the console in
+// UTF-8 too: not the ANSI code page argv and std::cin get by default.
+std::vector<std::string> utf8Arguments(int argc, char** argv) {
     std::vector<std::string> arguments(argv, argv + argc);
 #ifdef _WIN32
-    // Words with accents ("le 2 août") as typed: the arguments and the console in UTF-8, not the
-    // ANSI code page argv and std::cin get by default.
     SetConsoleCP(CP_UTF8);
     SetConsoleOutputCP(CP_UTF8);
     int count = 0;
@@ -267,405 +792,29 @@ int runAgentTool(int argc, char** argv, std::shared_ptr<const FlowRegistry> regi
         LocalFree(wide);
     }
 #endif
-    std::string flagError;
-    const auto completion = takeLlmFlags(arguments, &flagError);
-    const auto engineConfig = flagError.empty() ? takeEngineConfig(arguments, &flagError) : std::nullopt;
-    if (!flagError.empty()) {
-        std::fprintf(stderr, "%s\n", flagError.c_str());
-        return 2;
-    }
-    // The engine config's models: a sentence encoder, an entity model, the understanding settings.
-    std::shared_ptr<const nlu::SentenceEncoder> encoder;
-    std::shared_ptr<const nlu::EntityExtractor> providedExtractor;   // a provider's (gliner): every agent's
-    std::string entityModel;
-    vasdk::engine::Understanding understanding;
-    if (engineConfig) {
-        const engine::ProviderContext context{engineConfig->models_dir().empty() ? modelsNear(arguments[0]) : engineConfig->models_dir(),
-                                              {}, 0, nullptr};
-        auto provided = [&](const char* what, const vasdk::engine::ProviderSpec& spec, auto made) {
-            if (!providers) {
-                std::fprintf(stderr, "%s %s: this tool has no providers (an app's own tool, such as garage_agentc, has them)\n", what,
-                             spec.id().c_str());
-                return decltype(made)(nullptr);
-            }
-            std::string reason;
-            using Interface = typename decltype(made)::element_type;
-            auto provider = providers->create<std::remove_const_t<Interface>>(spec, context, &reason);
-            if (!provider) std::fprintf(stderr, "%s %s: %s\n", what, spec.id().c_str(), reason.c_str());
-            return decltype(made)(provider);
-        };
-        if (const auto& spec = engineConfig->providers().sentence_encoder(); !spec.id().empty()) {
-            encoder = provided("sentence_encoder", spec, encoder);
-            if (!encoder) return 1;
-        }
-        entityModel = engineConfig->providers().entity_model().id();
-        if (entityModel == "llm" && !completion) {
-            std::fprintf(stderr, "entity_model llm needs --llm\n");
-            return 2;
-        }
-        if (entityModel == "tagger" && !encoder) {
-            std::fprintf(stderr, "entity_model tagger needs a sentence_encoder\n");
-            return 2;
-        }
-        if (!entityModel.empty() && entityModel != "llm" && entityModel != "tagger") {
-            providedExtractor = provided("entity_model", engineConfig->providers().entity_model(), providedExtractor);
-            if (!providedExtractor) return 1;
-        }
-        understanding = engineConfig->understanding();
-    }
-    const float minConfidence = understanding.has_min_confidence() ? understanding.min_confidence() : 0.55f;
-    const float keywordWords = understanding.has_keyword_words() ? understanding.keyword_words() : 6.0f;
-    const float chatMinShareSet = understanding.has_chat_min_share() ? understanding.chat_min_share() : 0.25f;
-    std::vector<char*> remaining;
-    for (auto& argument : arguments) remaining.push_back(argument.data());
-    argc = static_cast<int>(remaining.size());
-    argv = remaining.data();
-    if (argc < 3) return usage();
-    const std::string command = argv[1];
-    const std::string agentPath = argv[2];
-    // Understanding: the agent's rules (exact with a sentence encoder), the encoder, then the LLM
-    // when one is given. Tests and evals wait for its answer (no intent time limit), so results
-    // don't depend on how fast the network is.
-    auto rulesOf = [&encoder](const std::shared_ptr<const CompiledAgent>& agent) {
-        return encoder ? agent->exactRules() : agent->rules();
-    };
-    auto embeddingsOf = [&encoder](const std::shared_ptr<const CompiledAgent>& agent) -> std::shared_ptr<const nlu::EmbeddingNluProvider> {
-        return encoder ? std::make_shared<nlu::EmbeddingNluProvider>(encoder, agent->definition().intents()) : nullptr;
-    };
-    auto understander = [&](const std::shared_ptr<const CompiledAgent>& agent, std::shared_ptr<const nlu::EmbeddingNluProvider> embeddings,
-                            std::shared_ptr<const llm::Completion> asked, float confidence, float keywords) -> std::shared_ptr<const nlu::NluProvider> {
-        std::vector<std::shared_ptr<const nlu::NluProvider>> stages{rulesOf(agent)};
-        if (embeddings) stages.push_back(embeddings);
-        if (asked) stages.push_back(std::make_shared<nlu::LlmNluProvider>(asked, agent->definition().intents(), 0));
-        if (stages.size() == 1) return stages.front();
-        return std::make_shared<nlu::CascadeNluProvider>(std::move(stages), confidence, keywords);
-    };
-    auto extractorOf = [&](const std::shared_ptr<const CompiledAgent>& agent) -> std::shared_ptr<const nlu::EntityExtractor> {
-        if (entityModel == "llm") return std::make_shared<nlu::LlmEntityExtractor>(completion, 0);
-        if (entityModel == "tagger") {
-            std::vector<std::string> examples;
-            for (const auto& intent : agent->definition().intents()) {   // at most 64 each, as a session trains it
-                const auto some = plainExamples({intent.examples().begin(), intent.examples().end()}, mostEncodedExamples);
-                examples.insert(examples.end(), some.begin(), some.end());
-            }
-            auto tagger = std::make_shared<nlu::TaggerEntityExtractor>(encoder, agent->entities().modelLabels(), examples);
-            return tagger->trained() ? tagger : nullptr;
-        }
-        return providedExtractor;
-    };
-    auto stagesText = [&] {
-        std::string text = encoder ? "exact rules, " + encoder->name() : "rules";
-        if (completion) text += ", llm";
-        if (!entityModel.empty()) text += "; entities by " + entityModel;
-        return text;
-    };
-    auto assist = [&](const std::shared_ptr<const CompiledAgent>& agent) -> FlowTestSetup {
-        if (!completion && !encoder && entityModel.empty()) return nullptr;
-        auto embeddings = embeddingsOf(agent);
-        auto nlu = understander(agent, embeddings, completion, minConfidence, keywordWords);
-        auto extractor = extractorOf(agent);
-        const bool exact = encoder != nullptr;
-        const float chatMinShare = chatMinShareSet;
-        return [nlu, completion, embeddings, extractor, exact, chatMinShare](FlowRuntime& conversation) {
-            conversation.setNlu(nlu);
-            if (completion) conversation.setLlm(completion);
-            if (embeddings) conversation.setEmbeddings(embeddings);
-            if (extractor) conversation.setEntityExtractor(extractor);
-            conversation.setExactRules(exact);
-            conversation.setChatMinShare(chatMinShare);
-        };
-    };
+    return arguments;
+}
 
-    if (command == "lint" && isPhraseSetPack(agentPath)) return lintPack(agentPath);
-    if (command == "expand") {
-        std::vector<std::string> wanted;
-        bool collisions = false;
-        for (int i = 3; i < argc; ++i) {
-            if (std::string(argv[i]) == "--collisions") collisions = true;
-            else wanted.push_back(argv[i]);
-        }
-        std::string error;
-        std::vector<std::string> warnings;
-        auto agent = CompiledAgent::load(agentPath, &error, &warnings, registry);
-        if (!agent) {
-            std::fprintf(stderr, "%s: %s\n", agentPath.c_str(), error.c_str());
-            return 1;
-        }
-        if (collisions) {   // the warnings the collision check makes
-            int found = 0;
-            for (const auto& warning : warnings)
-                if (warning.rfind("intents ", 0) == 0) {
-                    std::printf("%s\n", warning.c_str());
-                    ++found;
-                }
-            std::printf("%d collision(s)\n", found);
-            return 0;
-        }
-        for (const auto& intent : agent->definition().intents()) {
-            if (!wanted.empty() && std::find(wanted.begin(), wanted.end(), intent.name()) == wanted.end()) continue;
-            std::printf("%s (%d)\n", intent.name().c_str(), intent.examples_size());
-            for (const auto& example : intent.examples()) std::printf("  %s\n", example.c_str());
-            for (const auto& example : intent.negative_examples()) std::printf("  not: %s\n", example.c_str());
-        }
-        return 0;
-    }
-    if (command == "lint") {
-        auto agent = load(agentPath, true);
-        if (!agent) return 1;
-        int pages = 0;
-        for (const auto& flow : agent->definition().flows()) pages += flow.pages_size();
-        std::printf("%s: ok (%d flows, %d pages, %d intents, %d entities)\n", agentPath.c_str(),
-                    agent->definition().flows_size(), pages, agent->definition().intents_size(),
-                    agent->definition().entity_types_size());
-        return 0;
-    }
-    if (command == "test") {
-        if (argc < 4) return usage();
-        auto agent = load(agentPath, false);
-        if (!agent) return 1;
-        int failed = 0;
-        const auto setup = assist(agent);
-        for (int i = 3; i < argc; ++i) {
-            const auto result = va::flow::runFlowTestFile(agent, argv[i], setup);
-            std::printf("%s %s\n", result.passed() ? "PASS" : "FAIL", result.name.c_str());
-            for (const auto& failure : result.failures) std::printf("    %s\n", failure.c_str());
-            if (!result.passed()) ++failed;
-        }
-        std::printf("%d of %d passed\n", argc - 3 - failed, argc - 3);
-        return failed == 0 ? 0 : 1;
-    }
-    if (command == "eval") {   // eval <agent> <set.txtpb> [--min-accuracy 0.8] [--sweep name=v1,v2]...
-        if (argc < 4) return usage();
-        auto agent = load(agentPath, false);
-        if (!agent) return 1;
-        vasdk::flow::NluEvalSet set;
-        std::string error;
-        if (!va::engine::loadProtoFile(argv[3], set, &error)) {
-            std::fprintf(stderr, "%s\n", error.c_str());
-            return 1;
-        }
-        double minAccuracy = 0;
-        // The understanding settings (engine config `understanding`), and the values each is tried at.
-        std::vector<std::pair<std::string, std::vector<float>>> settings{
-            {"min_confidence", {minConfidence}}, {"keyword_words", {keywordWords}}, {"chat_min_share", {chatMinShareSet}}};
-        bool swept = false;
-        for (int i = 4; i + 1 < argc; i += 2) {
-            const std::string flag = argv[i];
-            if (flag == "--min-accuracy") {
-                minAccuracy = std::atof(argv[i + 1]);
-                continue;
-            }
-            if (flag != "--sweep") return usage();
-            const std::string sweep = argv[i + 1];
-            const auto equals = sweep.find('=');
-            const std::string name = sweep.substr(0, equals);
-            auto setting = std::find_if(settings.begin(), settings.end(), [&](const auto& known) { return known.first == name; });
-            if (equals == std::string::npos || setting == settings.end()) {
-                std::fprintf(stderr, "--sweep %s: min_confidence, keyword_words or chat_min_share=<value>,<value>...\n", sweep.c_str());
-                return 2;
-            }
-            setting->second.clear();
-            std::stringstream values(sweep.substr(equals + 1));
-            for (std::string value; std::getline(values, value, ',');) setting->second.push_back(static_cast<float>(std::atof(value.c_str())));
-            swept = true;
-        }
-        // An LLM is asked once per sentence, whatever the settings: its answers are kept.
-        std::shared_ptr<const llm::Completion> remembered;
-        if (completion) {
-            struct Remembered : llm::Completion {
-                std::shared_ptr<const llm::Completion> inner;
-                mutable std::map<std::string, std::optional<std::string>> answers;
-                std::optional<std::string> complete(const std::vector<llm::ConversationMessage>& messages) const override {
-                    std::string key;
-                    for (const auto& message : messages) key += message.content + "\n";
-                    const auto found = answers.find(key);
-                    if (found != answers.end()) return found->second;
-                    return answers[key] = inner->complete(messages);
-                }
-            };
-            auto memo = std::make_shared<Remembered>();
-            memo->inner = completion;
-            remembered = memo;
-        }
-        struct Run {
-            float minConfidence = 0, keywordWords = 0, chatMinShare = 0;
-            int right = 0;
-            std::vector<std::string> misses;
-        };
-        // The entity model's spans of each sentence, found once.
-        const auto extractor = extractorOf(agent);
-        std::map<std::string, std::vector<nlu::EntitySpan>> spansOf;
-        if (extractor)
-            for (const auto& item : set.cases())
-                spansOf.emplace(item.text(), extractor->extract(entityWords(item.text()), agent->entities().modelLabels(), false));
-        auto spansFor = [&](const std::string& text) -> const std::vector<nlu::EntitySpan>* {
-            const auto found = spansOf.find(text);
-            return found == spansOf.end() ? nullptr : &found->second;
-        };
-        const auto embeddings = embeddingsOf(agent);   // its vectors are kept across the settings
-        auto evaluate = [&](float minConfidence, float keywordWords, float chatMinShare) {
-            Run run{minConfidence, keywordWords, chatMinShare};
-            const auto nlu = understander(agent, embeddings, remembered, minConfidence, keywordWords);
-            for (const auto& item : set.cases()) {
-                va::nlu::NluRequest request;
-                request.text = item.text();
-                request.mentions = [&](const std::string& name) {
-                    return agent->entities().find(name, item.text(), {}, std::chrono::system_clock::now(), spansFor(item.text())).has_value();
-                };
-                // Mid-chat, as FlowRuntime has it: the rules only, and only intents that explain most of the words.
-                auto understood = item.mid_chat() ? rulesOf(agent)->understand(request) : nlu->understand(request);
-                if (item.mid_chat())
-                    understood.intents.erase(std::remove_if(understood.intents.begin(), understood.intents.end(),
-                                                            [&](const nlu::IntentMatch& match) { return match.explains < chatMinShare; }),
-                                             understood.intents.end());
-                const std::string intent = understood.intents.empty() ? std::string() : understood.intents.front().intent;
-                if (intent == item.intent()) ++run.right;
-                else run.misses.push_back("\"" + item.text() + "\"" + (item.mid_chat() ? " (mid-chat)" : "") + ": " +
-                                          (intent.empty() ? "(none)" : intent) + ", expected " + (item.intent().empty() ? "(none)" : item.intent()));
-            }
-            return run;
-        };
-        const int total = set.cases_size();
-        auto accuracyOf = [total](const Run& run) { return total ? static_cast<double>(run.right) / total : 1.0; };
-        std::vector<Run> runs;
-        for (const float minConfidence : settings[0].second)
-            for (const float keywordWords : settings[1].second)
-                for (const float chatMinShare : settings[2].second) runs.push_back(evaluate(minConfidence, keywordWords, chatMinShare));
-        const auto best = std::max_element(runs.begin(), runs.end(), [](const Run& a, const Run& b) { return a.right < b.right; });
+} // namespace
 
-        std::map<std::string, std::array<int, 3>> counts;   // entity → right, found, expected
-        for (const auto& item : set.cases()) {
-            std::map<std::string, std::string> found;
-            for (const auto& match : agent->entities().findAll(item.text(), {}, std::chrono::system_clock::now(), spansFor(item.text())))
-                found.emplace(match.entity, toText(match.value));
-            for (const auto& [name, value] : found) {
-                ++counts[name][1];
-                const auto expected = item.entities().find(name);
-                if (expected != item.entities().end() && expected->second == value) ++counts[name][0];
-            }
-            for (const auto& [name, value] : item.entities()) ++counts[name][2];
-        }
-        std::printf("%s: %d utterances, stages %s\n", agentPath.c_str(), total, stagesText().c_str());
-        if (swept) {
-            if (!completion && (settings[0].second.size() > 1 || settings[1].second.size() > 1))
-                std::printf("(min_confidence and keyword_words only matter with a stage after the rules: --llm)\n");
-            for (const auto& run : runs)
-                std::printf("min_confidence %.2f  keyword_words %.1f  chat_min_share %.2f: %.1f%% (%d of %d)%s\n", run.minConfidence,
-                            run.keywordWords, run.chatMinShare, accuracyOf(run) * 100, run.right, total, &run == &*best ? "  best" : "");
-        }
-        std::printf("intent accuracy: %.1f%% (%d of %d)%s\n", accuracyOf(*best) * 100, best->right, total, swept ? " at the best settings" : "");
-        for (const auto& [name, count] : counts) {
-            const double precision = count[1] ? static_cast<double>(count[0]) / count[1] : 1.0;
-            const double recall = count[2] ? static_cast<double>(count[0]) / count[2] : 1.0;
-            const double f1 = precision + recall > 0 ? 2 * precision * recall / (precision + recall) : 0.0;
-            std::printf("@%s  precision %.2f  recall %.2f  F1 %.2f\n", name.c_str(), precision, recall, f1);
-        }
-        for (const auto& miss : best->misses) std::printf("  miss %s\n", miss.c_str());
-        return accuracyOf(*best) + 1e-9 >= minAccuracy ? 0 : 1;
-    }
-    if (command == "try") {
-        std::string entity, words;
-        for (int i = 3; i < argc; ++i) {
-            const std::string argument = argv[i];
-            if (argument == "--entity" && i + 1 < argc) entity = va::flow::entityName(argv[++i]);
-            else words += (words.empty() ? "" : " ") + argument;
-        }
-        if (words.empty()) return usage();
-        auto agent = load(agentPath, false);
-        if (!agent) return 1;
-        if (!entity.empty()) {
-            if (!agent->entities().knows(entity)) {
-                std::fprintf(stderr, "unknown entity @%s\n", entity.c_str());
-                return 1;
-            }
-        }
-        // Where the entity model finds entities: only there do misspellings count.
-        std::optional<std::vector<nlu::EntitySpan>> spans;
-        if (const auto extractor = extractorOf(agent)) {
-            const auto heard = entityWords(words);
-            spans = extractor->extract(heard, agent->entities().modelLabels(), false);
-            for (const auto& span : *spans) {
-                std::string said;
-                for (size_t i = span.start; i < span.start + span.length && i < heard.size(); ++i) said += (said.empty() ? "" : " ") + heard[i];
-                std::printf("%s: @%s \"%s\" (%.2f)\n", extractor->name().c_str(), span.entity.c_str(), said.c_str(), span.score);
-            }
-        }
-        const auto* found = spans ? &*spans : nullptr;
-        const auto now = std::chrono::system_clock::now();
-        if (!entity.empty()) {
-            const auto match = agent->entities().find(entity, words, {}, now, found);
-            std::printf("%s\n", match ? describe(*match).c_str() : ("@" + entity + ": not found").c_str());
-            return match ? 0 : 1;
-        }
-        // What the rules make of the words, among every intent (pages narrow this down).
-        va::nlu::NluRequest request;
-        request.text = words;
-        request.mentions = [&](const std::string& name) { return agent->entities().find(name, words, {}, now, found).has_value(); };
-        const auto understood = understander(agent, embeddingsOf(agent), completion, minConfidence, keywordWords)->understand(request);
-        if (understood.intents.empty()) std::printf("intent: (none)\n");
-        else std::printf("stage: %s\n", understood.stage.c_str());
-        for (size_t i = 0; i < understood.intents.size() && i < 3; ++i) {
-            const auto& match = understood.intents[i];
-            std::printf("%s %s (score %.2f, confidence %.2f)\n", i == 0 ? "intent:" : "   or:", match.intent.c_str(), match.score,
-                        match.confidence);
-        }
-        for (const auto& match : agent->entities().findAll(words, {}, now, found)) std::printf("%s\n", describe(match).c_str());
-        return 0;
-    }
-    if (command == "chat") {
-        auto agent = load(agentPath, false);
-        if (!agent) return 1;
-        va::flow::FlowRuntime conversation(agent);
-        if (const auto setup = assist(agent)) setup(conversation);
-        for (int i = 3; i < argc; ++i) {
-            const std::string argument = argv[i];
-            if (argument != "--session" || i + 1 >= argc) return usage();
-            const std::string assignment = argv[++i];
-            const auto split = assignment.find('=');
-            if (split == std::string::npos) return usage();
-            // A number, true/false, or else a string; the param's type converts it.
-            const std::string text = assignment.substr(split + 1);
-            char* end = nullptr;
-            const double number = std::strtod(text.c_str(), &end);
-            const auto value = text == "true" || text == "false" ? va::flow::boolValue(text == "true")
-                             : (!text.empty() && *end == '\0') ? va::flow::numberValue(number)
-                             : va::flow::stringValue(text);
-            std::string error;
-            if (!conversation.setSessionParam(assignment.substr(0, split), value, &error)) {
-                std::fprintf(stderr, "--session %s: %s\n", assignment.c_str(), error.c_str());
-                return 1;
-            }
-        }
-        print(conversation.start(), conversation);
-        std::string line;
-        while (std::printf("you: "), std::fflush(stdout), std::getline(std::cin, line)) {
-            const bool tap = line.size() > 1 && line[0] == '#' && std::isdigit(static_cast<unsigned char>(line[1]));
-            if (line.size() > 1 && line[0] == '!') {   // "!car-ready {"car": "Golf"}": the app fires a trigger
-                const auto space = line.find(' ');
-                google::protobuf::Struct payload;
-                if (space != std::string::npos &&
-                    !google::protobuf::util::JsonStringToMessage(line.substr(space + 1), &payload).ok()) {
-                    std::printf("(the payload must be a JSON object)\n");
-                    continue;
-                }
-                const auto reply = conversation.fireTrigger(line.substr(1, space == std::string::npos ? std::string::npos : space - 1),
-                                                            payload);
-                for (const auto& trigger : reply.triggers)
-                    std::printf("(trigger %s: %s%s%s)\n", trigger.name.c_str(),
-                                vasdk::flow::TriggerDecision_Name(trigger.decision).c_str(), trigger.reason.empty() ? "" : ", ",
-                                trigger.reason.c_str());
-                if (!reply.text.empty()) print(reply, conversation);
-                continue;
-            }
-            print(line.empty() ? conversation.handleNoInput()
-                  : tap        ? conversation.selectChoice(std::atoi(line.c_str() + 1) - 1)
-                               : conversation.handleText(line),
-                  conversation);
-        }
-        std::printf("\n");
-        return 0;
-    }
-    return usage();
+int runAgentTool(int argc, char** argv, std::shared_ptr<const FlowRegistry> registry, const engine::ProviderRegistry* providers) {
+    spdlog::set_level(spdlog::level::warn);
+    CommandLine line;
+    line.program = argc > 0 ? std::filesystem::path(argv[0]).filename().string() : "vasdk_agentc";
+    line.registry = std::move(registry);
+    auto arguments = utf8Arguments(argc, argv);
+    if (const int code = line.models.take(arguments, providers)) return code;
+    if (arguments.size() < 3) return line.usage();
+    const std::string command = arguments[1];
+    line.agentPath = arguments[2];
+    line.operands.assign(arguments.begin() + 3, arguments.end());
+    if (command == "lint") return lintAgent(line);
+    if (command == "expand") return expandExamples(line);
+    if (command == "test") return runCases(line);
+    if (command == "eval") return evaluateSet(line);
+    if (command == "try") return tryWords(line);
+    if (command == "chat") return chat(line);
+    return line.usage();
 }
 
 } // namespace flow
