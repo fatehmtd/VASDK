@@ -58,6 +58,14 @@ if(VASDK_BUILD_TESTS)
             list(APPEND CAR_TEST_TOOLS car_${part_name}_test)
         endif()
     endforeach()
+    # A drive by voice with the app's configs, on a simulated speaker, cabin and microphone; in real time, so alone
+    if(TARGET vasdk_whistle_stt AND TARGET vasdk_phonon_tts AND TARGET vasdk_localvqe AND VASDK_BUILD_SILERO_VAD)
+        vasdk_add_gtest(vasdk_car_by_voice LABEL integration RUN_SERIAL TIMEOUT 300
+            SOURCES core/car_by_voice_test.cpp
+            LIBRARIES car_core vasdk_provider_catalog
+            MODELS_DIR ${VASDK_ROOT_BINARY_DIR}/VASDK_3P_IMPL/models)
+        target_compile_definitions(vasdk_car_by_voice_test PRIVATE CAR_APP_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    endif()
 endif()
 
 if(WIN32)   # a VASDK.dll beside them is loaded first: keep it the current one

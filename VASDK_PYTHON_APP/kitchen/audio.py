@@ -15,9 +15,11 @@ def available():
 
 
 class Speaker:
-    """Plays what it's given, as it comes. busy(): it's playing, or just stopped (the room's echo)."""
+    """Plays what it's given, as it comes. busy(): it's playing, or just stopped (the room's echo).
+    on_played gets each block as the speaker takes it, silence included: what echo cancellation needs."""
 
-    def __init__(self, rate):
+    def __init__(self, rate, on_played=None):
+        self._on_played = on_played
         self._buffer = bytearray()
         self._lock = threading.Lock()
         self._last_sound = 0.0
@@ -51,6 +53,8 @@ class Speaker:
                 self._last_sound = time.monotonic()
         out[:len(chunk)] = chunk
         out[len(chunk):] = b"\0" * (wanted - len(chunk))
+        if self._on_played:
+            self._on_played(bytes(out))
 
 
 class Microphone:

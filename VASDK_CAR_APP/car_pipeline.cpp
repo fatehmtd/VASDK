@@ -303,7 +303,9 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     spdlog::info("VASDK Car - {}", engine->describe());
-    spdlog::info("  LLM:       {}", engine->hasLLM() ? config.llm().endpoint() + " (" + config.llm().model() + ")" : "none: the agent alone");
+    spdlog::info("  LLM:       {}", !engine->hasLLM() ? "none: the agent alone"
+                                    : config.providers().has_llm() ? config.providers().llm().id() + ", on this machine"
+                                                                   : config.llm().endpoint() + " (" + config.llm().model() + ")");
     spdlog::info("  Dashboard: http://127.0.0.1:{}{}", args.dashboardPort, args.webrtc ? " (press Talk: WebRTC)" : "");
     spdlog::info("Say \"I'm cold\", \"play some jazz\" or \"what can you do\". Ctrl+C to stop.");
 

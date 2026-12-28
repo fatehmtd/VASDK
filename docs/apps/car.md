@@ -38,6 +38,22 @@ Open **http://127.0.0.1:8090**. Talk to it, press **Talk** (with `--webrtc`), or
 
 Without `LLM_ENDPOINT` in the env file there is no LLM: the commands, forms, triggers and the owner's manual all work, and stories and general questions say they need the internet.
 
+### On open speakers
+
+The car hears itself through its own speakers. With `ECHO_CANCELLATION=localvqe` in the environment or the env file, [LocalVQE](../providers/localvqe.md) takes the assistant's voice out of the microphone, and the driver can talk over it. It needs `-DVASDK_BUILD_LOCALVQE=ON`: without it, a session that asks for it doesn't start. Nobody is heard over the first 3.5 seconds the assistant speaks, while it learns the cabin. Not with `--webrtc`: the browser cancels its own echo.
+
+### With the LLM on board
+
+[`config/offline.txtpb`](../../VASDK_CAR_APP/config/offline.txtpb) has an LLM on [llama.cpp](../providers/llamacpp.md) answer what the rules don't, so nothing leaves the car:
+
+```bash
+cmake -B build -S . -DVASDK_BUILD_CAR=ON -DVASDK_BUILD_LOCALVQE=ON -DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON
+cmake --build build --config Release --target VASDK_Car
+ECHO_CANCELLATION=localvqe ./build/VASDK_CAR_APP/VASDK_Car --config VASDK_CAR_APP/config/offline.txtpb
+```
+
+Its model, LFM2.5 1.2B, is for trying it out: it makes facts up, and may say it did something without calling the tool. The commands stay the rules'. For real drivers, name a larger GGUF with `model_path`.
+
 Things to try:
 
 | Say | Vertical |
@@ -258,6 +274,7 @@ car_agentc try  VASDK_CAR_APP/agents/car/agent.txtpb "take me to the airport"   
 
 - **Conversations by text** (`tests/*.txtpb`) run the whole agent with no audio and no LLM. They check replies, pages, form values, triggers, and whether a turn is handed to an LLM (`to_llm`, `llm_profile`) ([test cases](../reference/flows.md#checking-and-testing-vasdk_agentc)).
 - **Code tests** (`<name>_test.cpp`) use [core/CarTest.h](../../VASDK_CAR_APP/core/CarTest.h), which wires the car and a conversation the way the app does: `$context.car` is the car's state, and the verticals' triggers reach the conversation. The companion's test runs the conversation mid-chat, as the app does after the LLM answers.
+- **A drive by voice** ([core/car_by_voice_test.cpp](../../VASDK_CAR_APP/core/car_by_voice_test.cpp), `ctest -R vasdk_car_by_voice`) speaks to the car over its own speakers, in a simulated cabin: three commands, a driver who interrupts, and the offline config's LLM. It needs the speech models and LocalVQE, and is skipped without them.
 
 ## Making it a real car
 
@@ -271,7 +288,7 @@ car_agentc try  VASDK_CAR_APP/agents/car/agent.txtpb "take me to the airport"   
 
 | Flag | Default |
 | --- | --- |
-| `--config` | `config/engine.txtpb`: Whistle STT (Parakeet, Moonshine as fallbacks), Phonon TTS (Pocket), snappy turn-taking, the LLM profiles |
+| `--config` | `config/engine.txtpb`: Whistle STT (Parakeet, Moonshine as fallbacks), Phonon TTS (Pocket), snappy turn-taking, the LLM profiles. [`config/offline.txtpb`](#with-the-llm-on-board): the LLM on board |
 | `--agent` | `agents/car/agent.txtpb` |
 | `--env-file` | `.env` |
 | `--webrtc` | Off: the local mic and speaker. On: the dashboard's Talk button, over WebRTC |

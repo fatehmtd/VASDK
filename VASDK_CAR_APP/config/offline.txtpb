@@ -1,0 +1,30 @@
+# proto-file: vasdk/engine/engine_config.proto
+# proto-message: vasdk.engine.EngineConfig
+#
+# The in-car assistant with its LLM on board too: nothing leaves the car.
+#   VASDK_Car --config VASDK_CAR_APP/config/offline.txtpb
+# Needs -DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON. One LLM does everything here: chat,
+# stories, questions and the tools. The LLM_* variables aren't read.
+providers {
+  vad { id: "silero" }
+  stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
+  tts { id: "phonon" fallback: ["pocket"] }
+  # LFM2.5 1.2B is for trying it out: it makes facts up, and may say it did something without calling the tool.
+  # Commands the rules know don't reach it. For real drivers, name a larger GGUF with model_path.
+  llm {
+    id: "llamacpp"
+    options { [type.googleapis.com/vasdk.providers.LlamaCppOptions] { chat_format: "lfm2.5" } }
+  }
+  # Open speakers: ECHO_CANCELLATION=localvqe (VASDK_BUILD_LOCALVQE), as in engine.txtpb.
+  echo_cancellation { id: "${ECHO_CANCELLATION:-}" }
+}
+echo_cancellation { mute_first_ms: 3500 }
+turn_taking {
+  preset: SNAPPY                      # short commands: answer as soon as the driver stops
+  backchannel { pending_playback: DUCK commit_after_ms: 300 }
+}
+activation {
+  mode: ALWAYS_ON                     # a car would use WAKE_WORD or the steering wheel button (PUSH_TO_TALK)
+  follow_up { listen_ms: 6000 }
+}
+llm { history: 12 }

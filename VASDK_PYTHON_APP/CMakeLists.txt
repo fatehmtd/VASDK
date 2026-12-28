@@ -16,8 +16,15 @@ execute_process(COMMAND ${Python3_EXECUTABLE} -c "import pytest" RESULT_VARIABLE
 if(_vasdk_python_pytest EQUAL 0)
     vasdk_add_pytest(vasdk_python_follow_up LABEL binding FILE ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_follow_up.py
                      ENVIRONMENT "${VASDK_PYTHON_TEST_ENVIRONMENT}")
+    # vasdk_python_echo   voice mode on open speakers with LocalVQE, on simulated devices (skipped without the models)
+    if(TARGET vasdk_localvqe)
+        vasdk_add_pytest(vasdk_python_echo LABEL binding FILE ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_echo.py TIMEOUT 300
+                         ENVIRONMENT "${VASDK_PYTHON_TEST_ENVIRONMENT}"
+                                     "VASDK_TEST_MODELS_DIR=${VASDK_ROOT_BINARY_DIR}/VASDK_3P_IMPL/models")
+        set_tests_properties(vasdk_python_echo PROPERTIES RUN_SERIAL TRUE)   # a conversation in real time
+    endif()
 else()
-    message(WARNING "${Python3_EXECUTABLE} has no pytest: vasdk_python_follow_up is not registered. "
+    message(WARNING "${Python3_EXECUTABLE} has no pytest: vasdk_python_follow_up and vasdk_python_echo are not registered. "
                     "Run `pip install pytest` (docs/testing.md)")
 endif()
 

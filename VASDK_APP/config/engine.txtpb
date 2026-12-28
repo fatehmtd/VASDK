@@ -16,8 +16,9 @@ providers {
   # Local: pocket, phonon, moss, supertonic, neutts. Cloud: gradium, soniox, deepgram, cartesia, fishaudio.
   # neutts (VASDK_BUILD_NEUTTS, its own license: docs/providers/neutts.md); voice: NEUTTS_VOICE (default amelia, English).
   tts { id: "neutts" fallback: ["phonon", "pocket"] }
-  # Open speakers: takes the assistant's own voice out of the microphone (VASDK_BUILD_LOCALVQE).
-  # echo_cancellation { id: "localvqe" }
+  # Open speakers: ECHO_CANCELLATION=localvqe takes the assistant's own voice out of the microphone
+  # (VASDK_BUILD_LOCALVQE). Unset: none, for headphones; a browser (--webrtc-port) cancels its own echo.
+  echo_cancellation { id: "${ECHO_CANCELLATION:-}" }
   # The mouth of a face you draw: lip_sync events, timed to the voice (the WebRTC page's character view uses them).
   lip_sync { id: "lipsync-net" fallback: ["headaudio"] }
   # Understanding (docs/reference/flows.md#entity-models): a sentence encoder for intents' paraphrases,
@@ -30,6 +31,9 @@ providers {
   # A cloud provider with its key from the environment:
   # tts { id: "cartesia" options { [type.googleapis.com/vasdk.providers.CloudOptions] { api_key: "${CARTESIA_API_KEY}" } } }
 }
+
+# With echo cancellation: LocalVQE learns the room while the assistant first speaks, and nobody is heard then.
+echo_cancellation { mute_first_ms: 3500 }
 
 # How quickly the assistant decides you've finished, and what counts as interrupting it.
 # Values set here replace the preset's (and the --backchannel-* command-line options) one by one.

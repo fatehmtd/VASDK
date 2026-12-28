@@ -8,7 +8,12 @@ providers {
   vad { id: "silero" }
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
   tts { id: "phonon" fallback: ["pocket"] }   # PHONON_TTS_VOICE picks the voice
+  # Open speakers: ECHO_CANCELLATION=localvqe takes the assistant's own voice out of the kitchen's microphone
+  # (VASDK_BUILD_LOCALVQE). Unset: none.
+  echo_cancellation { id: "${ECHO_CANCELLATION:-}" }
 }
+# With echo cancellation: LocalVQE learns the room while the assistant first speaks, and nobody is heard then.
+echo_cancellation { mute_first_ms: 3500 }
 turn_taking {
   preset: BALANCED                     # hands busy, words slower: not as snappy as the car
   backchannel { pending_playback: DUCK commit_after_ms: 300 }

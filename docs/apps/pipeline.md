@@ -53,6 +53,8 @@ cmake -B build -S . -DVASDK_BUILD_APP=ON && cmake --build build --config Release
 ./build/VASDK_APP/VASDK_Pipeline --llm-model-path build/VASDK_3P_IMPL/models/<model>.gguf
 ```
 
+On open speakers, `ECHO_CANCELLATION=localvqe` (in the environment or `.env`) with `--config VASDK_APP/config/engine.txtpb` has [LocalVQE](../providers/localvqe.md) take the assistant's voice out of the microphone, so it doesn't interrupt itself. It needs `-DVASDK_BUILD_LOCALVQE=ON` and MiniAudio: without LocalVQE built in, the session doesn't start. Nobody is heard over the first 3.5 seconds the assistant speaks, while it learns the room. Leave it out with `--webrtc-port`: the browser cancels its own echo.
+
 Model files are found automatically: the app searches for a `VASDK_3P_IMPL/models` directory upward from the executable, which matches where the CMake configure step downloads them.
 
 ## CLI flags
