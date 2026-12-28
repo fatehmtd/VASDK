@@ -141,6 +141,19 @@ protected:
     // as SSE deltas (already emitted as partial frames) rather than one JSON body.
     bool _lastRequestCancelled = false;
     bool _lastResponseStreamed = false;
+
+private:
+    // A reply as it streams in (server-sent events).
+    struct StreamedReply {
+        std::string text;             // so far
+        std::string unfinishedLine;   // of the last chunk
+        bool sawData = false;         // a "data:" line came: the body is a stream, not a JSON document
+    };
+    va::network::HttpResponse postRequest(const std::string& payload, StreamedReply& streamed);
+    void readChunk(const std::string& chunk, StreamedReply& streamed);
+    void readStreamedLine(std::string line, StreamedReply& streamed);
+    void deliverStreamedText(const std::string& text, bool isFinal);
+    std::string readReply(const std::string& body, const StreamedReply& streamed);
 };
 
 } // namespace llm
