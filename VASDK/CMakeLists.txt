@@ -268,6 +268,8 @@ if(VASDK_ENABLE_ENGINE_CONFIG)
         ./src/engine/EventTapProcessor.cpp
         ./src/engine/Runtime.cpp
         ./src/engine/Session.cpp
+        ./src/engine/SessionBuilder.cpp
+        ./src/engine/SessionSettings.cpp
         ./src/SessionManager.cpp
         ./src/VAEngine.cpp
         ./src/flow/Expression.cpp
