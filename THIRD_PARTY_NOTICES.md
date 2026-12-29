@@ -108,8 +108,8 @@ Every VAD/STT/TTS/LLM/audio provider under `VASDK_3P_IMPL/`, plus the core libra
 | [paullouisageneau/libdatachannel](https://github.com/paullouisageneau/libdatachannel) | WebRTC provider (`VASDK_BUILD_LIBDATACHANNEL_WEBRTC`) | GitHub | MPL 2.0 |
 | [paullouisageneau/libjuice](https://github.com/paullouisageneau/libjuice), [cisco/libsrtp](https://github.com/cisco/libsrtp), [sctplab/usrsctp](https://github.com/sctplab/usrsctp), [SergiusTheBest/plog](https://github.com/SergiusTheBest/plog) | WebRTC provider (ICE, SRTP, SCTP, logging - libdatachannel submodules) | GitHub | MPL 2.0 (libjuice), BSD 3-Clause (libsrtp, usrsctp), MIT (plog) |
 | [xiph/opus](https://github.com/xiph/opus) | WebRTC provider (Opus codec) | GitHub | BSD 3-Clause |
-| OpenSSL | WebRTC provider (DTLS; Mbed TLS or GnuTLS via `USE_MBEDTLS`/`USE_GNUTLS` instead), libcurl built from source on Linux/macOS, cpp-httplib's HTTPS (the remote control's `tls`) on desktop. On Windows its DLLs ship beside `vasdk_c.dll` | System-installed (`find_package`), [openssl.org](https://www.openssl.org) | Apache 2.0 (3.x) |
-| [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls) | TLS for libcurl and libwebsockets in the Android build | GitHub | Apache 2.0 OR GPL-2.0-or-later, your choice |
+| OpenSSL | WebRTC provider (DTLS; Mbed TLS or GnuTLS via `USE_MBEDTLS`/`USE_GNUTLS` instead), libcurl built from source and libwebsockets on Linux/macOS, cpp-httplib's HTTPS (the remote control's `tls`) on desktop. On Windows its DLLs ship beside `vasdk_c.dll`; the macOS release archives link it in | System-installed (`find_package`), [openssl.org](https://www.openssl.org) | Apache 2.0 (3.0 and later) |
+| [Mbed-TLS/mbedtls](https://github.com/Mbed-TLS/mbedtls) | TLS for libcurl and libwebsockets in the Android build, and for a cloud client's libwebsockets where VASDK doesn't build it on OpenSSL | GitHub | Apache 2.0 OR GPL-2.0-or-later, your choice |
 | [gabime/spdlog](https://github.com/gabime/spdlog) | Logging (core library) | GitHub | MIT |
 | [nlohmann/json](https://github.com/nlohmann/json) | JSON (core library) | GitHub | MIT |
 | [CLIUtils/CLI11](https://github.com/CLIUtils/CLI11) | CLI parsing (showcase apps) | GitHub | BSD 3-Clause |
@@ -131,7 +131,7 @@ Every VAD/STT/TTS/LLM/audio provider under `VASDK_3P_IMPL/`, plus the core libra
 | [protocolbuffers/protobuf](https://github.com/protocolbuffers/protobuf) (protobuf-kotlin-lite, protobuf-javalite) | The Kotlin binding's messages | Maven Central | BSD 3-Clause |
 | [Kotlin/kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) | The Kotlin binding's event flow | Maven Central | Apache 2.0 |
 | [Kotlin/kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) (kotlinx-serialization-json) | The Kotlin binding's JSON (tools, entity models, LLM requests) | Maven Central | Apache 2.0 |
-| [warmcat/libwebsockets](https://github.com/warmcat/libwebsockets) | WebSocket client in CartesiaPP, fishaudiopp and GradiumPP | GitHub (fetched by those clients) | MIT (a few files BSD 3-Clause, zlib or, with Mbed TLS, Apache 2.0) |
+| [warmcat/libwebsockets](https://github.com/warmcat/libwebsockets) | WebSocket client in CartesiaPP, deepgrampp, fishaudiopp, GradiumPP and SonioxPP | GitHub (fetched by VASDK on macOS and Linux, else by those clients) | MIT (a few files BSD 3-Clause, zlib or, with Mbed TLS, Apache 2.0) |
 | [tplgy/cppcodec](https://github.com/tplgy/cppcodec) | Base64 in SonioxPP and GradiumPP | GitHub | MIT |
 | [tobiaslocker/base64](https://github.com/tobiaslocker/base64) | Base64 in gladiapp | GitHub (fetched by gladiapp) | MIT |
 | OpenAI API | LLM (cloud) | [openai.com](https://openai.com) / [API docs](https://platform.openai.com/docs) - direct HTTP, no vendor SDK | Governed by OpenAI's API terms, not an OSS license |

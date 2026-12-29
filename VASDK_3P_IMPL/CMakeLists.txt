@@ -284,6 +284,13 @@ if(VASDK_BUILD_GLADIAPP)
     fetchcontent_makeavailable(gladiapp)
 endif()
 
+# libwebsockets, once, before the cloud clients that would otherwise bring their own on mbedTLS
+if(VASDK_BUILD_DEEPGRAMPP_STT OR VASDK_BUILD_DEEPGRAMPP_TTS OR VASDK_BUILD_SONIOXPP_STT OR VASDK_BUILD_SONIOXPP_TTS
+   OR VASDK_BUILD_CARTESIAPP_STT OR VASDK_BUILD_CARTESIAPP_TTS OR VASDK_BUILD_FISHAUDIOPP_STT OR VASDK_BUILD_FISHAUDIOPP_TTS
+   OR VASDK_BUILD_GRADIUMPP_STT OR VASDK_BUILD_GRADIUMPP_TTS OR VASDK_BUILD_GLADIAPP)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FetchLibwebsockets.cmake)
+endif()
+
 # deepgrampp (Deepgram STT/TTS WebSocket client)
 if(VASDK_BUILD_DEEPGRAMPP_STT OR VASDK_BUILD_DEEPGRAMPP_TTS)
     set(DEEPGRAMPP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -346,9 +353,9 @@ endif()
 # gradiumpp (Gradium STT/TTS REST + WebSocket client)
 # NOTE: placed after cartesiapp/sonioxpp/fishaudiopp on purpose. GradiumPP's own
 # CMakeLists.txt unconditionally fetches curl/libwebsockets/spdlog/nlohmann_json
-# under the same FetchContent names those libraries use; when one of them runs
-# first, GradiumPP's fetch calls become no-ops that reuse the already-populated
-# (mbedTLS-backed) targets instead of building a second, OpenSSL-backed copy.
+# under the same FetchContent names those libraries use; when one of them (or
+# FetchLibwebsockets.cmake) runs first, GradiumPP's fetch calls become no-ops
+# that reuse the already-populated targets instead of building a second copy.
 if(VASDK_BUILD_GRADIUMPP_STT OR VASDK_BUILD_GRADIUMPP_TTS)
     set(GRADIUM_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     fetchcontent_declare(
@@ -645,10 +652,10 @@ if(VASDK_BUILD_LLAMACPP)
     add_subdirectory(LlamaCpp)
 endif()
 
-# SonioxPP's libwebsockets runs on mbedTLS with an OpenSSL-compatible wrapper (X509_new, SSL_CTX_new,
-# ...); linked beside libdatachannel, which uses OpenSSL, those names take over some of its calls
+# Where SonioxPP's libwebsockets isn't the one of FetchLibwebsockets.cmake, it runs on mbedTLS with an
+# OpenSSL-compatible wrapper (X509_new, SSL_CTX_new, ...); linked beside libdatachannel, which uses OpenSSL, those names take over some of its calls
 # and its DTLS handshake crashes. Pick one per build until SonioxPP stops exporting them.
-if(TARGET vasdk_libdatachannel_webrtc AND (TARGET vasdk_sonioxpp_stt OR TARGET vasdk_sonioxpp_tts))
+if(NOT VASDK_LIBWEBSOCKETS_ON_OPENSSL AND TARGET vasdk_libdatachannel_webrtc AND (TARGET vasdk_sonioxpp_stt OR TARGET vasdk_sonioxpp_tts))
     message(WARNING "LibDataChannelWebRtc: not usable beside SonioxPP: its libwebsockets exports OpenSSL's "
                     "X509/SSL names, which break libdatachannel's DTLS. Turn off VASDK_BUILD_SONIOXPP_STT/TTS "
                     "or VASDK_BUILD_LIBDATACHANNEL_WEBRTC.")

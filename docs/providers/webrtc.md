@@ -33,7 +33,7 @@ In an engine config, `vasdk.providers.LibDataChannelWebRtcOptions`:
 | `page` | `VASDK_WEBRTC_PAGE`, then VASDK's demo page (`assets/webrtc/index.html`, from the source tree) | the HTML served at `GET /` |
 | `gathering_timeout_ms`, `media_timeout_ms`, `max_concealed_packets` | the struct's defaults | as above |
 
-**Not beside SonioxPP.** SonioxPP's libwebsockets runs on mbedTLS with an OpenSSL-compatible wrapper that defines `X509_new`, `SSL_CTX_new` and others. Linked into the same binary as libdatachannel (which uses OpenSSL), those names take over some of libdatachannel's calls, and its DTLS handshake crashes. CMake warns when both are on; build with one or the other.
+**Not beside SonioxPP, where its libwebsockets runs on mbedTLS:** on Android, Windows, and a macOS or Linux build that finds no OpenSSL. Elsewhere VASDK builds libwebsockets on OpenSSL, which removes the clash below; the two haven't been tested together there. On mbedTLS it comes with an OpenSSL-compatible wrapper that defines `X509_new`, `SSL_CTX_new` and others. Linked into the same binary as libdatachannel (which uses OpenSSL), those names take over some of libdatachannel's calls, and its DTLS handshake crashes. CMake warns when both are on; build with one or the other.
 
 ## Models and licenses
 
