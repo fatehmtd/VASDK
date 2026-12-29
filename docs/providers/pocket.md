@@ -65,7 +65,7 @@ providers {
   tts {
     id: "pocket"
     options { [type.googleapis.com/vasdk.providers.PocketOptions] { voice: "jean" } }
-    fallback: "phonon"
+    fallback: "neutts"
   }
 }
 ```

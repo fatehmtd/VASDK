@@ -66,7 +66,7 @@ class Heard:
 
 def main():
     models = Path(sys.argv[1] if len(sys.argv) > 1 else os.environ.get("VASDK_MODELS_DIR", APP.parent / "build" / "VASDK_3P_IMPL" / "models"))
-    if not (models / "silero_vad.onnx").exists() or not (models / "phonon_tts" / "model.q8.gguf").exists() or not (models / "whistle").exists():
+    if not (models / "silero_vad.onnx").exists() or not (models / "neutts_mini" / "neutts-backbone-q8_0.gguf").exists() or not (models / "whistle").exists():
         print(f"skipped: the speech models aren't in {models}")
         return 77
     vasdk.set_log_level("warn")
@@ -80,7 +80,7 @@ def main():
     # The end of each spoken turn: turn-1-mini (by its id, through the binding) when its model is there
     turn = ' turn { id: "turn-1-mini" }' if (models / "turn_1_mini.onnx").exists() else ""
     print("end of turn: " + ("turn-1-mini" if turn else "the VAD's silence"))
-    config.write_text('providers { vad { id: "silero" } stt { id: "whistle" } tts { id: "phonon" }' + turn + ' }\n', encoding="utf-8")
+    config.write_text('providers { vad { id: "silero" } stt { id: "whistle" } tts { id: "neutts" }' + turn + ' }\n', encoding="utf-8")
     kitchen = Kitchen()
     registry = vasdk.Registry()
     kitchen.register(registry)

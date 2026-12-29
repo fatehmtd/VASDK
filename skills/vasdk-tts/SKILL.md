@@ -25,8 +25,8 @@ description: Text-to-speech in VASDK - choosing and configuring a voice (Phonon,
 | `fishaudio` | `VASDK_3P_IMPL/FishaudioppVoiceSynthesis/` | cloud | `CloudOptions` |
 | `supertonic` | `VASDK_3P_IMPL/SupertonicTTS/` | local ONNX, 31 languages, OpenRAIL model | `LocalTtsOptions` |
 | `moss` | `VASDK_3P_IMPL/MossTTS/` | local ONNX | `LocalTtsOptions` |
-| `neutts` | `VASDK_3P_IMPL/NeuTTS/` | local GGUF on Neuphonic's libneutts (own ggml, built apart), 9 languages; NeuTTS Open License (commercial use under 1M USD revenue only) | `NeuttsOptions` |
-| `phonon` | `VASDK_3P_IMPL/PhononTTS/` | local GGUF, on by default; default models CC BY-NC | `LocalTtsOptions` |
+| `neutts` | `VASDK_3P_IMPL/NeuTTS/` | local GGUF on Neuphonic's libneutts (own ggml, built apart), 9 languages; on by default, the first local voice when none is named; NeuTTS Open License (commercial use under 1M USD revenue only) | `NeuttsOptions` |
+| `phonon` | `VASDK_3P_IMPL/PhononTTS/` | local GGUF, off by default; default models CC BY-NC | `LocalTtsOptions` |
 | `pocket` | `VASDK_3P_IMPL/PocketTTS/` | local ONNX, on by default | `LocalTtsOptions` |
 
 Voices, models and licenses: [docs/provider-catalog.md](../../docs/provider-catalog.md).
@@ -35,7 +35,7 @@ Voices, models and licenses: [docs/provider-catalog.md](../../docs/provider-cata
 
 ```textproto
 providers {
-  tts { id: "phonon" options { [type.googleapis.com/vasdk.providers.LocalTtsOptions] { voice: "Zoey" language: "en" } }
+  tts { id: "neutts" options { [type.googleapis.com/vasdk.providers.NeuttsOptions] { voice: "oscar" } }
         fallback: "pocket" }
 }
 ```

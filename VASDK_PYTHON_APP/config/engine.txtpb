@@ -7,7 +7,7 @@
 providers {
   vad { id: "silero" }
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
-  tts { id: "phonon" fallback: ["pocket"] }   # PHONON_TTS_VOICE picks the voice
+  tts { id: "neutts" fallback: ["pocket"] }   # NEUTTS_VOICE picks the voice; its own license: docs/providers/neutts.md
   # Open speakers: LocalVQE takes the assistant's own voice out of the kitchen's microphone.
   # ECHO_CANCELLATION=none turns it off, for headphones.
   echo_cancellation { id: "${ECHO_CANCELLATION:-localvqe}" }

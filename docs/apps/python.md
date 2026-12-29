@@ -78,7 +78,7 @@ Things to try:
 | Flag | |
 | --- | --- |
 | `--text`, `--type`, `--demo` | The mode; none: voice |
-| `--config` | `config/engine.txtpb`: Silero VAD, Whistle STT, Phonon voice, the LLM and its profiles. `config/offline.txtpb`: the LLM on this machine |
+| `--config` | `config/engine.txtpb`: Silero VAD, Whistle STT, the [NeuTTS](../providers/neutts.md) voice (PocketTTS without its model), the LLM and its profiles. `config/offline.txtpb`: the LLM on this machine |
 | `--env-file` | The `KEY=VALUE` file the config's `${...}` read |
 | `--models` | The speech models folder |
 | `--list-file` | Keep the shopping list in a JSON file |

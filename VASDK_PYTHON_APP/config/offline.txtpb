@@ -7,7 +7,7 @@
 providers {
   vad { id: "silero" }
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
-  tts { id: "phonon" fallback: ["pocket"] }   # PHONON_TTS_VOICE picks the voice
+  tts { id: "neutts" fallback: ["pocket"] }   # NEUTTS_VOICE picks the voice; its own license: docs/providers/neutts.md
   # LFM2.5 1.2B is for trying it out: it makes facts up, and may say "added to your list" without adding.
   # Commands the rules know don't reach it. For real cooking, name a larger GGUF with model_path.
   llm {

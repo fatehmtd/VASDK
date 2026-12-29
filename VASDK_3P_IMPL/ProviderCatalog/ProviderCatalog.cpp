@@ -407,6 +407,7 @@ void registerStt([[maybe_unused]] engine::ProviderRegistry& registry) {
 }
 
 void registerTts([[maybe_unused]] engine::ProviderRegistry& registry) {
+    // Registration order is the preference: of the voices on this machine, NeuTTS first
 #ifdef VASDK_HAS_GRADIUMPP_TTS
     registry.add<Tts, providers::GradiumTtsOptions, CloudOptions>("gradium",
         [](const providers::GradiumTtsOptions& options, const ProviderContext& context) -> std::shared_ptr<Tts> {
@@ -435,6 +436,27 @@ void registerTts([[maybe_unused]] engine::ProviderRegistry& registry) {
         [](const CloudOptions& shared) {
             auto own = keyAndCertificatesFrom<providers::SonioxTtsOptions>(shared);
             own.set_voice(shared.voice_id());
+            return own;
+        });
+#endif
+#ifdef VASDK_HAS_NEUTTS
+    registry.add<Tts, providers::NeuttsOptions, LocalTtsOptions>("neutts",
+        [](const providers::NeuttsOptions& options, const ProviderContext& context) -> std::shared_ptr<Tts> {
+            tts::NeuttsVoiceSynthesisOptions neutts;
+            neutts.modelDir    = modelDir(options.model_dir(), context, "neutts_mini");
+            neutts.dataDir     = orEnvironment(options.data_dir(), "NEUTTS_DATA_DIR", neutts.dataDir.c_str());
+            neutts.voice       = orEnvironment(options.voice(), "NEUTTS_VOICE", neutts.voice.c_str());
+            neutts.language    = orEnvironment(options.language(), "NEUTTS_LANG", neutts.language.c_str());
+            neutts.prebufferMs = prebufferMs(options, context, neutts.prebufferMs);
+            if (options.has_threads()) neutts.threads = options.threads();
+            if (options.has_seed()) neutts.seed = options.seed();
+            neutts.cloneAudio      = options.clone_audio();
+            neutts.cloneTranscript = options.clone_transcript();
+            return configured(std::make_shared<tts::NeuttsVoiceSynthesisProvider>(neutts), context);
+        },
+        [](const LocalTtsOptions& shared) {
+            auto own = localTtsFrom<providers::NeuttsOptions>(shared);
+            own.set_language(shared.language());
             return own;
         });
 #endif
@@ -568,27 +590,6 @@ void registerTts([[maybe_unused]] engine::ProviderRegistry& registry) {
         [](const LocalTtsOptions& shared) {
             auto own = localTtsFrom<providers::PocketOptions>(shared);
             if (shared.steps()) own.set_steps(shared.steps());
-            return own;
-        });
-#endif
-#ifdef VASDK_HAS_NEUTTS
-    registry.add<Tts, providers::NeuttsOptions, LocalTtsOptions>("neutts",
-        [](const providers::NeuttsOptions& options, const ProviderContext& context) -> std::shared_ptr<Tts> {
-            tts::NeuttsVoiceSynthesisOptions neutts;
-            neutts.modelDir    = modelDir(options.model_dir(), context, "neutts_mini");
-            neutts.dataDir     = orEnvironment(options.data_dir(), "NEUTTS_DATA_DIR", neutts.dataDir.c_str());
-            neutts.voice       = orEnvironment(options.voice(), "NEUTTS_VOICE", neutts.voice.c_str());
-            neutts.language    = orEnvironment(options.language(), "NEUTTS_LANG", neutts.language.c_str());
-            neutts.prebufferMs = prebufferMs(options, context, neutts.prebufferMs);
-            if (options.has_threads()) neutts.threads = options.threads();
-            if (options.has_seed()) neutts.seed = options.seed();
-            neutts.cloneAudio      = options.clone_audio();
-            neutts.cloneTranscript = options.clone_transcript();
-            return configured(std::make_shared<tts::NeuttsVoiceSynthesisProvider>(neutts), context);
-        },
-        [](const LocalTtsOptions& shared) {
-            auto own = localTtsFrom<providers::NeuttsOptions>(shared);
-            own.set_language(shared.language());
             return own;
         });
 #endif

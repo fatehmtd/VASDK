@@ -14,9 +14,10 @@
       "name": "dev",
       "inherits": "base",
       "displayName": "Development",
-      "description": "The SDK, the sample apps and the tests, with the models downloaded",
+      "description": "The SDK, the sample apps and the tests, with the models downloaded; Phonon too, the second voice of the spoken tests",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "VASDK_BUILD_PHONON_TTS": "ON",
         "VASDK_BUILD_TESTS": "ON",
         "VASDK_BUILD_APPS": "ON"
       }

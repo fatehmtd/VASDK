@@ -1,4 +1,4 @@
-// A drive by voice, with the app's own configs on open speakers: Silero, Whistle, Phonon and LocalVQE,
+// A drive by voice, with the app's own configs on open speakers: Silero, Whistle, NeuTTS and LocalVQE,
 // through the transport the app uses, in a simulated cabin (SpokenConversation.h). config/engine.txtpb
 // without its LLM, where the commands are the agent's own, and config/offline.txtpb with its LLM on
 // llama.cpp. Skipped when a model isn't in the models folder.
@@ -34,7 +34,7 @@ protected:
     void startDrive(const std::string& configFile) {
         const auto models = va::test::modelsDirectory();
         if (models.empty()) GTEST_SKIP() << "no models folder given (--vasdk-models-dir)";
-        for (const char* needed : {"silero_vad.onnx", "whistle", "phonon_tts/model.q8.gguf", "phonon_tts/voices/Zoey.safetensors", "localvqe.gguf"})
+        for (const char* needed : {"silero_vad.onnx", "whistle", "neutts_mini/neutts-backbone-q8_0.gguf", "localvqe.gguf"})
             VA_REQUIRE_FILE(models / needed);
 
         std::string error;
@@ -44,9 +44,6 @@ protected:
         config.clear_llm();   // the machine's LLM_* variables must not reach a test
         config.clear_llm_profiles();
         config.clear_understanding();
-        vasdk::providers::PhononOptions phonon;
-        phonon.set_voice("Easton");
-        ASSERT_TRUE(config.mutable_providers()->mutable_tts()->mutable_options()->PackFrom(phonon));
         va::engine::Runtime::Options options;
         options.modelsDir = models.string();
         va::engine::ProviderRegistry registry;
@@ -56,9 +53,10 @@ protected:
         ASSERT_NE(runtime, nullptr) << error;
 
         vasdk::engine::ProviderSpec voice;
-        voice.set_id("phonon");
-        phonon.set_voice("Zoey");   // the driver; the assistant is Easton
-        ASSERT_TRUE(voice.mutable_options()->PackFrom(phonon));
+        voice.set_id("neutts");
+        vasdk::providers::NeuttsOptions neutts;
+        neutts.set_voice("oscar");   // the driver; the assistant is amelia
+        ASSERT_TRUE(voice.mutable_options()->PackFrom(neutts));
         giveUserVoice(registry, voice, models.string());
         ASSERT_NE(user, nullptr);
 
@@ -77,7 +75,7 @@ protected:
         session = runtime->createSession(drive, &error);
         ASSERT_NE(session, nullptr) << error;
         const auto pipeline = session->describe();
-        for (const char* provider : {"LocalVQE", "Whistle", "Phonon"})   // as asked, no fallback
+        for (const char* provider : {"LocalVQE", "Whistle", "Neutts"})   // as asked, no fallback
             EXPECT_NE(pipeline.find(provider), std::string::npos) << provider << " isn't in " << pipeline;
         start();
     }

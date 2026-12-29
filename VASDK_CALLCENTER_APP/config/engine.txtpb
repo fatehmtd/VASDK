@@ -3,7 +3,7 @@
 #
 # A call on open speakers, all on this machine:
 #   VASDK_CallCenter --config VASDK_CALLCENTER_APP/config/engine.txtpb --ani 555-1234
-# Needs -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_NEUTTS=ON -DVASDK_BUILD_LLAMACPP=ON.
+# Needs -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_LLAMACPP=ON; NeuTTS is on by default.
 # What isn't set here keeps the app's phone call defaults (turn-taking: SNAPPY, streaming transcription).
 
 # LocalVQE learns the room in these first seconds of the greeting, and its echo would be taken for the

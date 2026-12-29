@@ -6,5 +6,5 @@
 providers {
   vad { id: "silero" }
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
-  tts { id: "phonon" options { [type.googleapis.com/vasdk.providers.LocalTtsOptions] { voice: "Zoey" } } }
+  tts { id: "pocket" }
 }

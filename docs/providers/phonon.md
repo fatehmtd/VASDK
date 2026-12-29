@@ -2,7 +2,7 @@
 
 *Text-to-speech provider, config id `phonon`, target `vasdk_phonon_tts`, build flag `-DVASDK_BUILD_PHONON_TTS=ON`. Source: [`VASDK_3P_IMPL/PhononTTS/`](../../VASDK_3P_IMPL/PhononTTS/). Interface: [`GenericVoiceSynthesisProvider.h`](../../VASDK/include/VASDK/GenericVoiceSynthesisProvider.h).*
 
-Gradium's Phonon (flow-matching transformer and Mimi decoder, 24 kHz), run by an in-repo C++ port of its inference on ggml. Multilingual voices, streaming playback, text normalized as Gradium's runtime does. On by default; its default models are non-commercial (CC BY-NC 4.0).
+Gradium's Phonon (flow-matching transformer and Mimi decoder, 24 kHz), run by an in-repo C++ port of its inference on ggml. Multilingual voices, streaming playback, text normalized as Gradium's runtime does. Off by default (`-DVASDK_BUILD_PHONON_TTS=ON`, the `full` flavor and the `dev` preset turn it on); its default models are non-commercial (CC BY-NC 4.0).
 
 ## Platforms
 
