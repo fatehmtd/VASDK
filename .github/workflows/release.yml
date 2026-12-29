@@ -1,6 +1,7 @@
 # Releases VASDK, only when started by hand (docs/releasing.md): Actions > Release > Run workflow, on
 # master. Nothing runs on a merge. The version comes from the commits since the last release
-# (cmake/next_version.py: breaking -> major, feat -> minor, else patch). Each platform and flavor
+# (cmake/next_version.py: breaking -> major, feat -> minor, else patch; below 1.0 breaking -> minor,
+# and 1.0.0 is the bump "major", asked for by hand). Each platform and flavor
 # builds the C library as an archive of an install prefix. With "publish" ticked, and every archive
 # built (the full flavor's too), it commits the version to master, tags v<version> and puts the
 # archives, SHA256SUMS, an SBOM and build provenance on a GitHub release. Unticked, it's a dry run:

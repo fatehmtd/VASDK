@@ -7,6 +7,7 @@
 
 The rule, over the Conventional Commits since the last tag v<MAJOR>.<MINOR>.<PATCH>:
   `type!:` or a `BREAKING CHANGE:` footer -> major; any `feat` -> minor; anything else -> patch.
+Below 1.0 a breaking change raises the minor instead: 1.0.0 is only ever asked for (--bump major).
 Without a release tag yet, the first release is VERSION as it is (an explicit --bump raises it). A
 VERSION raised by hand above the result wins. The version goes to stdout, the reason to stderr and,
 in a GitHub Actions run, to the run's summary. Standard library only.
@@ -86,6 +87,8 @@ def next_version(repository, bump="auto"):
         counts[commit_bump(message)] += 1
     if bump == "auto":
         bump = next(level for level in ("major", "minor", "patch") if counts[level])
+        if bump == "major" and parse(tag)[0] == 0:
+            bump = "minor"   # below 1.0; 1.0.0 is asked for (--bump major)
         reason = f"{bump} from {len(messages)} commits since {tag}: {counts['major']} breaking, {counts['minor']} feat, {counts['patch']} other"
     else:
         reason = f"{bump} asked, {len(messages)} commits since {tag}"
@@ -108,7 +111,7 @@ def self_test():
         for key, value in [("user.name", "test"), ("user.email", "test@example.com"),
                            ("commit.gpgsign", "false"), ("tag.gpgsign", "false"), ("core.hooksPath", os.devnull)]:
             git(repository, "config", key, value)
-        (repository / "VERSION").write_text("1.0.0\n", encoding="utf-8")
+        (repository / "VERSION").write_text("0.1.0\n", encoding="utf-8")
         commit(repository, "feat: the first feature")
         git(repository, "tag", "eval-data-v1")   # not a release tag
 
@@ -120,14 +123,26 @@ def self_test():
             if got != wanted:
                 raise AssertionError(f"{what}: {got}, wanted {wanted}")
 
-        expect("no release yet: VERSION as it is", "1.0.0")
-        expect("no release yet, a bump asked", "1.1.0", "minor")
-        git(repository, "tag", "v1.0.0")
+        expect("no release yet: VERSION as it is", "0.1.0")
+        expect("no release yet, a bump asked", "0.2.0", "minor")
+        git(repository, "tag", "v0.1.0")
         try:
             next_version(repository)
             raise AssertionError("no commit since the tag: no release")
         except NothingToRelease:
             cases.append("nothing since the tag")
+        commit(repository, "fix: a fix below 1.0")
+        expect("below 1.0 a fix is a patch", "0.1.1")
+        commit(repository, "feat: a feature below 1.0")
+        expect("below 1.0 a feat is minor", "0.2.0")
+        git(repository, "tag", "v0.2.0")
+        commit(repository, "feat!: a breaking feature below 1.0")
+        expect("below 1.0 type! is minor", "0.3.0")
+        git(repository, "tag", "v0.3.0")
+        commit(repository, "refactor(c): rename\n\nBREAKING CHANGE: vasdk_older is gone")
+        expect("below 1.0 a BREAKING CHANGE footer is minor", "0.4.0")
+        expect("1.0.0 is asked for", "1.0.0", "major")
+        git(repository, "tag", "v1.0.0")
         commit(repository, "Merge pull request #1 from someone/branch")
         expect("a plain commit is a patch", "1.0.1")
         commit(repository, "fix(tts): a fix")

@@ -295,11 +295,16 @@ if(TARGET vasdk_c OR VASDK_CPP_PACKAGE)
     configure_package_config_file(${VASDK_ROOT_DIR}/cmake/VASDKConfig.cmake.in
         ${VASDK_ROOT_BINARY_DIR}/VASDKConfig.cmake
         INSTALL_DESTINATION ${VASDK_INSTALL_CMAKEDIR})
-    # A new minor release keeps the C API's binary interface, so any 1.x satisfies find_package(VASDK 1.2).
+    # From 1.0 a new minor release keeps the C API's binary interface, so any later 1.x satisfies
+    # find_package(VASDK 1.2). Below 1.0 a minor release may break it, so 0.1 accepts 0.1.x only.
     # The C++ API makes no such promise: build it from the same source as the program.
+    set(_vasdk_compatibility SameMajorVersion)
+    if(PROJECT_VERSION_MAJOR EQUAL 0)
+        set(_vasdk_compatibility SameMinorVersion)
+    endif()
     write_basic_package_version_file(${VASDK_ROOT_BINARY_DIR}/VASDKConfigVersion.cmake
         VERSION ${PROJECT_VERSION}
-        COMPATIBILITY SameMajorVersion)
+        COMPATIBILITY ${_vasdk_compatibility})
     # With the C library's development files, or with the C++ libraries when there is no C library (VASDK_SHARED)
     set(_vasdk_config_component vasdk_development)
     set(_vasdk_config_exclude "")
