@@ -93,10 +93,14 @@ def _build_trees(bases=None):
 # The folders a build puts a target's files in: one, or one per configuration (Visual Studio, Xcode)
 _CONFIGURATION_FOLDERS = ["", "Release", "RelWithDebInfo", "Debug", "MinSizeRel"]
 
+# The C API this binding is written for: VASDK_C_API_VERSION in VASDK/c/vasdk.h (cmake/check_versions.py)
+_C_API_VERSION = 1
+
 # The C library, vasdk_c: the C API and every provider in one (docs/integrating.md). A shared
 # VASDK (VASDK_SHARED) is looked for after it, with its providers in vasdk_providers.
-_C_LIBRARY_NAMES = {"darwin": ["libvasdk_c.dylib", "libvasdk_c.1.dylib", "libVASDK.dylib"],
-                    "win32": ["vasdk_c.dll", "VASDK.dll"]}.get(sys.platform, ["libvasdk_c.so", "libvasdk_c.so.1", "libVASDK.so"])
+_C_LIBRARY_NAMES = {"darwin": ["libvasdk_c.dylib", f"libvasdk_c.{_C_API_VERSION}.dylib", "libVASDK.dylib"],
+                    "win32": ["vasdk_c.dll", "VASDK.dll"]}.get(
+                        sys.platform, ["libvasdk_c.so", f"libvasdk_c.so.{_C_API_VERSION}", "libVASDK.so"])
 
 
 def _newest_library(trees):
@@ -232,7 +236,16 @@ def _load(path):
     return ctypes.CDLL(path)
 
 
+def _check_c_api(library, path):
+    """Refuses a library with another C API: its functions may take other arguments."""
+    found = library.vasdk_c_api_version()
+    if found != _C_API_VERSION:
+        raise VasdkError(f"{path} has C API version {found}, this binding is written for {_C_API_VERSION}: "
+                         "use the library and the binding of the same VASDK release")
+
+
 _lib = _load(_library_path)
+_check_c_api(_lib, _library_path)
 
 _p, _s, _i, _n = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_size_t
 _STEP = ctypes.CFUNCTYPE(None, _s, _p, _p)
@@ -498,7 +511,8 @@ def version():
 
 
 def api_version():
-    """The library's C API version (VASDK_C_API_VERSION): what this binding checks it was built for."""
+    """The library's C API version (VASDK_C_API_VERSION). Importing vasdk fails when it isn't the one
+    this binding is written for."""
     return _c_api_version()
 
 

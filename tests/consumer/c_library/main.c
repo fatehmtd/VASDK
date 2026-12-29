@@ -12,8 +12,8 @@ int main(void) {
         fprintf(stderr, "vasdk_version() is '%s', the header says '%s'\n", version ? version : "(null)", VASDK_VERSION_STRING);
         return 1;
     }
-    if (VASDK_C_API_VERSION < 1) {
-        fprintf(stderr, "VASDK_C_API_VERSION is %d\n", VASDK_C_API_VERSION);
+    if (vasdk_c_api_version() != VASDK_C_API_VERSION) {
+        fprintf(stderr, "vasdk_c_api_version() is %d, the header says %d\n", vasdk_c_api_version(), VASDK_C_API_VERSION);
         return 1;
     }
     vasdk_providers* providers = vasdk_providers_create();

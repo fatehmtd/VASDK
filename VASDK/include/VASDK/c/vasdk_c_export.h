@@ -1,7 +1,7 @@
 /*
  * VASDK_C_API marks the C API's functions (vasdk.h). They are what the C library, vasdk_c
- * (VASDK::c), exports, and nothing else: a binary interface that holds across releases of the
- * same major version (VASDK_C_API_VERSION, docs/reference/c-api.md).
+ * (VASDK::c), exports, and nothing else: a binary interface that holds as long as
+ * VASDK_C_API_VERSION stays the same (docs/reference/c-api.md, "Stability").
  *
  *   VASDK_C_BUILDING  defined while VASDK itself is compiled: the functions are exported
  *   VASDK_C_STATIC    defined for code linked to a static VASDK: plain declarations

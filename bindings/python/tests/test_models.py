@@ -1,6 +1,6 @@
 """The model store from Python, through the C API: a manifest of its own with file:// sources (so
 it runs offline), pulled with progress, cancelled and resumed, verified, gated by its license, and
-the models an engine config's providers load.
+the models an engine config's providers load. And the C API version the binding asks of its library.
 
     VASDK_LIBRARY=build/cmake/c_library/libvasdk_c.so python3 bindings/python/tests/test_models.py
 """
@@ -9,6 +9,7 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import vasdk  # noqa: E402
@@ -18,7 +19,15 @@ MILLION_SHA256 = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112c
 
 
 def main():
-    assert vasdk.api_version() >= 1
+    # The library has the C API the binding is written for; another one is refused
+    assert vasdk.api_version() == vasdk._C_API_VERSION
+    other = SimpleNamespace(vasdk_c_api_version=lambda: vasdk._C_API_VERSION + 1)
+    try:
+        vasdk._check_c_api(other, "libother.so")
+        raise AssertionError("a library with another C API was accepted")
+    except vasdk.VasdkError as error:
+        assert "libother.so" in str(error), error
+
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         (root / "abc.txt").write_bytes(b"abc")

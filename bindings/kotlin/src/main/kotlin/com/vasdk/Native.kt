@@ -31,6 +31,9 @@ class SizeTByReference : ByReference(Native.SIZE_T_SIZE) {
 
 internal const val FORMAT_BINARY = 2
 
+/** The C API this binding is written for: VASDK_C_API_VERSION in vasdk.h (cmake/check_versions.py). */
+internal const val cApiVersion = 1
+
 // Callbacks: strings arrive as pointers, read as UTF-8 (Pointer.utf8()).
 internal fun interface StepFn : Callback { fun invoke(paramsJson: Pointer, turn: Pointer, user: Pointer?) }
 internal fun interface StepMessageFn : Callback { fun invoke(params: Pointer?, length: SizeT, turn: Pointer, user: Pointer?) }
@@ -232,7 +235,17 @@ internal object Lib {
         "VASDK"
     }
 
-    val vasdk: VasdkLibrary by lazy { Native.load(path, VasdkLibrary::class.java, options) }
+    val vasdk: VasdkLibrary by lazy {
+        Native.load(path, VasdkLibrary::class.java, options).also { checkCApi(it.vasdk_c_api_version(), path) }
+    }
+
+    /** Refuses a library with another C API: its functions may take other arguments. */
+    fun checkCApi(found: Int, path: String) {
+        if (found != cApiVersion) {
+            throw VasdkException("$path has C API version $found, this binding is written for $cApiVersion: " +
+                "use the library and the binding of the same VASDK release")
+        }
+    }
 
     /**
      * VASDK_PROVIDERS_LIBRARY, else the C library itself (vasdk_c holds the providers), else beside
