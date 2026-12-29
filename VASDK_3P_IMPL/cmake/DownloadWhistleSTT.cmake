@@ -149,39 +149,37 @@ if(_whistle_engine_kind STREQUAL "static")
                      "${_whistle_engine_sha}" _ok)
 endif()
 
-if(VASDK_DOWNLOAD_WHISTLE_STT_MODEL)
-    # The model: the manifest's whistle (VASDKModels.cmake). The engine below is a library, not a
-    # model, so it stays pinned here.
-    vasdk_download_model(whistle DIRECTORY "${WHISTLE_STT_MODEL_DIR}" STRIP whistle/)
-
-    if(_whistle_engine_kind STREQUAL "wheel")
-        set(_wheel "cactus_needle-${WHISTLE_ENGINE_VERSION}-py3-none-${_whistle_engine_file}.whl")
-        set(_wheel_path "${WHISTLE_ENGINE_DIR}/${_wheel}")
-        whistle_download("${_whistle_engine_base}/python/${_wheel}" "${_wheel_path}"
-                         "${_whistle_engine_sha}" _ok)
-        if(_ok AND (NOT EXISTS "${WHISTLE_STT_MODEL_DIR}/${_whistle_engine_lib}"
-                    OR "${_wheel_path}" IS_NEWER_THAN "${WHISTLE_STT_MODEL_DIR}/${_whistle_engine_lib}"))
-            # A wheel is a zip; pull out only the engine library.
-            set(_unpack "${WHISTLE_ENGINE_DIR}/wheel")
-            file(REMOVE_RECURSE "${_unpack}")
-            file(MAKE_DIRECTORY "${_unpack}")
-            execute_process(
-                COMMAND ${CMAKE_COMMAND} -E tar xf "${_wheel_path}" "needle/${_whistle_engine_lib}"
-                WORKING_DIRECTORY "${_unpack}"
-                RESULT_VARIABLE _rc)
-            if(_rc EQUAL 0 AND EXISTS "${_unpack}/needle/${_whistle_engine_lib}")
-                file(COPY "${_unpack}/needle/${_whistle_engine_lib}" DESTINATION "${WHISTLE_STT_MODEL_DIR}")
-                message(STATUS "[WhistleSTT] Engine ${_whistle_engine_lib} extracted to ${WHISTLE_STT_MODEL_DIR}")
-            else()
-                message(WARNING "[WhistleSTT] Could not extract ${_whistle_engine_lib} from ${_wheel}")
-            endif()
-            file(REMOVE_RECURSE "${_unpack}")
+# Elsewhere the C library loads the engine at run time and is installed with it beside it
+# (cmake/VASDKInstall.cmake), so it is fetched with the model downloads off too.
+set(WHISTLE_ENGINE_LIBRARY "")
+if(_whistle_engine_kind STREQUAL "wheel")
+    set(_wheel "cactus_needle-${WHISTLE_ENGINE_VERSION}-py3-none-${_whistle_engine_file}.whl")
+    set(_wheel_path "${WHISTLE_ENGINE_DIR}/${_wheel}")
+    whistle_download("${_whistle_engine_base}/python/${_wheel}" "${_wheel_path}"
+                     "${_whistle_engine_sha}" _ok)
+    if(_ok)
+        # A wheel is a zip; pull out only the engine library.
+        execute_process(
+            COMMAND ${CMAKE_COMMAND} -E tar xf "${_wheel_path}" "needle/${_whistle_engine_lib}"
+            WORKING_DIRECTORY "${WHISTLE_ENGINE_DIR}"
+            RESULT_VARIABLE _rc)
+        if(_rc EQUAL 0 AND EXISTS "${WHISTLE_ENGINE_DIR}/needle/${_whistle_engine_lib}")
+            set(WHISTLE_ENGINE_LIBRARY "${WHISTLE_ENGINE_DIR}/needle/${_whistle_engine_lib}")
+        else()
+            message(WARNING "[WhistleSTT] Could not extract ${_whistle_engine_lib} from ${_wheel}")
         endif()
     endif()
+endif()
+
+if(VASDK_DOWNLOAD_WHISTLE_STT_MODEL)
+    # The model: the manifest's whistle (VASDKModels.cmake). The engine is a library, not a model,
+    # so it stays pinned here; a copy beside the model serves programs that link the provider itself.
+    vasdk_download_model(whistle DIRECTORY "${WHISTLE_STT_MODEL_DIR}" STRIP whistle/)
+    if(WHISTLE_ENGINE_LIBRARY)
+        file(COPY "${WHISTLE_ENGINE_LIBRARY}" DESTINATION "${WHISTLE_STT_MODEL_DIR}")
+    endif()
 else()
-    message(STATUS "[WhistleSTT] Download disabled. Place whistle.cact (and on desktop the "
-                   "engine library) in ${WHISTLE_STT_MODEL_DIR}/ and needle.h in "
-                   "${WHISTLE_ENGINE_DIR}/include/")
+    message(STATUS "[WhistleSTT] Model download disabled. Place whistle.cact in ${WHISTLE_STT_MODEL_DIR}/")
 endif()
 
 set(WHISTLE_ENGINE_STATIC OFF)
@@ -193,3 +191,4 @@ endif()
 set(WHISTLE_STT_MODEL_DIR "${WHISTLE_STT_MODEL_DIR}" PARENT_SCOPE)
 set(WHISTLE_ENGINE_DIR    "${WHISTLE_ENGINE_DIR}"    PARENT_SCOPE)
 set(WHISTLE_ENGINE_STATIC "${WHISTLE_ENGINE_STATIC}" PARENT_SCOPE)
+set(WHISTLE_ENGINE_LIBRARY "${WHISTLE_ENGINE_LIBRARY}" PARENT_SCOPE)

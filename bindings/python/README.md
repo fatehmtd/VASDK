@@ -177,14 +177,20 @@ The generated code needs the `protobuf` package at the version of VASDK's `proto
 
 A wheel carries the C library, `vasdk_c`, for one platform: the C API and every provider built in. It works with any Python 3 there. `vasdk` isn't on PyPI yet ([what's left](../../docs/releasing.md#python-and-kotlin)), so build the wheel yourself:
 
-1. Build VASDK. Every build makes the C library (`build/cmake/c_library/`).
+1. Build VASDK, and install it into a folder: that puts what the C library loads beside it.
+
+   ```sh
+   cmake --install build --prefix out
+   ```
+
 2. Bundle the library and the libraries beside it into the package:
 
    ```sh
-   python bindings/python/bundle.py build/cmake/c_library/Release    # the folder with vasdk_c.dll or libvasdk_c.so
+   export VASDK_PYTHON_PROTOS=$PWD/build/bindings/python/vasdk    # the generated messages, which an install leaves out
+   python bindings/python/bundle.py out/lib                       # Windows: out/bin
    ```
 
-   This copies the C library and what it loads: ONNX Runtime, and, on Windows, any installed DLL it imports (protobuf, abseil, curl when they come from a package manager). It copies the generated messages too (`engine/`, `flow/`, `goal/`, `nlu/`, `providers/`), and the wheel depends on `protobuf`. The models stay outside the wheel (`Session(models_dir=...)`).
+   This copies the C library and what it loads: ONNX Runtime, Whistle's engine, and, on Windows, any installed DLL it imports (protobuf, abseil, curl when they come from a package manager). It copies the generated messages too (`engine/`, `flow/`, `goal/`, `nlu/`, `providers/`), and the wheel depends on `protobuf`. The models stay outside the wheel (`Session(models_dir=...)`).
 
 3. Build and install the wheel, with uv or pip:
 

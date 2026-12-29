@@ -97,6 +97,13 @@ if(WIN32)
         VERBATIM)
 endif()
 
+# Whistle's engine, loaded at run time, beside the library in the build tree as once installed
+if(WHISTLE_ENGINE_LIBRARY)
+    add_custom_command(TARGET vasdk_c POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WHISTLE_ENGINE_LIBRARY}" $<TARGET_FILE_DIR:vasdk_c>
+        VERBATIM)
+endif()
+
 # vasdk: the command installed with the library (models list|pull|verify|remove, version), a
 # program of the C library's like any other: VASDK/c/vasdk.hpp over VASDK::c. Beside vasdk_c, so
 # it finds it in the build tree and once installed.

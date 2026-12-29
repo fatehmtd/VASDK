@@ -17,6 +17,8 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
 endif()
 # The same, for those that have their own switch
 set(HTTPLIB_INSTALL OFF CACHE BOOL "cpp-httplib: install its files (VASDK: no)")
+# VASDK compresses nothing it serves: without this, cpp-httplib links a brotli it finds installed
+set(HTTPLIB_USE_BROTLI_IF_AVAILABLE OFF CACHE BOOL "cpp-httplib: use an installed brotli (VASDK: no)")
 set(INSTALL_PFFFT OFF CACHE BOOL "pffft: install its files (VASDK: no)")
 
 # vasdk_dependency(<package> TARGET <target> [FIND <find_package arguments>...] DECLARE <FetchContent_Declare arguments>...)

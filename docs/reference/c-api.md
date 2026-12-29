@@ -214,7 +214,7 @@ Errors raise `vasdk.VasdkError` with VASDK's message. The garage agent's whole s
 
 **Spoken sessions from Python.** `vasdk.Providers()` adds the providers the C library has built in, and `vasdk.Session(config, providers, agent, ...)` wraps a `vasdk_session`: `on_event` (each `vasdk.Event`), `on_audio`, `tool` (LLM tools in Python), `push_audio`, `send` (a `vasdk.Command`) and its shortcuts (`inject_text`, `fire_trigger`, `set_param`, `select_choice`, `interrupt`), `set_context`, `snapshot`. [VASDK_PYTHON_APP](../apps/python.md) is a kitchen assistant built on it, with its spoken test in `ctest` (`vasdk_python_session`).
 
-**A wheel.** `python bindings/python/bundle.py build/cmake/c_library/Release` copies the C library and the libraries beside it into the package, and `pip wheel bindings/python` makes `vasdk-1.0.0-py3-none-<platform>.whl`: any Python 3 on that platform, no `VASDK_LIBRARY` needed once installed ([bindings/python/README.md](../../bindings/python/README.md)).
+**A wheel.** `python bindings/python/bundle.py out/lib` (`out/bin` on Windows), on an install prefix, copies the C library and the libraries beside it into the package, and `pip wheel bindings/python` makes `vasdk-0.1.0-py3-none-<platform>.whl`: any Python 3 on that platform, no `VASDK_LIBRARY` needed once installed ([bindings/python/README.md](../../bindings/python/README.md)).
 
 ## Stability
 

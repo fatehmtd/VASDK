@@ -1,14 +1,15 @@
 """Copies VASDK's C library, and the libraries beside it that it needs, into the vasdk package, so
 the wheel built next carries them:
 
-    python bindings/python/bundle.py build/cmake/c_library/Release   # where vasdk_c.dll / libvasdk_c.so is
+    cmake --install build --prefix out
+    VASDK_PYTHON_PROTOS=build/bindings/python/vasdk python bindings/python/bundle.py out/lib   # Windows: out/bin
     pip wheel bindings/python -w dist
 
-The C library (vasdk_c) holds the C API and every provider built in, so that one folder is enough.
-An install prefix works too (`cmake --install build --prefix out`, then its bin/ on Windows, lib/
-elsewhere), with VASDK_PYTHON_PROTOS set. On Windows every DLL in that folder is copied (ONNX Runtime,
-and protobuf, abseil, curl when they're installed DLLs); elsewhere the .so / .dylib files. The
-models aren't: Session's models_dir. `--clean` removes what was copied.
+The C library (vasdk_c) holds the C API and every provider built in, and an install puts what it loads
+beside it (ONNX Runtime, Whistle's engine; on Windows also protobuf, abseil, curl when they're
+installed DLLs), so that one folder is enough. The build tree's own folder (build/cmake/c_library)
+lacks ONNX Runtime outside Windows. The models aren't copied: Session's models_dir. `--clean` removes
+what was copied.
 
 A shared VASDK (VASDK_SHARED) works as before: its folder, then the speech providers' folder:
 

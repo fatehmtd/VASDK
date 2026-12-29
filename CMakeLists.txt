@@ -333,7 +333,7 @@ if(VASDK_BUILD_TESTS AND VASDK_INSTALL AND TARGET vasdk_c)
         add_test(NAME vasdk_consumer_${_mode}
                  COMMAND ${CMAKE_COMMAND} -DMODE=${_mode} -DVASDK_BUILD_DIR=${VASDK_ROOT_BINARY_DIR} -DCONFIG=$<CONFIG>
                          "-DGENERATOR=${CMAKE_GENERATOR}" "-DPLATFORM=${CMAKE_GENERATOR_PLATFORM}"
-                         -DWORK_DIR=${VASDK_ROOT_BINARY_DIR}/consumer_${_mode}
+                         -DWORK_DIR=${VASDK_ROOT_BINARY_DIR}/consumer_${_mode} "-DWHISTLE_ENGINE_LIBRARY=${WHISTLE_ENGINE_LIBRARY}"
                          -P ${VASDK_ROOT_DIR}/tests/consumer/run_consumer_test.cmake)
         vasdk_label_tests(packaging vasdk_consumer_${_mode})
         set_tests_properties(vasdk_consumer_${_mode} PROPERTIES TIMEOUT 600 RESOURCE_LOCK vasdk_consumer)

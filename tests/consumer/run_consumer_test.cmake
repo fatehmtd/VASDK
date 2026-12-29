@@ -58,6 +58,13 @@ if(MODE STREQUAL "install")
         message(FATAL_ERROR "A plain install holds more than VASDK's C library: include/ has '${_includes}', "
                             "lib/cmake/ has '${_packages}', static libraries: '${_static_libraries}'")
     endif()
+    # Whistle loads its engine from beside the C library
+    if(WHISTLE_ENGINE_LIBRARY)
+        get_filename_component(_engine ${WHISTLE_ENGINE_LIBRARY} NAME)
+        if(NOT EXISTS ${_prefix}/lib/${_engine} AND NOT EXISTS ${_prefix}/bin/${_engine})
+            message(FATAL_ERROR "A plain install has no ${_engine}, which Whistle runs on")
+        endif()
+    endif()
     # The installed command runs from the prefix: it finds the library (rpath, or the DLLs beside it)
     find_program(_vasdk_command vasdk PATHS ${_prefix}/bin NO_DEFAULT_PATH)
     if(NOT _vasdk_command)

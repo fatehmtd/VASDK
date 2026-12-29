@@ -47,11 +47,13 @@ flowchart LR
 
 | Platform | Runner | Note |
 | --- | --- | --- |
-| `linux-x64`, `linux-arm64` | Ubuntu 24.04 | Needs the system's OpenSSL (libssl 3) and glibc 2.39. A manylinux_2_28 container comes next, for older distributions |
-| `macos-arm64`, `macos-x64` | macOS 15 (Apple silicon, Intel) | |
+| `linux-x64`, `linux-arm64` | Ubuntu 24.04 | Needs the system's OpenSSL (libssl 3), glibc 2.38 and GCC 13's libstdc++. A manylinux_2_28 container comes next, for older distributions |
+| `macos-arm64`, `macos-x64` | macOS 15 (Apple silicon, Intel) | The runner's Homebrew OpenSSL is linked in (`OPENSSL_USE_STATIC_LIBS`), as macOS has none of its own. The job fails if a library in the archive loads anything but the system's libraries and the archive's own |
 | `windows-x64` | Windows Server 2022, MSVC | curl over Schannel. The remote control's HTTPS uses the runner's OpenSSL, whose two DLLs ship beside `vasdk_c.dll` |
 
 Every archive is required, the `full` flavor's too: a release publishes only when all 15 built.
+
+Each job downloads a small model with the archive's own `vasdk` command, so an archive whose HTTPS doesn't work fails too. Whistle's engine ships beside the C library in `default` and `full`, and the job fails without it ([Release archives](integrating.md#release-archives)).
 
 ## Channels
 

@@ -5,7 +5,7 @@
 #   include/VASDK/c/vasdk.hpp                                       the C API in C++, header-only
 #   bin/vasdk                                                       the command: vasdk models pull ...
 #   include/VASDK/version.h                                         VASDK_VERSION_*
-#   lib/ (bin/ on Windows)   vasdk_c, and ONNX Runtime beside it when a provider uses it
+#   lib/ (bin/ on Windows)   vasdk_c, and beside it ONNX Runtime and Whistle's engine when a provider uses them
 #   lib/cmake/VASDK/         find_package(VASDK): the target VASDK::c
 #   lib/pkgconfig/vasdk.pc   pkg-config --cflags --libs vasdk
 #   share/doc/vasdk/         LICENSE, THIRD_PARTY_NOTICES.md
@@ -65,6 +65,15 @@ if(TARGET vasdk_c)
         endif()
         install(FILES ${VASDK_ONNXRUNTIME_RUNTIME_FILES} DESTINATION ${_vasdk_runtime_dir} COMPONENT vasdk_runtime)
     endif()
+    # Whistle's engine, which the provider loads from beside the C library
+    if(WHISTLE_ENGINE_LIBRARY)
+        if(WIN32)
+            set(_vasdk_runtime_dir ${CMAKE_INSTALL_BINDIR})
+        else()
+            set(_vasdk_runtime_dir ${CMAKE_INSTALL_LIBDIR})
+        endif()
+        install(FILES ${WHISTLE_ENGINE_LIBRARY} DESTINATION ${_vasdk_runtime_dir} COMPONENT vasdk_runtime)
+    endif()
     # libneutts (NeuTTS), likewise beside it, and its text front-end's data (the provider's data_dir)
     if(TARGET neutts_runtime)
         if(WIN32)
@@ -77,7 +86,7 @@ if(TARGET vasdk_c)
             DESTINATION ${CMAKE_INSTALL_DATADIR} COMPONENT vasdk_runtime)
     endif()
     # Windows: every DLL it imports that the build knows of (OpenSSL, an installed protobuf, curl, abseil
-    # from a package manager...), beside it in bin/. Elsewhere those are system libraries, or linked in when
+    # from a package manager...), beside it in bin/. Elsewhere those are system libraries (Linux's OpenSSL), or linked in when
     # fetched (VASDK_DEPENDENCY_SOURCE FETCH, what the release archives use). A package manager
     # turns this off: it ships those DLLs in their own packages.
     option(VASDK_INSTALL_RUNTIME_DEPENDENCIES "Windows: install the DLLs vasdk_c imports beside it" ON)

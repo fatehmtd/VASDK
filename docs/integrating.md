@@ -108,7 +108,7 @@ Each installed library has a fixed location:
 
 `bin/` also holds `vasdk`, the command that downloads models ([Models](#models)).
 
-On Windows, `bin/` also holds the DLLs `vasdk_c.dll` imports directly. For example, protobuf, abseil and curl, when they came from a package manager as DLLs. It doesn't hold the DLLs those load in turn (such as curl's zlib and OpenSSL). The release archives have none: they link protobuf and curl in (`VASDK_DEPENDENCY_SOURCE=FETCH`, `VASDK_FETCH_CURL=ON`).
+On Windows, `bin/` also holds the DLLs `vasdk_c.dll` imports directly. For example, protobuf, abseil and curl, when they came from a package manager as DLLs. It doesn't hold the DLLs those load in turn (such as curl's zlib and OpenSSL). The release archives link protobuf and curl in (`VASDK_DEPENDENCY_SOURCE=FETCH`, `VASDK_FETCH_CURL=ON`), so of these they hold only OpenSSL's two.
 
 A plain install leaves out two components; install them by name:
 
@@ -272,9 +272,9 @@ Each [release](https://github.com/fatehmtd/VASDK/releases), from 1.0.0, has one 
 
 | Platform | Built on | Needs |
 | --- | --- | --- |
-| `linux-x64`, `linux-arm64` | Ubuntu 24.04 | glibc 2.39 and the system's OpenSSL 3 (`libssl3`); older distributions build from source until a manylinux_2_28 build lands |
-| `macos-arm64`, `macos-x64` | macOS 15 | |
-| `windows-x64` | Windows Server 2022, MSVC | The archive's `bin/` DLLs beside your program (`vasdk_copy_runtime`) |
+| `linux-x64`, `linux-arm64` | Ubuntu 24.04 | glibc 2.38, GCC 13's libstdc++ and the system's OpenSSL 3 (`libssl3`), as Ubuntu 24.04 has them; older distributions build from source until a manylinux_2_28 build lands |
+| `macos-arm64`, `macos-x64` | macOS 15 | macOS 15 or later |
+| `windows-x64` | Windows Server 2022, MSVC | The archive's `bin/` DLLs beside your program (`vasdk_copy_runtime`), and Microsoft's Visual C++ runtime |
 
 Check an archive before you use it, then point CMake at it (here 1.0.0):
 
@@ -285,6 +285,10 @@ gh attestation verify vasdk-default-1.0.0-linux-x64.tar.gz --repo fatehmtd/VASDK
 tar xzf vasdk-default-1.0.0-linux-x64.tar.gz
 cmake -B build -DCMAKE_PREFIX_PATH=$PWD/vasdk-default-1.0.0-linux-x64             # then find_package(VASDK) as above
 ```
+
+**Whistle's engine is included** in `default` and `full`: Cactus's prebuilt `libneedle3`, beside the C library, which finds it there. Keep the two together when you copy the library into your app. `vasdk models pull` fetches the model ([Whistle](providers/whistle.md#models-and-licenses)).
+
+**Licenses:** `core` and `default` hold only libraries under permissive licenses, Whistle's engine among them (Apache 2.0, published without its source). `full` also holds NeuTTS's library, whose license allows commercial use only under 1 million USD of yearly revenue; on x86-64 that voice needs a CPU with AVX2, FMA and F16C ([NeuTTS](providers/neutts.md)).
 
 Each release also carries a CycloneDX SBOM. How releases are cut is covered in [Releasing VASDK](releasing.md).
 
