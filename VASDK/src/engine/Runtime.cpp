@@ -186,6 +186,28 @@ Runtime::Runtime(vasdk::engine::EngineConfig config, ProviderRegistry registry, 
     if (_options.modelsDir.empty()) _options.modelsDir = ModelStore::defaultDirectory();
 }
 
+ProviderContext Runtime::inputContext(const ProviderSet& set) const {
+    return {_options.modelsDir, _options.inputAudio, _options.frameSize, set.processedRingBuffer};
+}
+
+ProviderContext Runtime::outputContext(const ProviderSet& set) const {
+    return {_options.modelsDir, _options.outputAudio, _options.frameSize, set.processedRingBuffer, ttsPrebufferMs(_config.audio())};
+}
+
+std::shared_ptr<audio::GenericTranscriptionProvider> Runtime::nextTranscription(ProviderSet& set) const {
+    const auto failed = set.sttId;
+    auto next = _registry.create<audio::GenericTranscriptionProvider>(_config.providers().stt(), inputContext(set), nullptr, &set.sttId, failed);
+    if (next) set.stt = next;
+    return next;
+}
+
+std::shared_ptr<audio::GenericVoiceSynthesisProvider> Runtime::nextSynthesis(ProviderSet& set) const {
+    const auto failed = set.ttsId;
+    auto next = _registry.create<audio::GenericVoiceSynthesisProvider>(_config.providers().tts(), outputContext(set), nullptr, &set.ttsId, failed);
+    if (next) set.tts = next;
+    return next;
+}
+
 std::shared_ptr<Runtime::ProviderSet> Runtime::createProviderSet(std::string* error) const {
     auto fail = [error](const std::string& message) -> std::shared_ptr<ProviderSet> {
         if (error) *error = message;
@@ -215,9 +237,7 @@ std::shared_ptr<Runtime::ProviderSet> Runtime::createProviderSet(std::string* er
         if (!set->audioDsp->initialize(_options.inputAudio)) return fail("Audio DSP: " + set->audioDsp->getName() + " failed to start");
         set->processedRingBuffer = std::make_shared<AudioRingBuffer>(set->ringBuffer->getCapacity(), _options.inputAudio.getSampleSizeInBytes());
     }
-    const ProviderContext input{_options.modelsDir, _options.inputAudio, _options.frameSize, set->processedRingBuffer};
-    const ProviderContext output{_options.modelsDir, _options.outputAudio, _options.frameSize, set->processedRingBuffer,
-                                 ttsPrebufferMs(_config.audio())};
+    const ProviderContext input = inputContext(*set), output = outputContext(*set);
 
     set->vad = _registry.create<audio::VADProvider>(providers.vad(), input, &reason);
     if (!set->vad) return fail("VAD: " + reason);
@@ -271,9 +291,7 @@ vasdk::engine::ProviderSpec fallbacksAfter(const vasdk::engine::ProviderSpec& sp
 } // namespace
 
 bool Runtime::loadFallbacks(ProviderSet& set, std::string* error) const {
-    const ProviderContext input{_options.modelsDir, _options.inputAudio, _options.frameSize, set.processedRingBuffer};
-    const ProviderContext output{_options.modelsDir, _options.outputAudio, _options.frameSize, set.processedRingBuffer,
-                                 ttsPrebufferMs(_config.audio())};
+    const ProviderContext input = inputContext(set), output = outputContext(set);
     std::string reasons;
     if (!set.sttFallback) {
         const auto spec = fallbacksAfter(_config.providers().stt(), set.sttId);

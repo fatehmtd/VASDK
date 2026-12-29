@@ -49,6 +49,11 @@ public:
      */
     void replaceProvider(std::shared_ptr<audio::GenericVoiceSynthesisProvider> provider);
     /**
+     * Asked by start() when the provider doesn't start (its model or key is missing): another one
+     * to try, or null for none, which fails the start. Set before start().
+     */
+    void setNextProvider(std::function<std::shared_ptr<audio::GenericVoiceSynthesisProvider>()> next) { _nextProvider = std::move(next); }
+    /**
      * The language replies are in, for a voice that doesn't read numbers itself
      * (normalizesText false): dates, times and phone numbers are said in it. Default: VASDK's
      * built-in en-US. Thread-safe.
@@ -168,6 +173,7 @@ private:
     std::shared_ptr<audio::GenericVoiceSynthesisProvider> _synthesisProvider;   // written under _providerMutex, between replies
     mutable std::mutex _providerMutex;
     std::shared_ptr<audio::GenericVoiceSynthesisProvider> _replacement;         // under _providerMutex
+    std::function<std::shared_ptr<audio::GenericVoiceSynthesisProvider>()> _nextProvider;
     std::function<void(const std::string&)> _onProviderError;
     // Set on interrupt, cleared only by INTERRUPT_RESOLVED: drops text and audio from the
     // cancelled reply (a provider's synchronous onSynthesisCompleted() must not clear it).

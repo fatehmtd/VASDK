@@ -116,6 +116,29 @@ int main() {
     check(registry.ids<Listener>() == std::vector<std::string>({"ear"}), "interfaces are separate");
     check(registry.create<Listener>(spec(""), context) != nullptr, "second interface creates");
 
+    // A spec that names nothing tries every registered provider; one that names anything doesn't.
+    ProviderRegistry brokenFirst;
+    brokenFirst.add<Speech>("broken", [](const ProviderContext&) -> std::shared_ptr<Speech> { return nullptr; });
+    brokenFirst.add<Speech>("plain", [](const ProviderContext&) { return make("plain"); });
+    brokenFirst.add<Speech>("other", [](const ProviderContext&) { return make("other"); });
+    created = brokenFirst.create<Speech>(spec(""), context, &error, &chosen);
+    check(created && created->name == "plain" && chosen == "plain", "names nothing: the next one built");
+    check(!brokenFirst.create<Speech>(spec("broken"), context, &error), "a named provider doesn't fall through");
+    created = brokenFirst.create<Speech>(spec("", {"other"}), context);
+    check(created && created->name == "other", "no id but a fallback: the first one built, then only the fallback");
+
+    // `after`: the ones left once a provider that was created didn't start.
+    created = brokenFirst.create<Speech>(spec(""), context, &error, &chosen, "plain");
+    check(created && created->name == "other", "after: the next one built");
+    check(!brokenFirst.create<Speech>(spec(""), context, &error, &chosen, "other") && error == "other: failed to start",
+          "after the last one: none, and why");
+    created = registry.create<Speech>(spec("plain", {"voiced", "plain"}), context, &error, &chosen, "plain");
+    check(created && created->name == "voiced:default@models", "after the id: its fallback");
+    check(!registry.create<Speech>(spec("plain", {"voiced", "plain"}), context, &error, &chosen, "voiced"),
+          "an id listed twice is tried once");
+    created = registry.create<Speech>(withFallbackOptions, context, &error, &chosen, "missing");
+    check(created && created->name == "voiced:jean@models", "after: a fallback still gets its fallback_options");
+
     ProviderRegistry empty;
     check(!empty.create<Speech>(spec(""), context, &error) && error == "no provider registered", "empty registry");
 

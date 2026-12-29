@@ -26,8 +26,6 @@ namespace va {
                 spdlog::error("[TranscriptionFrameProcessor] No transcription provider");
                 return false;
             }
-            _transcriptionProvider->setTranscriptionResultListener(this);
-
             // Pre-register metrics
             if (_metrics.config.enabled && _collector) {
                 using namespace va::metrics;
@@ -53,16 +51,34 @@ namespace va {
                 _metrics.transcriptions.initialize(_collector,
                     MetricDescriptor{ "transcriptions_total", MetricType::Counter,
                                      "Total final transcriptions produced" });
-                // Register self as timing observer on the provider
-                _transcriptionProvider->setTimingObserver(this);
             }
 
+            return initializeProvider() || useNextProvider();
+        }
+
+        bool TranscriptionFrameProcessor::initializeProvider() {
+            _transcriptionProvider->setTranscriptionResultListener(this);
+            if (_metrics.config.enabled && _collector) _transcriptionProvider->setTimingObserver(this);
             return _transcriptionProvider->initializeTranscriptionProvider();
+        }
+
+        bool TranscriptionFrameProcessor::useNextProvider() {
+            while (auto next = _nextProvider ? _nextProvider() : nullptr) {
+                spdlog::warn("[TranscriptionFrameProcessor] {} failed to start; trying {}", getProviderName(), next->getName());
+                {
+                    std::lock_guard<std::mutex> lock(_providerMutex);
+                    _transcriptionProvider = std::move(next);
+                }
+                if (initializeProvider()) return true;
+            }
+            return false;
         }
 
         bool TranscriptionFrameProcessor::start() {
             if (!FrameProcessor::start()) return false;
-            return _transcriptionProvider->startTranscriptionProvider();
+            while (!_transcriptionProvider->startTranscriptionProvider())
+                if (!useNextProvider()) return false;
+            return true;
         }
 
         void TranscriptionFrameProcessor::stop() {
