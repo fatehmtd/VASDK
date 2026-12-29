@@ -21,6 +21,7 @@ providers {
 echo_cancellation { mute_first_ms: 3500 }
 turn_taking {
   preset: SNAPPY                      # short commands: answer as soon as the driver stops
+  min_pause_ms: 200                   # the closed lips in "airport" aren't the end
   backchannel { pending_playback: DUCK commit_after_ms: 300 }
 }
 activation {
