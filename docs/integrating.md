@@ -194,8 +194,8 @@ A flavor is a named set of providers. The release archives and packages each com
 | Flavor | Providers | For |
 | --- | --- | --- |
 | `core` | None. The app adds its own with `vasdk_providers_add_*` | The smallest binary; your own backends |
-| `default` | miniaudio, Silero VAD, energy/ZCR VAD, turn-1-mini, SmartTurn v3, Whistle STT, Pocket TTS, MiniLM, pyannote, LipSyncNet, HeadAudio, RNNoise, VizAnim | On-device voice on every desktop platform, permissive licenses only |
-| `full` | `default`, plus llama.cpp, whisper.cpp, Parakeet, Cohere Transcribe, Moonshine, Supertonic, MOSS-TTS, Phonon, NeuTTS, GLiNER, LocalVQE, and the Deepgram, Cartesia, Fish Audio, Gradium and Gladia clients | Local LLM, larger models, and cloud STT and TTS |
+| `default` | miniaudio, Silero VAD, energy/ZCR VAD, turn-1-mini, SmartTurn v3, Whistle STT, Pocket TTS, MiniLM, pyannote, LipSyncNet, HeadAudio, LocalVQE, RNNoise, VizAnim | On-device voice on every desktop platform, permissive licenses only |
+| `full` | `default`, plus llama.cpp, whisper.cpp, Parakeet, Cohere Transcribe, Moonshine, Supertonic, MOSS-TTS, Phonon, NeuTTS, GLiNER, and the Deepgram, Cartesia, Fish Audio, Gradium and Gladia clients | Local LLM, larger models, and cloud STT and TTS |
 
 Some rules about flavors:
 
@@ -228,7 +228,7 @@ The same from a program: `vasdk_models_pull` in C, `vasdk::Models` in C++, `vasd
 | `VASDK_DEPENDENCY_SOURCE` | `FETCH` | `FETCH` downloads pinned versions. `SYSTEM` uses `find_package` only (Conan, distro packages) and never downloads. `AUTO` tries `find_package`, then downloads. `find_package(VASDK COMPONENTS cpp)` needs `SYSTEM`, or `AUTO` finding them |
 | `VASDK_DOWNLOAD_MODELS` | on when top-level | Download models at configure time |
 | `VASDK_DOWNLOAD_MODELS_MAX_MB` | empty | Skip the models larger than this |
-| `VASDK_ENABLE_AVX2` | `ON` | AVX2 and FMA on x86_64 (GCC, Clang). The release presets turn it off so the binary runs on any x86_64 CPU |
+| `VASDK_ENABLE_AVX2` | `ON` | AVX2 and FMA on x86_64 (GCC, Clang). `OFF` also keeps ggml from building for this machine's CPU, on any architecture. The release presets turn it off so the binary runs on any x86_64 CPU; the local LLM is slower for it |
 | `VASDK_INSTALL` | `ON` | Generate the install rules, `find_package(VASDK)` and `vasdk.pc` |
 | `VASDK_BUILD_APPS` | `OFF` | The sample apps ([apps](apps/README.md)) |
 

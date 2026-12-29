@@ -49,7 +49,7 @@ flowchart LR
 ```
 
 - **GoogleTest and gMock** (v1.15.2) are fetched only with `VASDK_BUILD_TESTS`, by `vasdk_add_test_support()`, the same way as VASDK's other dependencies (a parent project's, or the system's under `VASDK_DEPENDENCY_SOURCE`). They are never installed or shipped.
-- **The shared support** (`VASDK/tests/support`): the tests' `main` (GoogleTest's flags, then `--vasdk-models-dir`), `va::test::waitUntil`, `va::test::UniqueTemporaryDirectory`, `va::test::modelsDirectory()` and `VA_REQUIRE_FILE`.
+- **The shared support** (`VASDK/tests/support`): the tests' `main` (GoogleTest's flags, then `--vasdk-models-dir`), `va::test::waitUntil`, `va::test::UniqueTemporaryDirectory`, `va::test::modelsDirectory()` and `VA_REQUIRE_FILE`. `SpokenConversation.h`, for tests that link VASDK, is a whole conversation by voice with real models and no devices: a simulated speaker, room and microphone, and a user who speaks with a TTS voice (the call center's and the car's voice tests).
 - **Cross-compiled** (Android), a program is one ctest test with the same arguments, which [`VASDK_ANDROID/run-tests-on-device.sh`](../VASDK_ANDROID/run-tests-on-device.sh) runs on a device or emulator ([Android](apps/android.md)).
 - **Other tests** (agent suites, evaluation runs, scripts) keep their own runners and are labelled with `vasdk_label_tests(<label> <test>...)`.
 

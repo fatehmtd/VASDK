@@ -363,6 +363,29 @@ TEST_F(EchoCancellationTest, RestsAsSoonAsItsOptionsSay) {
     EXPECT_EQ(engine->calls, 5) << "only while the speaker plays, and nothing before it";
 }
 
+TEST_F(EchoCancellationTest, MutesTheFirstOfWhatIsPlayedWhileItLearns) {
+    options.muteFirstMs = 1000;
+    build(0, 1600);   // frames of 100 ms
+    const auto muted = [this](size_t from, size_t to) {
+        return std::all_of(output.begin() + static_cast<std::ptrdiff_t>(from * frame), output.begin() + static_cast<std::ptrdiff_t>(to * frame),
+                           [](int16_t sample) { return sample == 0; });
+    };
+    run(5, false);
+    EXPECT_EQ(firstDifference(user), -1) << "the user is heard before the speaker plays";
+    run(6, true);
+    run(3, false);
+    EXPECT_TRUE(muted(5, 12)) << "while it plays, and the frame after";
+    EXPECT_EQ(firstDifference(user, 12 * frame), -1) << "the user is heard in a pause";
+    run(10, true);
+    EXPECT_TRUE(muted(14, 18)) << "up to a second played in all";
+    EXPECT_EQ(firstDifference(user, 18 * frame), -1) << "then for good";
+    EXPECT_EQ(engine->calls, 24) << "the engine hears everything meanwhile";
+    start();
+    const size_t again = output.size() / frame;
+    run(2, true);
+    EXPECT_TRUE(muted(again, again + 2)) << "another session learns again";
+}
+
 TEST_F(EchoCancellationTest, AnEngineThatFailsLetsTheMicrophoneThrough) {
     build(256, 1600);
     run(5, true);

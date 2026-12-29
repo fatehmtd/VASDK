@@ -186,7 +186,7 @@ endif()
 #  Google Highway SIMD acceleration 
 # A binary built with AVX2 needs a CPU with AVX2 (Intel Haswell, AMD Excavator, 2013 or later):
 # packages for every machine turn it off (the release presets).
-option(VASDK_ENABLE_AVX2 "Compile VASDK's audio helpers for AVX2 and FMA on x86_64 (GCC and Clang)" ON)
+option(VASDK_ENABLE_AVX2 "Compile VASDK's audio helpers for AVX2 and FMA on x86_64 (GCC and Clang); OFF: ggml for any CPU too" ON)
 if(VASDK_ENABLE_HIGHWAY AND (TARGET hwy::hwy OR TARGET hwy))
     if(TARGET hwy::hwy)
         target_link_libraries(VASDK PRIVATE hwy::hwy)
@@ -268,13 +268,18 @@ if(VASDK_ENABLE_ENGINE_CONFIG)
         ./src/engine/EventTapProcessor.cpp
         ./src/engine/Runtime.cpp
         ./src/engine/Session.cpp
+        ./src/engine/SessionBuilder.cpp
+        ./src/engine/SessionSettings.cpp
         ./src/SessionManager.cpp
         ./src/VAEngine.cpp
         ./src/flow/Expression.cpp
         ./src/flow/ExamplePattern.cpp
         ./src/flow/SlotExtraction.cpp
         ./src/flow/Entities.cpp
+        ./src/flow/AgentFiles.cpp
         ./src/flow/CompiledAgent.cpp
+        ./src/flow/CompiledAgentBuilder.cpp
+        ./src/flow/CompiledAgentChecks.cpp
         ./src/flow/FlowRegistry.cpp
         ./src/flow/AgentTool.cpp
         ./src/flow/FlowRuntime.cpp
@@ -598,6 +603,9 @@ if(VASDK_BUILD_TESTS)
 
         # An agent's barge_in_decision: a part's, a page's, the agent's
         vasdk_add_gtest(vasdk_barge_in_agent LABEL unit SOURCES tests/barge_in_agent_test.cpp LIBRARIES VASDK)
+
+        # vasdk_agentc's command line
+        vasdk_add_gtest(vasdk_agent_tool LABEL unit SOURCES tests/agent_tool_test.cpp LIBRARIES VASDK)
 
         add_executable(vasdk_speech_style_test tests/speech_style_test.cpp)
         target_link_libraries(vasdk_speech_style_test PRIVATE VASDK)

@@ -39,6 +39,17 @@ if(VASDK_ENABLE_ENGINE_CONFIG AND TARGET VASDK)
         endif()
         add_test(NAME vasdk_agent_callcenter_with_llm COMMAND callcenter_suite_test ${CALLCENTER_AGENT_DIR})
         vasdk_label_tests(agent vasdk_agent_callcenter_with_llm)
+        vasdk_add_gtest(vasdk_callcenter_call_record LABEL unit
+            SOURCES crm/call_tracker_test.cpp
+            LIBRARIES callcenter_tools nlohmann_json::nlohmann_json)
+        # A whole call by voice with config/engine.txtpb, on a simulated speaker, room and microphone; in real time, so alone
+        if(TARGET vasdk_cohere_transcribe AND TARGET vasdk_neutts AND TARGET vasdk_localvqe AND TARGET vasdk_llamacpp AND VASDK_BUILD_SILERO_VAD)
+            vasdk_add_gtest(vasdk_callcenter_call LABEL integration RUN_SERIAL TIMEOUT 300
+                SOURCES crm/callcenter_call_test.cpp
+                LIBRARIES callcenter_tools vasdk_provider_catalog nlohmann_json::nlohmann_json
+                MODELS_DIR ${VASDK_ROOT_BINARY_DIR}/VASDK_3P_IMPL/models)
+            target_compile_definitions(vasdk_callcenter_call_test PRIVATE CALLCENTER_APP_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+        endif()
     endif()
 endif()
 

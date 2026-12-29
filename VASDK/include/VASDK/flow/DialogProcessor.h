@@ -27,7 +27,9 @@ namespace flow {
  * The start page's greeting is spoken once the assistant is listening (at start when always on,
  * else on the wake word or button) and someone is there to hear it (setConnected), and again
  * after the conversation ended. When the caller leaves, the next one starts a new conversation.
- * A turn the user resumed (UserTurnFrame::replacesPrevious) undoes the previous one first.
+ * A turn the user resumed (UserTurnFrame::replacesPrevious) undoes the previous one first, unless
+ * the new words ask for something else and the whole would only get the previous answer again
+ * ("What can you do?" "Book a repair."): then they are a turn of their own.
  * After a question has played, silence for the page's no_input_ms raises no-input
  * (FlowRuntime::handleNoInput); the user starting to speak cancels it.
  * Each reply also goes upstream as a FollowUpListenFrame, for how long AgentStateProcessor keeps
@@ -55,7 +57,8 @@ public:
     void processFrame(std::shared_ptr<transport::Frame> frame, pipeline::FlowDirection direction) override;
 
     /** With an LLM after this stage: turns no route understands go on to it instead of the
-     *  not-understood reply. Thread-safe. */
+     *  not-understood reply. Not while a form waits for a yes to its read-back: the question is
+     *  asked again, since the LLM can't confirm it and may say it did. Thread-safe. */
     void setPassUnmatchedTurns(bool pass) { _passUnmatchedTurns = pass; }
     using ReplyObserver = std::function<void(const Reply& reply, const FlowRuntime& conversation)>;
     /** Called with every reply (page changes, tool calls, the end of the conversation) and where
@@ -118,11 +121,32 @@ public:
 
 private:
     void greetIfReady();
+    // What each kind of frame does, on the pipeline thread.
+    class ReplyFrame;   // a reply from the conversation's thread, to be spoken on the pipeline's
+    void handleControlFrame(const std::shared_ptr<transport::Frame>& frame);
+    void takeReply(const std::shared_ptr<ReplyFrame>& ready);
+    void sayReply(const ReplyFrame& ready);
+    void takeUserTurn(const std::shared_ptr<transport::UserTurnFrame>& turn);
+    void answerNoInput();
+    void fireNextInactivityTrigger();
+    void checkTimedTriggers();
+    void takeChoice(int index);
+    void startOver();
+    void changeConnection(bool connected);
+    void followAgentState(const transport::AgentStateFrame& state);
+    void deliverQueuedTriggers();
+    void waitForAnswer(const transport::AgentStateFrame& state);
+    bool betweenTurns() const;
     // heard: the user's words the reply answers, for the LLM's history (TextFrame::answers).
     void speak(const Reply& reply, bool filler = false, uint64_t turnId = 0, const std::string& heard = "");
+    void announceListening(const Reply& reply);
+    std::shared_ptr<transport::TextFrame> partOf(const Reply& reply, size_t index) const;
     // The conversation's thread: tasks run in order, and post their replies back as frames.
     void post(std::function<void()> task);
     void deliver(Reply reply, std::shared_ptr<transport::Frame> turn = nullptr, bool mayPassOn = false, bool fromTrigger = false);
+    void answerTurn(const std::shared_ptr<transport::UserTurnFrame>& turn, bool privateAnswer, uint64_t number);
+    std::string wordsToAnswer(const transport::UserTurnFrame& turn);
+    void noteWhoAnswers(Reply& reply, bool passOn);
     void conversationLoop();
     void prepare(FlowRuntime& conversation);
     // Two timers on one thread: no-input after a question, and the agent's inactivity triggers.
@@ -130,9 +154,10 @@ private:
         std::optional<std::chrono::steady_clock::time_point> deadline;
         uint64_t generation = 0;   // a fired timer is stale once this moved on
     };
-    void arm(Timer& timer, int ms);
+    void arm(Timer& timer, int milliseconds);
     void disarm(Timer& timer);
-    void armNoInput(int ms) { arm(_noInput, ms); }
+    bool isCurrent(const Timer& timer, uint64_t generation);
+    void armNoInput(int milliseconds) { arm(_noInput, milliseconds); }
     void disarmNoInput() { disarm(_noInput); }
     void armInactivity();
     void noInputTimerLoop();
@@ -140,14 +165,17 @@ private:
     // Used only on the conversation's thread.
     FlowRuntime _conversation;
     FlowRuntime _beforeLastTurn;   // restored when the user resumes the last turn
+    std::string _lastTurnText;     // the last user turn as it came, with any words before it
+    std::string _lastAnswered;     // and the words of it that were answered
+    std::string _lastIntent;       // and the intent they were answered for
     std::shared_ptr<const CompiledAgent> _agent;
     ToolCaller _toolCaller;
-    std::shared_ptr<const nlu::NluProvider> _nlu;
+    std::shared_ptr<const nlu::NluProvider> _understandingProvider;
     std::shared_ptr<const nlu::EmbeddingNluProvider> _embeddings;
     std::shared_ptr<const nlu::EntityExtractor> _entityExtractor;
     bool _exactRules = false;
-    std::shared_ptr<const llm::Completion> _llm;
-    std::map<std::string, std::shared_ptr<const llm::Completion>> _llmProfiles;
+    std::shared_ptr<const llm::Completion> _languageModel;
+    std::map<std::string, std::shared_ptr<const llm::Completion>> _languageModelProfiles;
     std::thread _conversationThread;
     std::mutex _tasksMutex;
     std::condition_variable _tasksChanged;
@@ -162,8 +190,8 @@ private:
     transport::AgentState _agentState = transport::AgentState::IDLE;
     bool _connected = true;
     std::atomic<bool> _passUnmatchedTurns{false};   // off while the network is down
-    bool _llmTookLastTurn = false;                   // on the conversation's thread
-    std::string _llmProfile;                         // the profile the LLM conversation is with: a route's llm_profile, until a route answers
+    bool _languageModelTookLastTurn = false;         // on the conversation's thread
+    std::string _languageModelProfile;               // the profile the LLM conversation is with: a route's llm_profile, until a route answers
     // Turns are numbered as they come; those below _givenUpBefore stop waiting for the LLM.
     std::atomic<uint64_t> _turnsSeen{0};
     std::atomic<uint64_t> _givenUpBefore{0};
@@ -176,7 +204,7 @@ private:
     bool _awaitingAnswer = false;   // the last reply asked a question
     bool _replyPlaying = false;     // a reply of the flow is being spoken
     std::function<void()> _interrupter;
-    std::shared_ptr<transport::Frame> _cutIn;   // an IMMEDIATE trigger's reply, once the one playing is cut off
+    std::shared_ptr<ReplyFrame> _cutIn;   // an IMMEDIATE trigger's reply, once the one playing is cut off
     // The no-input timer: a deadline, and a generation that makes a fired timer stale once moved on.
     std::thread _timerThread;
     std::mutex _timerMutex;

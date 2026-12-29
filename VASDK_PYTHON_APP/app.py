@@ -169,7 +169,9 @@ def run_session(args, kitchen, agent):
         sys.exit("Voice needs sounddevice: pip install sounddevice. Or try --type, --text or --demo.")
     printer = Printer(heard_label="you", show_heard=args.mode != "type", verbose=args.verbose)
     session = make_session(args, kitchen, agent, providers, models, printer)
-    speaker = audio.Speaker(session.output_rate) if want_speaker else None
+    # Only a microphone needs the reference; the demo's cook isn't an echo
+    cancels_echo = args.mode == "voice" and "EchoCancellation" in session.describe()
+    speaker = audio.Speaker(session.output_rate, session.push_reference if cancels_echo else None) if want_speaker else None
     printer.speaker = speaker
     session.on_audio(speaker.play if speaker else (lambda pcm: None))
     print(f"Loading the speech models from {models}...")
@@ -177,9 +179,10 @@ def run_session(args, kitchen, agent):
     kitchen.attach(session)
     try:
         if args.mode == "voice":
-            muted = (lambda: False) if args.barge_in else speaker.busy
+            open_microphone = args.barge_in or cancels_echo or not speaker
+            muted = (lambda: False) if open_microphone else speaker.busy
             microphone = audio.Microphone(session.input_rate, session.push_audio, muted)
-            print("Listening. Talk to it; Ctrl+C quits." + ("" if args.barge_in else " (Its mic is off while it speaks: --barge-in with headphones.)"))
+            print("Listening. Talk to it; Ctrl+C quits." + ("" if open_microphone else " (Its mic is off while it speaks: --barge-in with headphones.)"))
             try:
                 while True:
                     time.sleep(0.5)
@@ -252,7 +255,7 @@ def main():
     parser.add_argument("--env-file", help="KEY=VALUE file for the config (default: .env.local or .env, here or at the repository root)")
     parser.add_argument("--models", help="the speech models folder (default: the build tree's)")
     parser.add_argument("--list-file", help="keep the shopping list in this JSON file")
-    parser.add_argument("--barge-in", action="store_true", help="keep the mic open while it speaks (headphones)")
+    parser.add_argument("--barge-in", action="store_true", help="keep the mic open while it speaks, with headphones and ECHO_CANCELLATION=none")
     parser.add_argument("--mute", action="store_true", help="don't play its voice")
     parser.add_argument("--verbose", action="store_true", help="tool results and errors too")
     args = parser.parse_args()

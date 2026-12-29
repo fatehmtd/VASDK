@@ -13,6 +13,7 @@ A phone call answered by an agent file: a routing page, two forms with read-back
 | Path | |
 | --- | --- |
 | [`agents/callcenter/`](agents/callcenter/) | The call flow, its goals and its test calls |
+| [`config/engine.txtpb`](config/engine.txtpb) | Providers for a call on open speakers (`--config`): Cohere Transcribe, NeuTTS, LocalVQE, a local LLM |
 | [`crm/`](crm/) | The CRM tools, where your systems plug in |
 | [`callcenter_pipeline.cpp`](callcenter_pipeline.cpp) | The app: one engine session per call, phone-call turn-taking, the call log |
 | [`prompts/`](prompts/) | The LLM's instructions for what the agent doesn't cover |

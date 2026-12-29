@@ -46,6 +46,7 @@ entity_types { name: "part" list { values { value: "tire" } values { value: "bat
 entity_types { name: "plate" pattern { regex: "[a-z]{2}[0-9]{3}" spelled: true uppercase: true } }
 entity_types { name: "code" pattern { regex: "[a-z]{2} [0-9]{3}" } }
 entity_types { name: "party_size" derived { base: "@sys.integer" min: 1 max: 12 } }
+entity_types { name: "year" derived { base: "@sys.integer" min: 1900 max: 2035 } }
 entity_types { name: "cheap_service" derived { base: "@service" condition: "$value != 'tire_repair'" } }
 entity_types { name: "time" dynamic: true list { values { value: "09:00" spoken: "9 AM" synonyms: ["nine", "9"] } } }
 goals {
@@ -141,6 +142,11 @@ int main() {
     // Derived
     check(found(*agent, "party_size", "a table for six") == "6" && found(*agent, "party_size", "for forty") == "-",
           "a number range");
+    for (const auto& [said, year] : {std::pair{"twenty twelve", "2012"}, {"nineteen oh five", "1905"}, {"nineteen ninety nine", "1999"},
+                                     {"twenty twenty five", "2025"}, {"20 12", "2012"}, {"two thousand twelve", "2012"}, {"2012", "2012"},
+                                     {"a golf twenty twelve please", "2012"}, {"twenty", "-"}, {"twenty five", "-"}, {"sixty twelve", "-"}})
+        check(found(*agent, "year", said) == year, said);
+    check(found(*agent, "sys.integer", "twenty twelve") == "20", "two numbers, unless a year is asked for");
     check(found(*agent, "cheap_service", "an oil change") == "oil_change" && found(*agent, "cheap_service", "a flat tire") == "-",
           "a condition on the value");
 

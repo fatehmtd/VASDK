@@ -80,7 +80,7 @@ cmake -B build -S . -DVASDK_BUILD_LIBDATACHANNEL_WEBRTC=ON
 # since the shared core exports the C API itself)
 cmake -B build -S . -DVASDK_SHARED=ON
 
-# A binary for any x86_64 CPU: no AVX2/FMA (the release presets do this)
+# A binary for any x86_64 CPU: no AVX2/FMA, in ggml either (the release presets do this). A local LLM is slower
 cmake -B build -S . -DVASDK_ENABLE_AVX2=OFF
 ```
 

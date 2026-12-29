@@ -426,6 +426,43 @@ void protectedPartAfterPending() {
     check(rig.recorder->finals().size() == 1, scenario, "answered after the reply");
 }
 
+void speechAfterProtectedPartInterrupts() {
+    const char* scenario = "R4 speech after the part";
+    const std::string reply = "Hi Alice Johnson, thanks for calling Acme. What do you need?";
+    // What was held first, and whether it's kept: the caller's own words are, the reply's echo isn't.
+    for (const auto& [held, kept] : {std::pair<std::string, bool>{"Johnson, thanks for", false}, {"My car broke down.", true}}) {
+        Rig rig;
+        rig.agentState->setSpokenTextProvider([&reply] { return reply; });
+        rig.protectedMs = 2000;
+        rig.userStarts();
+        rig.userStops();
+        rig.transcript(held, true);
+        rig.protectedMs = 0;
+        rig.userStarts();
+        rig.transcript("I want a repair", false);
+        check(sameTransitions(rig.transitions(), {Transition::BARGE_IN_PENDING, Transition::BARGE_IN_INTERRUPT}), scenario,
+              "it interrupts");
+        const auto finals = rig.recorder->finals();
+        check(kept ? finals.size() == 1 && finals.back().text == held : finals.empty(), scenario,
+              kept ? "the words held are kept" : "the echo held is dropped");
+    }
+}
+
+void echoOverProtectedPartIsNoTurn() {
+    const char* scenario = "R5 echo over the part";
+    const std::string reply = "Hi Alice Johnson, thanks for calling Acme. What do you need?";
+    Rig rig;
+    rig.agentState->setSpokenTextProvider([&reply] { return reply; });
+    rig.protectedMs = 2000;
+    rig.userStarts();
+    rig.userStops();
+    rig.transcript("Johnson, thanks for", true);
+    rig.protectedMs = 0;
+    rig.replyEnds();
+    check(sameTransitions(rig.transitions(), {Transition::SYNTHESIS_COMPLETED}), scenario, "the reply ends, nothing to answer");
+    check(rig.recorder->finals().empty(), scenario, "the echo isn't the user's turn");
+}
+
 void protectedPartWithHardBargeIn() {
     const char* scenario = "R3 can't be interrupted, back-channel off";
     pipeline::BackchannelConfig config;
@@ -556,6 +593,8 @@ int main() {
     protectedPartHoldsSpeech();
     protectedPartAfterPending();
     protectedPartWithHardBargeIn();
+    speechAfterProtectedPartInterrupts();
+    echoOverProtectedPartIsNoTurn();
     envelopeRamps();
     std::printf("backchannel checks done, %d failure(s)\n", failures);
     return failures == 0 ? 0 : 1;

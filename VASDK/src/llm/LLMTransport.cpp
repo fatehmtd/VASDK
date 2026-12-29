@@ -408,127 +408,106 @@ std::string LLMTransport::sendLLMRequest(const std::string& userMessage) {
             spdlog::error("[LLMTransport] Invalid endpoint configuration: {}", endpointValidationError);
             return "";
         }
-
         spdlog::debug("[LLMTransport] Preparing LLM request for provider {}, message: {}",
                       static_cast<int>(_provider), userMessage);
-
-        std::string payload = buildRequestPayload(userMessage);
-
-        std::map<std::string, std::string> headers;
-        headers["Content-Type"] = "application/json";
-
-        applyProviderAuthHeaders(headers);
-        for (const auto& [key, value] : _config.headers) {
-            headers[key] = value;
-        }
-
-        spdlog::debug("[LLMTransport] Sending request to {}", _config.endpoint);
-        spdlog::debug("[LLMTransport] Payload: {}", payload);
-
-        auto t0 = std::chrono::steady_clock::now();
-        std::string streamedText;
-        std::string sseLineBuffer;
-        bool sawSseData = false;
-
-        const auto emitPartialFrame = [this](const std::string& delta) {
-            if (delta.empty()) return;
-            auto partialFrame = std::make_shared<transport::TextFrame>();
-            partialFrame->text = delta;
-            partialFrame->isFinal = false;
-            partialFrame->timestamp = transport::Frame::getCurrentTimestamp();
-            partialFrame->sequenceId = _nextSequenceId++;
-            partialFrame->sourceId = getName();
-            enqueueReceivedFrame(partialFrame);
-        };
-
-        const auto processSseLine = [this, &streamedText, &sawSseData, &emitPartialFrame](const std::string& rawLine) {
-            std::string line = rawLine;
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            if (line.empty()) return;
-            if (line.rfind("data:", 0) != 0) return;
-            sawSseData = true;
-
-            std::string data = line.substr(5);
-            size_t firstNonSpace = 0;
-            while (firstNonSpace < data.size() &&
-                   std::isspace(static_cast<unsigned char>(data[firstNonSpace])))
-                ++firstNonSpace;
-            data.erase(0, firstNonSpace);
-
-            bool isDone = false;
-            std::string delta;
-            if (parseStreamingData(data, delta, isDone) && !delta.empty()) {
-                streamedText += delta;
-                emitPartialFrame(delta);
-            }
-        };
-
-        va::network::HttpResponse resp;
-        if (_config.streaming) {
-            resp = httpPost(_config.endpoint, headers, payload, _config.timeoutMs,
-                            [&sseLineBuffer, &processSseLine](const std::string& chunk) {
-                                sseLineBuffer += chunk;
-                                size_t pos;
-                                while ((pos = sseLineBuffer.find('\n')) != std::string::npos) {
-                                    std::string line = sseLineBuffer.substr(0, pos);
-                                    sseLineBuffer.erase(0, pos + 1);
-                                    processSseLine(line);
-                                }
-                            });
-            if (!sseLineBuffer.empty()) {
-                processSseLine(sseLineBuffer);
-                sseLineBuffer.clear();
-            }
-        } else {
-            resp = httpPost(_config.endpoint, headers, payload, _config.timeoutMs);
-        }
-
-        double ms = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - t0).count();
-        _apiRoundtripSampler.observe(ms);
-
-        if (resp.error.code == va::network::NetworkErrorCode::Cancelled) {
+        const std::string payload = buildRequestPayload(userMessage);
+        StreamedReply streamed;
+        const auto response = postRequest(payload, streamed);
+        if (response.error.code == va::network::NetworkErrorCode::Cancelled) {
             spdlog::info("[LLMTransport] Request cancelled");
             _lastRequestCancelled = true;
             return "";
         }
-        if (resp.error) return "";
-
-        spdlog::debug("[LLMTransport] Received response: {}", resp.body);
-
-        if (_config.streaming && !streamedText.empty()) {
-            // Signal end-of-stream to LLMProcessor. Empty text + isFinal=true is the
-            // terminal sentinel; LLMProcessor reconstructs full text from its buffer.
-            auto terminalFrame = std::make_shared<transport::TextFrame>();
-            terminalFrame->isFinal = true;
-            terminalFrame->timestamp = transport::Frame::getCurrentTimestamp();
-            terminalFrame->sequenceId = _nextSequenceId++;
-            terminalFrame->sourceId = getName();
-            enqueueReceivedFrame(terminalFrame);
-            _lastResponseStreamed = true;
-            return streamedText;
-        }
-
-        // A stream that carried no content (e.g. max_tokens spent entirely on reasoning) must
-        // not fall through to parseResponse: the body is SSE text, not a JSON document.
-        // Bodies without SSE lines still do, for servers that ignore "stream": true.
-        if (_config.streaming && sawSseData) {
-            fireOnError(static_cast<int>(LLMErrorCode::EmptyResponse),
-                        "LLM stream ended without any content");
-            return "";
-        }
-
-        if (resp.body.empty()) {
-            fireOnError(static_cast<int>(LLMErrorCode::EmptyResponse), "Empty response from LLM API");
-            return "";
-        }
-
-        return parseResponse(resp.body);
-
+        if (response.error) return "";
+        spdlog::debug("[LLMTransport] Received response: {}", response.body);
+        return readReply(response.body, streamed);
     } catch (const std::exception& e) {
         fireOnError(static_cast<int>(LLMErrorCode::RequestFailed), std::string("LLM request failed: ") + e.what());
         return "";
     }
+}
+
+// Sends the request and waits for the response; with streaming on, `streamed` takes the reply as it comes.
+va::network::HttpResponse LLMTransport::postRequest(const std::string& payload, StreamedReply& streamed) {
+    std::map<std::string, std::string> headers;
+    headers["Content-Type"] = "application/json";
+    applyProviderAuthHeaders(headers);
+    for (const auto& [key, value] : _config.headers) headers[key] = value;
+    spdlog::debug("[LLMTransport] Sending request to {}", _config.endpoint);
+    spdlog::debug("[LLMTransport] Payload: {}", payload);
+
+    const auto started = std::chrono::steady_clock::now();
+    va::network::HttpResponse response;
+    if (_config.streaming) {
+        response = httpPost(_config.endpoint, headers, payload, _config.timeoutMs,
+                            [this, &streamed](const std::string& chunk) { readChunk(chunk, streamed); });
+        if (!streamed.unfinishedLine.empty()) {
+            readStreamedLine(streamed.unfinishedLine, streamed);
+            streamed.unfinishedLine.clear();
+        }
+    } else {
+        response = httpPost(_config.endpoint, headers, payload, _config.timeoutMs);
+    }
+    _apiRoundtripSampler.observe(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count());
+    return response;
+}
+
+// A chunk ends anywhere: each complete line is read, and the rest waits for the next chunk.
+void LLMTransport::readChunk(const std::string& chunk, StreamedReply& streamed) {
+    streamed.unfinishedLine += chunk;
+    size_t end;
+    while ((end = streamed.unfinishedLine.find('\n')) != std::string::npos) {
+        const std::string line = streamed.unfinishedLine.substr(0, end);
+        streamed.unfinishedLine.erase(0, end + 1);
+        readStreamedLine(line, streamed);
+    }
+}
+
+// One line of a server-sent event stream: the text in a "data:" line is delivered at once.
+void LLMTransport::readStreamedLine(std::string line, StreamedReply& streamed) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.rfind("data:", 0) != 0) return;
+    streamed.sawData = true;
+    std::string data = line.substr(5);
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char c) { return !std::isspace(c); }));
+    bool isDone = false;
+    std::string delta;
+    if (!parseStreamingData(data, delta, isDone) || delta.empty()) return;
+    streamed.text += delta;
+    deliverStreamedText(delta, false);
+}
+
+// A piece of a streamed reply, or the empty last frame that ends it: LLMProcessor puts the whole
+// text together itself.
+void LLMTransport::deliverStreamedText(const std::string& text, bool isFinal) {
+    auto frame = std::make_shared<transport::TextFrame>();
+    frame->text = text;
+    frame->isFinal = isFinal;
+    frame->timestamp = transport::Frame::getCurrentTimestamp();
+    frame->sequenceId = _nextSequenceId++;
+    frame->sourceId = getName();
+    enqueueReceivedFrame(frame);
+}
+
+// The reply's text, from the stream or else from the response's body; "" with an error fired when there is none.
+std::string LLMTransport::readReply(const std::string& body, const StreamedReply& streamed) {
+    if (_config.streaming && !streamed.text.empty()) {
+        deliverStreamedText("", true);
+        _lastResponseStreamed = true;
+        return streamed.text;
+    }
+    // A stream that carried no content (e.g. max_tokens spent entirely on reasoning) must
+    // not fall through to parseResponse: the body is SSE text, not a JSON document.
+    // Bodies without SSE lines still do, for servers that ignore "stream": true.
+    if (_config.streaming && streamed.sawData) {
+        fireOnError(static_cast<int>(LLMErrorCode::EmptyResponse), "LLM stream ended without any content");
+        return "";
+    }
+    if (body.empty()) {
+        fireOnError(static_cast<int>(LLMErrorCode::EmptyResponse), "Empty response from LLM API");
+        return "";
+    }
+    return parseResponse(body);
 }
 
 std::string LLMTransport::buildRequestPayload(const std::string& userMessage) {

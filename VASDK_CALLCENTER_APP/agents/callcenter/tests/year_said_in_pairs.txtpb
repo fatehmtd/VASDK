@@ -1,0 +1,8 @@
+# proto-file: vasdk/flow/test_case.proto
+# proto-message: vasdk.flow.FlowTestCase
+name: "a vehicle's year said as two numbers is kept"
+start_time: "2026-11-02T09:00:00"
+session { fields { key: "caller" value { string_value: "555-1234" } } }
+turns { expect { page: "welcome" } }
+turns { user: "schedule a repair" expect { page: "schedule" said_contains: "make, model and year" } }
+turns { user: "volkswagen golf twenty twelve" expect { form { key: "vehicle" value: '{"make":"volkswagen","model":"golf","year":2012}' } said: "What day should we call you?" } }

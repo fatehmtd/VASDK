@@ -201,161 +201,153 @@ struct MetricsConfig {
 #ifdef VASDK_HAS_JSON
 //  JSON helpers 
 
+namespace detail {
+
+// Sets `field` from json[key]; without the key, it keeps its default.
+template <class Field>
+void read(const nlohmann::json& json, const char* key, Field& field) {
+    if (json.contains(key)) field = json[key].get<Field>();
+}
+
+// The same, but null keeps the default too: how the collector and reporter are read.
+template <class Field>
+void readUnlessNull(const nlohmann::json& json, const char* key, Field& field) {
+    if (json.contains(key) && !json[key].is_null()) read(json, key, field);
+}
+
+inline void readConfig(const nlohmann::json& json, SamplerConfig& sampler) {
+    read(json, "windowSize", sampler.windowSize);
+    read(json, "quantiles", sampler.quantiles);
+}
+
+inline void readConfig(const nlohmann::json& json, AlertDispatcherConfig& dispatcher) {
+    read(json, "queueCapacity", dispatcher.queueCapacity);
+    read(json, "enabled", dispatcher.enabled);
+}
+
+inline void readConfig(const nlohmann::json& json, ReporterConfig& reporter) {
+    readUnlessNull(json, "intervalSeconds", reporter.intervalSeconds);
+    readUnlessNull(json, "enablePeriodicReport", reporter.enablePeriodicReport);
+    readUnlessNull(json, "enableUtteranceSummary", reporter.enableUtteranceSummary);
+    readUnlessNull(json, "enableProcessorGroup", reporter.enableProcessorGroup);
+    readUnlessNull(json, "enableONNXGroup", reporter.enableONNXGroup);
+    readUnlessNull(json, "enableQualityGroup", reporter.enableQualityGroup);
+    readUnlessNull(json, "enableTransportGroup", reporter.enableTransportGroup);
+    readUnlessNull(json, "enableAgentStateGroup", reporter.enableAgentStateGroup);
+    readUnlessNull(json, "logLevel", reporter.logLevel);
+}
+
+inline void readConfig(const nlohmann::json& json, ProcessorMetricsConfig& processor) {
+    read(json, "enabled", processor.enabled);
+    read(json, "processingWindow", processor.processingWindow);
+    read(json, "queueWindow", processor.queueWindow);
+}
+
+inline void readConfig(const nlohmann::json& json, VADMetricsConfig& vad) {
+    readConfig(json, static_cast<ProcessorMetricsConfig&>(vad));
+    read(json, "inferenceWindow", vad.inferenceWindow);
+    read(json, "speechDurWindow", vad.speechDurWindow);
+    read(json, "inferenceAlertMs", vad.inferenceAlertMs);
+}
+
+inline void readConfig(const nlohmann::json& json, TurnDetectionMetricsConfig& turnDetection) {
+    readConfig(json, static_cast<ProcessorMetricsConfig&>(turnDetection));
+    read(json, "inferenceWindow", turnDetection.inferenceWindow);
+    read(json, "inferenceAlertMs", turnDetection.inferenceAlertMs);
+}
+
+inline void readConfig(const nlohmann::json& json, TranscriptionMetricsConfig& transcription) {
+    readConfig(json, static_cast<ProcessorMetricsConfig&>(transcription));
+    read(json, "encoderWindow", transcription.encoderWindow);
+    read(json, "decoderWindow", transcription.decoderWindow);
+    read(json, "confidenceWindow", transcription.confidenceWindow);
+    read(json, "wordCountWindow", transcription.wordCountWindow);
+}
+
+inline void readConfig(const nlohmann::json& json, LLMMetricsConfig& llm) {
+    readConfig(json, static_cast<ProcessorMetricsConfig&>(llm));
+    read(json, "ttftWindow", llm.ttftWindow);
+    read(json, "ttftAlertMs", llm.ttftAlertMs);
+}
+
+inline void readConfig(const nlohmann::json& json, TTSMetricsConfig& tts) {
+    readConfig(json, static_cast<ProcessorMetricsConfig&>(tts));
+    read(json, "ttfaWindow", tts.ttfaWindow);
+    read(json, "chunkWindow", tts.chunkWindow);
+    read(json, "ttfaAlertMs", tts.ttfaAlertMs);
+}
+
+inline void readConfig(const nlohmann::json& json, TransportMetricsConfig& transport) {
+    read(json, "enabled", transport.enabled);
+    read(json, "apiRoundtripWindow", transport.apiRoundtripWindow);
+    read(json, "jitterWindow", transport.jitterWindow);
+}
+
+inline void readConfig(const nlohmann::json& json, PrometheusConfig& prometheus) {
+    read(json, "bindAddress", prometheus.bindAddress);
+    read(json, "port", prometheus.port);
+    read(json, "includeHelp", prometheus.includeHelp);
+    read(json, "includeType", prometheus.includeType);
+}
+
+inline void readConfig(const nlohmann::json& json, StatsDConfig& statsd) {
+    read(json, "host", statsd.host);
+    read(json, "port", statsd.port);
+    read(json, "prefix", statsd.prefix);
+    read(json, "flushIntervalMs", statsd.flushIntervalMs);
+}
+
+inline void readConfig(const nlohmann::json& json, InfluxConfig& influx) {
+    read(json, "url", influx.url);
+    read(json, "org", influx.org);
+    read(json, "bucket", influx.bucket);
+    read(json, "token", influx.token);
+    read(json, "batchSize", influx.batchSize);
+    read(json, "flushIntervalMs", influx.flushIntervalMs);
+}
+
+inline void readConfig(const nlohmann::json& json, WebSocketMetricsConfig& websocket) {
+    read(json, "bindAddress", websocket.bindAddress);
+    read(json, "port", websocket.port);
+    read(json, "maxConnections", websocket.maxConnections);
+    read(json, "pushIntervalMs", websocket.pushIntervalMs);
+}
+
+inline void readConfig(const nlohmann::json& json, CollectorConfig& collector);
+
+// Reads the object json[name] into `config`; anything else there is ignored.
+template <class Config>
+void readSection(const nlohmann::json& json, const char* name, Config& config) {
+    if (json.contains(name) && json[name].is_object()) readConfig(json[name], config);
+}
+
+inline void readConfig(const nlohmann::json& json, CollectorConfig& collector) {
+    readUnlessNull(json, "namePrefix", collector.namePrefix);
+    readUnlessNull(json, "registryCapacity", collector.registryCapacity);
+    readUnlessNull(json, "enabled", collector.enabled);
+    readSection(json, "defaultSampler", collector.defaultSampler);
+    readSection(json, "alertDispatcher", collector.alertDispatcher);
+}
+
+} // namespace detail
+
 inline MetricsConfig MetricsConfig::fromJson(const nlohmann::json& j)
 {
-    MetricsConfig cfg;
-    auto get = [&](const char* key, auto& field) {
-        if (j.contains(key) && !j[key].is_null()) field = j[key].get<std::remove_reference_t<decltype(field)>>();
-    };
-
-    if (j.contains("collector") && j["collector"].is_object()) {
-        const auto& c = j["collector"];
-        auto gc = [&](const char* k, auto& v) {
-            if (c.contains(k) && !c[k].is_null()) v = c[k].get<std::remove_reference_t<decltype(v)>>();
-        };
-        gc("namePrefix",       cfg.collector.namePrefix);
-        gc("registryCapacity", cfg.collector.registryCapacity);
-        gc("enabled",          cfg.collector.enabled);
-        if (c.contains("defaultSampler") && c["defaultSampler"].is_object()) {
-            const auto& s = c["defaultSampler"];
-            if (s.contains("windowSize")) cfg.collector.defaultSampler.windowSize = s["windowSize"];
-            if (s.contains("quantiles"))  cfg.collector.defaultSampler.quantiles  = s["quantiles"].get<std::vector<double>>();
-        }
-        if (c.contains("alertDispatcher") && c["alertDispatcher"].is_object()) {
-            const auto& a = c["alertDispatcher"];
-            if (a.contains("queueCapacity")) cfg.collector.alertDispatcher.queueCapacity = a["queueCapacity"];
-            if (a.contains("enabled"))       cfg.collector.alertDispatcher.enabled       = a["enabled"];
-        }
-    }
-
-    auto loadReporter = [&]() {
-        if (!j.contains("reporter") || !j["reporter"].is_object()) return;
-        const auto& r = j["reporter"];
-        auto gr = [&](const char* k, auto& v) {
-            if (r.contains(k) && !r[k].is_null()) v = r[k].get<std::remove_reference_t<decltype(v)>>();
-        };
-        gr("intervalSeconds",        cfg.reporter.intervalSeconds);
-        gr("enablePeriodicReport",   cfg.reporter.enablePeriodicReport);
-        gr("enableUtteranceSummary", cfg.reporter.enableUtteranceSummary);
-        gr("enableProcessorGroup",   cfg.reporter.enableProcessorGroup);
-        gr("enableONNXGroup",        cfg.reporter.enableONNXGroup);
-        gr("enableQualityGroup",     cfg.reporter.enableQualityGroup);
-        gr("enableTransportGroup",   cfg.reporter.enableTransportGroup);
-        gr("enableAgentStateGroup",  cfg.reporter.enableAgentStateGroup);
-        gr("logLevel",               cfg.reporter.logLevel);
-    };
-    loadReporter();
-
-    auto loadComponent = [&](const char* key, ProcessorMetricsConfig& p) {
-        if (!j.contains(key) || !j[key].is_object()) return;
-        const auto& c = j[key];
-        if (c.contains("enabled"))           p.enabled          = c["enabled"];
-        if (c.contains("processingWindow"))  p.processingWindow = c["processingWindow"];
-        if (c.contains("queueWindow"))       p.queueWindow      = c["queueWindow"];
-    };
-    loadComponent("defaultProcessor", cfg.defaultProcessor);
-
-    auto loadVAD = [&]() {
-        loadComponent("vad", cfg.vad);
-        if (!j.contains("vad") || !j["vad"].is_object()) return;
-        const auto& c = j["vad"];
-        if (c.contains("inferenceWindow"))  cfg.vad.inferenceWindow  = c["inferenceWindow"];
-        if (c.contains("speechDurWindow"))  cfg.vad.speechDurWindow  = c["speechDurWindow"];
-        if (c.contains("inferenceAlertMs")) cfg.vad.inferenceAlertMs = c["inferenceAlertMs"];
-    };
-    loadVAD();
-
-    auto loadTurnDetection = [&]() {
-        loadComponent("turnDetection", cfg.turnDetection);
-        if (!j.contains("turnDetection") || !j["turnDetection"].is_object()) return;
-        const auto& c = j["turnDetection"];
-        if (c.contains("inferenceWindow"))  cfg.turnDetection.inferenceWindow  = c["inferenceWindow"];
-        if (c.contains("inferenceAlertMs")) cfg.turnDetection.inferenceAlertMs = c["inferenceAlertMs"];
-    };
-    loadTurnDetection();
-
-    auto loadTranscription = [&]() {
-        loadComponent("transcription", cfg.transcription);
-        if (!j.contains("transcription") || !j["transcription"].is_object()) return;
-        const auto& c = j["transcription"];
-        if (c.contains("encoderWindow"))    cfg.transcription.encoderWindow    = c["encoderWindow"];
-        if (c.contains("decoderWindow"))    cfg.transcription.decoderWindow    = c["decoderWindow"];
-        if (c.contains("confidenceWindow")) cfg.transcription.confidenceWindow = c["confidenceWindow"];
-        if (c.contains("wordCountWindow"))  cfg.transcription.wordCountWindow  = c["wordCountWindow"];
-    };
-    loadTranscription();
-
-    auto loadLLM = [&]() {
-        loadComponent("llm", cfg.llm);
-        if (!j.contains("llm") || !j["llm"].is_object()) return;
-        const auto& c = j["llm"];
-        if (c.contains("ttftWindow"))   cfg.llm.ttftWindow  = c["ttftWindow"];
-        if (c.contains("ttftAlertMs"))  cfg.llm.ttftAlertMs = c["ttftAlertMs"];
-    };
-    loadLLM();
-
-    auto loadTTS = [&]() {
-        loadComponent("tts", cfg.tts);
-        if (!j.contains("tts") || !j["tts"].is_object()) return;
-        const auto& c = j["tts"];
-        if (c.contains("ttfaWindow"))   cfg.tts.ttfaWindow  = c["ttfaWindow"];
-        if (c.contains("chunkWindow"))  cfg.tts.chunkWindow = c["chunkWindow"];
-        if (c.contains("ttfaAlertMs"))  cfg.tts.ttfaAlertMs = c["ttfaAlertMs"];
-    };
-    loadTTS();
-
-    auto loadTransport = [&]() {
-        if (!j.contains("transport") || !j["transport"].is_object()) return;
-        const auto& c = j["transport"];
-        if (c.contains("enabled"))            cfg.transport.enabled            = c["enabled"];
-        if (c.contains("apiRoundtripWindow")) cfg.transport.apiRoundtripWindow = c["apiRoundtripWindow"];
-        if (c.contains("jitterWindow"))       cfg.transport.jitterWindow       = c["jitterWindow"];
-    };
-    loadTransport();
-
-    auto loadPrometheus = [&]() {
-        if (!j.contains("prometheus") || !j["prometheus"].is_object()) return;
-        const auto& c = j["prometheus"];
-        if (c.contains("bindAddress")) cfg.prometheus.bindAddress = c["bindAddress"];
-        if (c.contains("port"))        cfg.prometheus.port        = c["port"];
-        if (c.contains("includeHelp")) cfg.prometheus.includeHelp = c["includeHelp"];
-        if (c.contains("includeType")) cfg.prometheus.includeType = c["includeType"];
-    };
-    loadPrometheus();
-
-    auto loadStatsD = [&]() {
-        if (!j.contains("statsd") || !j["statsd"].is_object()) return;
-        const auto& c = j["statsd"];
-        if (c.contains("host"))            cfg.statsd.host            = c["host"];
-        if (c.contains("port"))            cfg.statsd.port            = c["port"].get<uint16_t>();
-        if (c.contains("prefix"))          cfg.statsd.prefix          = c["prefix"];
-        if (c.contains("flushIntervalMs")) cfg.statsd.flushIntervalMs = c["flushIntervalMs"];
-    };
-    loadStatsD();
-
-    auto loadInflux = [&]() {
-        if (!j.contains("influx") || !j["influx"].is_object()) return;
-        const auto& c = j["influx"];
-        if (c.contains("url"))             cfg.influx.url             = c["url"];
-        if (c.contains("org"))             cfg.influx.org             = c["org"];
-        if (c.contains("bucket"))          cfg.influx.bucket          = c["bucket"];
-        if (c.contains("token"))           cfg.influx.token           = c["token"];
-        if (c.contains("batchSize"))       cfg.influx.batchSize       = c["batchSize"];
-        if (c.contains("flushIntervalMs")) cfg.influx.flushIntervalMs = c["flushIntervalMs"];
-    };
-    loadInflux();
-
-    auto loadWebSocket = [&]() {
-        if (!j.contains("websocket") || !j["websocket"].is_object()) return;
-        const auto& c = j["websocket"];
-        if (c.contains("bindAddress"))    cfg.websocket.bindAddress    = c["bindAddress"];
-        if (c.contains("port"))           cfg.websocket.port           = c["port"].get<uint16_t>();
-        if (c.contains("maxConnections")) cfg.websocket.maxConnections = c["maxConnections"];
-        if (c.contains("pushIntervalMs")) cfg.websocket.pushIntervalMs = c["pushIntervalMs"];
-    };
-    loadWebSocket();
-
-    return cfg;
+    MetricsConfig config;
+    detail::readSection(j, "collector", config.collector);
+    detail::readSection(j, "reporter", config.reporter);
+    detail::readSection(j, "defaultProcessor", config.defaultProcessor);
+    detail::readSection(j, "vad", config.vad);
+    detail::readSection(j, "turnDetection", config.turnDetection);
+    detail::readSection(j, "transcription", config.transcription);
+    detail::readSection(j, "llm", config.llm);
+    detail::readSection(j, "tts", config.tts);
+    detail::readSection(j, "transport", config.transport);
+    detail::readSection(j, "prometheus", config.prometheus);
+    detail::readSection(j, "statsd", config.statsd);
+    detail::readSection(j, "influx", config.influx);
+    detail::readSection(j, "websocket", config.websocket);
+    return config;
 }
 
 inline nlohmann::json MetricsConfig::toJson() const

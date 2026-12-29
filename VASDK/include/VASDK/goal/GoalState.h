@@ -155,6 +155,8 @@ private:
     SlotValidationResult validateObject(const GoalSlot& slot, const nlohmann::json& obj) const;
 
     std::string describeMissingSlot(const GoalSlot& slot) const;
+    /// A composite slot's fields: those collected, and those still needed.
+    std::string describeComposite(const GoalSlot& slot) const;
     std::string describeCollectedSlot(const GoalSlot& slot) const;
 
     nlohmann::json collectSlotJson(const GoalSlot& slot) const;

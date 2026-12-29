@@ -57,6 +57,14 @@ LLM_MODEL=google/gemma-4-e4b
 LLM_SMART_MODEL=...          # optional: a more capable model for cooking questions
 ```
 
+Or with the LLM on this machine too, on [llama.cpp](../providers/llamacpp.md) (a build with `-DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON`):
+
+```bash
+python VASDK_PYTHON_APP/app.py --type --config VASDK_PYTHON_APP/config/offline.txtpb
+```
+
+Its model, LFM2.5 1.2B, is for trying it out. It makes facts up, and it often says "added to your shopping list" without calling the tool: "add paper towels" (the LLM's) stayed off the list, while "add eggs" (the agent's) works. For real cooking, name a larger GGUF with `model_path`.
+
 Things to try:
 
 | Say | |
@@ -70,11 +78,11 @@ Things to try:
 | Flag | |
 | --- | --- |
 | `--text`, `--type`, `--demo` | The mode; none: voice |
-| `--config` | `config/engine.txtpb`: Silero VAD, Whistle STT, Phonon voice, the LLM and its profiles |
+| `--config` | `config/engine.txtpb`: Silero VAD, Whistle STT, Phonon voice, the LLM and its profiles. `config/offline.txtpb`: the LLM on this machine |
 | `--env-file` | The `KEY=VALUE` file the config's `${...}` read |
 | `--models` | The speech models folder |
 | `--list-file` | Keep the shopping list in a JSON file |
-| `--barge-in` | Keep the mic open while it speaks (headphones); by default it's muted then, against the speakers' echo |
+| `--barge-in` | Keep the mic open while it speaks, with headphones and `ECHO_CANCELLATION=none`. Not needed by default: [echo cancellation](#known-limits) keeps it open |
 | `--mute`, `--verbose` | Don't play its voice; show tool results and errors |
 
 ## How it's put together
@@ -87,7 +95,7 @@ VASDK_PYTHON_APP/
     timers.py             timers on threads of their own; durations as said and as @sys.duration gives them
     pantry.py             the shopping list, kitchen unit conversions
     assistant.py          Kitchen: the above, wired to VASDK (agent tools, LLM tools, context)
-    audio.py              the microphone and speaker (sounddevice), half duplex
+    audio.py              the microphone and speaker (sounddevice): half duplex, or open with echo cancellation
   agent/                  the conversation: kitchen.txtpb and its parts (include_files)
   config/                 the engine config, and the demo cook's voice
   prompts/                the LLM's instructions ({context}: the kitchen's state) and reply format
@@ -173,6 +181,7 @@ VASDK_LIBRARY=build/cmake/c_library/Release/vasdk_c.dll python VASDK_PYTHON_APP/
 
 - **[`test_kitchen.py`](../../VASDK_PYTHON_APP/tests/test_kitchen.py)** (`vasdk_python_kitchen`) tests the kitchen's code (durations, conversions, entities, timers that ring), then plays every `tests/*.txtpb` conversation against the agent with its Python tools. A turn an LLM would answer is checked as handed to it (`to_llm`, `llm_profile`). No models, no LLM.
 - **[`test_session.py`](../../VASDK_PYTHON_APP/tests/test_session.py)** (`vasdk_python_session`) runs a spoken session from Python with the speech models. It covers Python tools, a trigger fired from Python, the context and a session param, the assistant's audio, a timer that rings over a reply and is still heard, and a second session's voice pushed in and recognized. It's skipped without the models.
+- **[`test_echo.py`](../../VASDK_PYTHON_APP/tests/test_echo.py)** (`vasdk_python_echo`, pytest) runs the voice mode with LocalVQE on a simulated microphone that hears the speaker: the assistant doesn't answer itself, and the user talks over it. It's skipped without the models.
 
 ## Making it yours
 
@@ -183,6 +192,6 @@ VASDK_LIBRARY=build/cmake/c_library/Release/vasdk_c.dll python VASDK_PYTHON_APP/
 
 ## Known limits
 
-- **Echo:** by default the microphone is muted while the assistant speaks, so laptop speakers don't make it hear itself. With headphones, `--barge-in` keeps it open, and talking over it interrupts it.
+- **Echo:** the microphone stays open while the assistant speaks, and talking over it interrupts it: the app gives [LocalVQE](../providers/localvqe.md) what the speaker plays (`session.push_reference`), so laptop speakers don't make it hear itself. `ECHO_CANCELLATION=none`, in the environment or the env file, turns that off, and a build without LocalVQE needs it, or the session doesn't start. The microphone is then muted while the assistant speaks, unless `--barge-in` keeps it open, for headphones. Nobody is heard over the first 3.5 seconds it speaks, while it learns the room.
 - **The voice mode's audio** uses `sounddevice`, which isn't a dependency of the binding; the other modes don't need it.
 - **The voice engine's loading lines** go to stderr, outside VASDK's log level.

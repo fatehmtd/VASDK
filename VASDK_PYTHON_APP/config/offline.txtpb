@@ -1,0 +1,32 @@
+# proto-file: vasdk/engine/engine_config.proto
+# proto-message: vasdk.engine.EngineConfig
+#
+# The kitchen assistant with its LLM on this machine too: nothing in the cloud.
+#   python VASDK_PYTHON_APP/app.py --config VASDK_PYTHON_APP/config/offline.txtpb
+# Needs -DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON. The LLM_* variables aren't read.
+providers {
+  vad { id: "silero" }
+  stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
+  tts { id: "phonon" fallback: ["pocket"] }   # PHONON_TTS_VOICE picks the voice
+  # LFM2.5 1.2B is for trying it out: it makes facts up, and may say "added to your list" without adding.
+  # Commands the rules know don't reach it. For real cooking, name a larger GGUF with model_path.
+  llm {
+    id: "llamacpp"
+    options { [type.googleapis.com/vasdk.providers.LlamaCppOptions] { chat_format: "lfm2.5" } }
+  }
+  # Open speakers, as in engine.txtpb; ECHO_CANCELLATION=none turns it off.
+  echo_cancellation { id: "${ECHO_CANCELLATION:-localvqe}" }
+}
+echo_cancellation { mute_first_ms: 3500 }
+turn_taking {
+  preset: BALANCED                     # hands busy, words slower: not as snappy as the car
+  backchannel { pending_playback: DUCK commit_after_ms: 300 }
+}
+activation {
+  mode: ALWAYS_ON
+  follow_up { listen_ms: 8000 }
+}
+llm {
+  history: 12
+  failure_replies: ["Sorry, I couldn't get an answer just now. Could you ask me again?"]
+}

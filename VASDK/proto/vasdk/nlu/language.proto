@@ -63,6 +63,9 @@ message Numbers {
   string ordinal_suffix = 9;
   repeated string ordinal_leads = 10;     // before a number that means a place: "number", "option" ("option 3")
   repeated string ordinal_trailers = 11;  // after an ordinal, part of it: "one" ("the second one")
+  // Years are said as two numbers: "twenty twelve" → 2012, "nineteen oh five" → 1905. Read so
+  // only for an entity derived from numbers with a min of 1000 or more.
+  bool said_in_pairs = 12;
 }
 
 // @sys.date: "today", "next Tuesday", "the fifth", "November 10th", "in two weeks", "2026-11-10".

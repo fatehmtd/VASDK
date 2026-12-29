@@ -1,5 +1,7 @@
 #include "flow/FlowRuntime.h"
 
+#include "AgentDefinition.h"
+
 #include "flow/ExamplePattern.h"
 #include "flow/SlotExtraction.h"
 #include "nlu/Language.h"
@@ -54,6 +56,12 @@ std::string trim(const std::string& text) {
     const auto start = text.find_first_not_of(" \t\r\n");
     if (start == std::string::npos) return {};
     return text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
+}
+
+std::string joined(const std::vector<std::string>& texts, const std::string& separator) {
+    std::string all;
+    for (const auto& text : texts) all += (all.empty() ? "" : separator) + text;
+    return all;
 }
 
 nlohmann::json toJson(const Value& value) {
@@ -119,6 +127,80 @@ std::string spokenName(const std::string& name) {
     return spoken;
 }
 
+// The system entity a slot's type reads (extractSlotValue), when its values can't be mistaken for other words.
+std::string systemEntityOf(vasdk::goal::Slot::Type type) {
+    using Slot = vasdk::goal::Slot;
+    switch (type) {
+    case Slot::DATE: return "sys.date";
+    case Slot::TIME: return "sys.time";
+    case Slot::DATETIME: return "sys.datetime";
+    case Slot::PHONE: return "sys.phone";
+    case Slot::EMAIL: return "sys.email";
+    default: return {};
+    }
+}
+
+// How a value of an entity is said: its spoken form, else the value itself.
+const std::string& spokenForm(const vasdk::nlu::EntityValue& value) {
+    return value.spoken().empty() ? value.value() : value.spoken();
+}
+
+// How well the words fit an intent; 0 when they don't.
+float scoreOf(const nlu::NluResult& understood, const std::string& intent) {
+    for (const auto& match : understood.intents)
+        if (match.intent == intent) return match.score;
+    return 0.0f;
+}
+
+// The texts as a list value; an unset value when there are none.
+Value listOf(const std::vector<std::string>& texts) {
+    Value list;
+    for (const auto& text : texts) *list.mutable_list_value()->add_values() = stringValue(text);
+    return list;
+}
+
+// The field that `path` names at `index`, and what the rest of the path reads in it.
+Value fieldAt(const google::protobuf::Struct& fields, const Path& path, size_t index) {
+    const auto found = fields.fields().find(path.size() > index ? path[index] : "");
+    return found == fields.fields().end() ? nullValue() : valueAt(found->second, path, index + 1);
+}
+
+// `value` as a session param of `type` keeps it: a number or a truth value as text, "15" as a number.
+Value convertedTo(vasdk::flow::SessionParam::Type type, const Value& value) {
+    if (type == vasdk::flow::SessionParam::STRING &&
+        (value.kind_case() == Value::kNumberValue || value.kind_case() == Value::kBoolValue))
+        return stringValue(toText(value));
+    if (type == vasdk::flow::SessionParam::NUMBER && value.kind_case() == Value::kStringValue)
+        if (const auto number = numberIn(value)) return numberValue(*number);
+    return value;
+}
+
+// What the LLM is told of how to answer: a JSON object with only the fields that apply.
+std::string llmAnswerFormat(bool speaks, const std::string& targets, bool fillsSlots) {
+    std::vector<std::string> fields;
+    if (speaks) fields.push_back("\"say\": \"<your reply, spoken: no lists or markup; short unless the instructions say otherwise>\"");
+    if (!targets.empty()) fields.push_back("\"goto\": \"<" + targets + ", or empty to stay>\"");
+    if (fillsSlots) fields.push_back("\"slots\": {\"<slot>\": \"<the user's own words for its value>\"}");
+    std::string format = "\nReply with only a JSON object:\n{" + joined(fields, ", ") + "}";
+    if (fillsSlots) format += "\nPut only values the user gave in slots; never guess one.";
+    return format;
+}
+
+// The LLM's answer as its JSON object; plain words are its reply when it may speak; null for neither.
+nlohmann::json readLlmAnswer(const std::string& answer, bool speaks) {
+    const auto parsed = nlohmann::json::parse(llm::jsonObjectIn(answer), nullptr, false);
+    if (parsed.is_object()) return parsed;
+    const auto text = trim(answer);
+    if (!speaks || text.empty()) return nullptr;
+    return {{"say", text}};
+}
+
+// A text field of the LLM's answer; empty when it isn't there or isn't text.
+std::string textField(const nlohmann::json& answer, const char* name) {
+    const auto found = answer.find(name);
+    return found != answer.end() && found->is_string() ? found->get<std::string>() : std::string();
+}
+
 // Adds to the reply: to its last part when spoken alike, else as a part of its own.
 void append(Reply& reply, const std::string& more, bool interruptible = true, const std::string& ssml = {},
             const std::string& voice = {}, float speed = 0,
@@ -151,11 +233,6 @@ std::string withoutTags(const std::string& ssml) {
         }
     }
     return text;
-}
-// "type.googleapis.com/acme.Points" → "acme.Points".
-std::string typeName(const google::protobuf::Any& any) {
-    const auto slash = any.type_url().rfind('/');
-    return slash == std::string::npos ? any.type_url() : any.type_url().substr(slash + 1);
 }
 
 // A page's params for its C++ page type; an empty message when it takes none.
@@ -244,50 +321,58 @@ FlowRuntime::FlowRuntime(std::shared_ptr<const CompiledAgent> agent) : _agent(st
 }
 
 bool FlowRuntime::setSessionParam(const std::string& name, const Value& value, std::string* error) {
+    using Param = vasdk::flow::SessionParam;
     const auto* param = _agent->sessionParam(name);
     if (!param) {
         if (error) *error = "no session param \"" + name + "\" is declared";
         return false;
     }
-    Value stored = value;
-    if (param->type() == vasdk::flow::SessionParam::STRING &&
-        (value.kind_case() == Value::kNumberValue || value.kind_case() == Value::kBoolValue)) {
-        stored = stringValue(toText(value));
-    } else if (param->type() == vasdk::flow::SessionParam::NUMBER && value.kind_case() == Value::kStringValue) {
-        char* end = nullptr;
-        const double number = std::strtod(value.string_value().c_str(), &end);
-        if (end != value.string_value().c_str() && *end == '\0') stored = numberValue(number);
-    }
+    Value stored = convertedTo(param->type(), value);
     if (!fitsType(param->type(), stored)) {
-        if (error) *error = "\"" + toText(value) + "\" doesn't fit session param \"" + name + "\" (" +
-                            vasdk::flow::SessionParam::Type_Name(param->type()) + ")";
+        if (error) *error = "\"" + toText(value) + "\" doesn't fit session param \"" + name + "\" (" + Param::Type_Name(param->type()) + ")";
         return false;
     }
-    // An ENUM keeps one of its values (a synonym is stored as its value); a bounded NUMBER, as its
-    // out_of_range says: ALLOW as given, CLAMP the nearest bound, REJECT not at all.
-    using Param = vasdk::flow::SessionParam;
     _refusedOutOfRange = false;
     if (param->type() == Param::ENUM && stored.kind_case() == Value::kStringValue) {
-        const auto index = enumIndex(*param, stored);
-        if (!index) {
-            _refusedOutOfRange = param->out_of_range() == Param::REJECT;
+        if (!fitEnum(*param, stored)) {
             if (error) *error = "\"" + toText(value) + "\" isn't one of session param \"" + name + "\"'s values (" + param->entity() + ")";
             return false;
         }
-        stored = stringValue(enumValues(*param)[*index].value());
-    } else if (param->type() == Param::NUMBER && stored.kind_case() == Value::kNumberValue &&
-               (!param->min().empty() || !param->max().empty())) {
-        const auto bounds = numberBounds(*param);
-        const double number = stored.number_value();
-        const bool below = bounds.min && number < *bounds.min, above = bounds.max && number > *bounds.max;
-        if ((below || above) && param->out_of_range() == Param::REJECT) {
-            _refusedOutOfRange = true;
+    } else if (param->type() == Param::NUMBER && stored.kind_case() == Value::kNumberValue) {
+        if (!fitBounds(*param, stored)) {
             if (error) *error = toText(value) + " is outside session param \"" + name + "\"'s min and max";
             return false;
         }
-        if ((below || above) && param->out_of_range() == Param::CLAMP) stored = numberValue(below ? *bounds.min : *bounds.max);
     }
     (*_session.mutable_fields())[name] = stored;
+    return true;
+}
+
+// An ENUM keeps one of its values: a synonym is stored as its value. False for any other.
+bool FlowRuntime::fitEnum(const vasdk::flow::SessionParam& param, Value& stored) {
+    const auto index = enumIndex(param, stored);
+    if (!index) {
+        _refusedOutOfRange = param.out_of_range() == vasdk::flow::SessionParam::REJECT;
+        return false;
+    }
+    stored = stringValue(enumValues(param)[*index].value());
+    return true;
+}
+
+// A bounded NUMBER outside its min and max, as its out_of_range says: ALLOW as given, CLAMP the
+// nearest bound, REJECT not at all (false).
+bool FlowRuntime::fitBounds(const vasdk::flow::SessionParam& param, Value& stored) {
+    if (param.min().empty() && param.max().empty()) return true;
+    const auto bounds = numberBounds(param);
+    const double number = stored.number_value();
+    const bool below = bounds.min && number < *bounds.min;
+    const bool above = bounds.max && number > *bounds.max;
+    if (!below && !above) return true;
+    if (param.out_of_range() == vasdk::flow::SessionParam::REJECT) {
+        _refusedOutOfRange = true;
+        return false;
+    }
+    if (param.out_of_range() == vasdk::flow::SessionParam::CLAMP) stored = numberValue(below ? *bounds.min : *bounds.max);
     return true;
 }
 
@@ -377,85 +462,87 @@ bool FlowRuntime::setEntityValues(const std::string& name, std::vector<vasdk::nl
     return true;
 }
 
+// What a $reference reads now, by its root; null for what isn't there. spoken: entity values and
+// dates as replies say them.
 Value FlowRuntime::resolve(const Path& path, bool spoken) const {
     const std::string& root = path[0];
     const std::string field = path.size() > 1 ? path[1] : "";
-    auto fromFields = [&](const google::protobuf::Struct& fields, const std::string& name, size_t rest) {
-        const auto found = fields.fields().find(name);
-        return found == fields.fields().end() ? nullValue() : valueAt(found->second, path, rest);
-    };
-    const auto& entities = _agent->entities();
-    if (root == "session") return fromFields(_session, field, 2);
+    if (root == "session") return fieldAt(_session, path, 1);
     if (root == "page" && field == "name") return stringValue(pageName());
-    if (root == "page" && field == "locals" && path.size() > 2) return fromFields(_pageLocals, path[2], 3);
+    if (root == "page" && field == "locals" && path.size() > 2) return fieldAt(_pageLocals, path, 2);
     if (root == "input" && field == "text") return stringValue(_inputText);
     if (root == "input" && field == "digit_count") return numberValue(static_cast<double>(digitCount(_inputText)));
-    if (root == "nlu" && field == "intent") return _intent.empty() ? nullValue() : stringValue(_intent);
-    if (root == "nlu" && (field == "confidence" || field == "stage" || field == "alternatives")) {
-        if (!_understood) return nullValue();
-        if (field == "stage") return stringValue(_understood->stage);
-        if (field == "alternatives") {
-            Value list;
-            for (const auto& intent : _alternatives) *list.mutable_list_value()->add_values() = stringValue(intent);
-            return list;
-        }
-        for (const auto& match : _understood->intents)
-            if (match.intent == _intent) return numberValue(match.confidence);
-        return nullValue();
-    }
-    if (root == "nlu" && field == "entities" && path.size() > 2) {
-        const auto match = entities.find(path[2], _inputText, _dynamicEntities, now());
-        return match ? entityField(*match, path, 3, spoken) : nullValue();
-    }
+    if (root == "nlu") return resolveUnderstanding(path, field, spoken);
     if (root == "entity") return _entity ? entityField(*_entity, path, 1, spoken) : nullValue();
-    if (root == "entities") {
-        Value list;
-        for (const auto& value : entities.spokenValues(field, _dynamicEntities)) *list.mutable_list_value()->add_values() = stringValue(value);
-        return list;
-    }
-    if (root == "context" && _context) return fromFields(_context(), field, 2);
+    if (root == "entities") return listOf(_agent->entities().spokenValues(field, _dynamicEntities));
+    if (root == "context" && _context) return fieldAt(_context(), path, 1);
     if (root == "bounds") {
         const auto* param = _agent->sessionParam(field);
         return param ? boundsValue(*param, path) : nullValue();
     }
-    if (root == "trigger" && _trigger) {
-        if (field == "name") return stringValue(_trigger->first);
-        Value payload;
-        *payload.mutable_struct_value() = _trigger->second;
-        if (field == "payload") return valueAt(payload, path, 2);
-    }
+    if (root == "trigger" && _trigger) return resolveTrigger(path, field);
     if (root == "params" && started()) return valueAt(_agent->extensions(_position).paramsValue, path, 1);
-    if (root == "form" && _form) {
-        if (field == "complete") return boolValue(_form->state->isComplete());
-        if (field == "confirmed") return boolValue(_form->state->isConfirmed());
-        if (field == "failed") return boolValue(_form->failed);
-        const Value value = slotValue(*_form->state, field);
-        const auto slot = std::find_if(_form->goal->slots().begin(), _form->goal->slots().end(),
-                                       [&](const auto& candidate) { return candidate.name() == field; });
-        if (spoken && path.size() == 2 && value.kind_case() == Value::kListValue && slot != _form->goal->slots().end()) {
-            std::vector<std::string> items;   // "an oil change and a tire repair"
-            for (const auto& item : value.list_value().values())
-                items.push_back(slot->entity().empty() ? toText(item)
-                                                       : describeSlotValue(entityName(slot->entity()), item).spoken);
-            return stringValue(_agent->languages().speaking().spokenList(items));
-        }
-        if (slot == _form->goal->slots().end() || slot->entity().empty() || value.kind_case() == Value::kNullValue) {
-            // As a reply says it: "2026-11-10" → "Tuesday, November 10th", "15:30" → "3:30 PM".
-            if (spoken && path.size() == 2 && slot != _form->goal->slots().end() && value.kind_case() == Value::kStringValue) {
-                using Slot = vasdk::goal::Slot;
-                const auto& text = value.string_value();
-                std::string said;
-                const auto& language = _agent->languages().speaking();
-                if (slot->type() == Slot::DATE) said = language.spokenDate(text);
-                else if (slot->type() == Slot::TIME) said = language.spokenTime(text);
-                else if (slot->type() == Slot::DATETIME) said = language.spokenDateTime(text.substr(0, 16));
-                if (!said.empty()) return stringValue(said);
-            }
-            return valueAt(value, path, 2);
-        }
-        return entityField(describeSlotValue(entityName(slot->entity()), value), path, 2, spoken);
-    }
+    if (root == "form" && _form) return resolveForm(path, field, spoken);
     return nullValue();
+}
+
+// $nlu.*: the matched intent, how it was understood, and the entities in the words.
+Value FlowRuntime::resolveUnderstanding(const Path& path, const std::string& field, bool spoken) const {
+    if (field == "intent") return _intent.empty() ? nullValue() : stringValue(_intent);
+    if (field == "entities" && path.size() > 2) {
+        const auto match = _agent->entities().find(path[2], _inputText, _dynamicEntities, now());
+        return match ? entityField(*match, path, 3, spoken) : nullValue();
+    }
+    if (!_understood) return nullValue();
+    if (field == "stage") return stringValue(_understood->stage);
+    if (field == "alternatives") return listOf(_alternatives);
+    if (field == "confidence")
+        for (const auto& match : _understood->intents)
+            if (match.intent == _intent) return numberValue(match.confidence);
+    return nullValue();
+}
+
+// $trigger.*: the name and the payload of the trigger being delivered.
+Value FlowRuntime::resolveTrigger(const Path& path, const std::string& field) const {
+    if (field == "name") return stringValue(_trigger->first);
+    if (field != "payload") return nullValue();
+    Value payload;
+    *payload.mutable_struct_value() = _trigger->second;
+    return valueAt(payload, path, 2);
+}
+
+// $form.*: how far the form is, or a slot's value.
+Value FlowRuntime::resolveForm(const Path& path, const std::string& field, bool spoken) const {
+    if (field == "complete") return boolValue(_form->state->isComplete());
+    if (field == "confirmed") return boolValue(_form->state->isConfirmed());
+    if (field == "failed") return boolValue(_form->failed);
+    const Value value = slotValue(*_form->state, field);
+    const auto* slot = findSlot(*_form->goal, field);
+    if (!slot) return valueAt(value, path, 2);
+    if (spoken && path.size() == 2)
+        if (const auto said = spokenSlotValue(*slot, value)) return stringValue(*said);
+    if (slot->entity().empty() || value.kind_case() == Value::kNullValue) return valueAt(value, path, 2);
+    return entityField(describeSlotValue(entityName(slot->entity()), value), path, 2, spoken);
+}
+
+// A slot's list as a reply says it ("an oil change and a tire repair"), or its date or time
+// ("2026-11-10" → "Tuesday, November 10th", "15:30" → "3:30 PM"); nullopt for any other value.
+std::optional<std::string> FlowRuntime::spokenSlotValue(const vasdk::goal::Slot& slot, const Value& value) const {
+    using Slot = vasdk::goal::Slot;
+    const auto& language = _agent->languages().speaking();
+    if (value.kind_case() == Value::kListValue) {
+        std::vector<std::string> items;
+        for (const auto& item : value.list_value().values())
+            items.push_back(slot.entity().empty() ? toText(item) : describeSlotValue(entityName(slot.entity()), item).spoken);
+        return language.spokenList(items);
+    }
+    if (!slot.entity().empty() || value.kind_case() != Value::kStringValue) return std::nullopt;
+    const auto& text = value.string_value();
+    std::string said;
+    if (slot.type() == Slot::DATE) said = language.spokenDate(text);
+    else if (slot.type() == Slot::TIME) said = language.spokenTime(text);
+    else if (slot.type() == Slot::DATETIME) said = language.spokenDateTime(text.substr(0, 16));
+    return said.empty() ? std::nullopt : std::make_optional(said);
 }
 
 // Writes a value to a set, extract or call_tool key (checked when the agent loaded), or a key
@@ -552,99 +639,110 @@ vasdk::flow::ConversationSnapshot FlowRuntime::snapshot() const {
 
 Reply FlowRuntime::resume(const vasdk::flow::ConversationSnapshot& snapshot, bool* resumed) {
     if (resumed) *resumed = false;
-    std::optional<CompiledAgent::PageRef> page;
-    if (!snapshot.flow().empty()) {
-        const auto& flowWanted = snapshot.flow();
-        const auto& pageWanted = snapshot.page();
-        const auto& flows = _agent->definition().flows();
-        for (int f = 0; f < flows.size() && !page; ++f) {
-            if (flows.Get(f).name() != flowWanted) continue;
-            for (int p = 0; p < flows.Get(f).pages_size(); ++p)
-                if (flows.Get(f).pages(p).name() == pageWanted) page = CompiledAgent::PageRef{f, p};
-        }
-    }
+    const auto page = findPage(snapshot.flow(), snapshot.page());
     if (!page) {
         if (!snapshot.flow().empty()) spdlog::info("[FlowRuntime] the saved conversation's page is gone: starting over");
         return start();
     }
-    for (const auto& [name, value] : snapshot.session().fields()) {
-        const auto* param = _agent->sessionParam(name);
-        if (param && !param->sensitive()) setSessionParam(name, value, nullptr);
-    }
-    _resumedSlots.reset();
-    if (snapshot.has_form()) {
-        Value slots;
-        *slots.mutable_struct_value() = snapshot.form().slots();
-        _resumedSlots.emplace(snapshot.form().goal(), toJson(slots));
-    }
-
-    Reply reply;
-    _ended = false;
-    _inputText.clear();
-    _replyCut = false;
-    _stack.clear();
-    _offer.reset();
+    restoreValues(snapshot);
+    clearConversation();
     _trigger.reset();
     _form.reset();
+    Reply reply;
     _position = *page;   // where the "resumed" handler is looked for
     if (const auto* handler = findHandler("resumed")) run(handler->steps(), reply);
     _position = {};
     moveTo(*page, "resume", reply);
     _resumedSlots.reset();
-    runAfterEnvelopes(reply);
-    finish(reply);
-    _transcript.clear();
-    remember(llm::MessageRole::ASSISTANT, reply.text);
+    finishOpening(reply);
     if (resumed) *resumed = true;
     return reply;
 }
 
-Reply FlowRuntime::start() {
-    Reply reply;
+// A page by its flow's name and its own; nullopt when the agent has none.
+std::optional<CompiledAgent::PageRef> FlowRuntime::findPage(const std::string& flow, const std::string& page) const {
+    const auto& flows = _agent->definition().flows();
+    for (int flowIndex = 0; flowIndex < flows.size() && !flow.empty(); ++flowIndex) {
+        if (flows.Get(flowIndex).name() != flow) continue;
+        const auto& pages = flows.Get(flowIndex).pages();
+        for (int pageIndex = 0; pageIndex < pages.size(); ++pageIndex)
+            if (pages.Get(pageIndex).name() == page) return CompiledAgent::PageRef{flowIndex, pageIndex};
+    }
+    return std::nullopt;
+}
+
+// The saved session params that are still declared, and the form's slots for when its page opens.
+void FlowRuntime::restoreValues(const vasdk::flow::ConversationSnapshot& snapshot) {
+    for (const auto& [name, value] : snapshot.session().fields()) {
+        const auto* param = _agent->sessionParam(name);
+        if (param && !param->sensitive()) setSessionParam(name, value, nullptr);
+    }
+    _resumedSlots.reset();
+    if (!snapshot.has_form()) return;
+    Value slots;
+    *slots.mutable_struct_value() = snapshot.form().slots();
+    _resumedSlots.emplace(snapshot.form().goal(), toJson(slots));
+}
+
+// Forgets where the last conversation was; the session params stay.
+void FlowRuntime::clearConversation() {
     _ended = false;
     _inputText.clear();
     _replyCut = false;
     _stack.clear();
     _offer.reset();
-    // A session-start trigger whose condition holds takes the place of the start page's entry.
-    const vasdk::flow::Trigger* opening = nullptr;
-    for (const auto& trigger : _agent->definition().triggers()) {
-        if (!trigger.source().has_session_start()) continue;
-        _trigger.emplace(trigger.name(), google::protobuf::Struct());
-        if (holds(trigger.condition())) {
-            opening = &trigger;
-            break;
-        }
-    }
-    if (!opening) {
-        _trigger.reset();
-        moveTo(_agent->startPage(), "start", reply);
-    } else {
-        reply.triggers.push_back({opening->name(), vasdk::flow::STARTED, ""});
-        const auto& action = opening->action();
-        if (action.has_start_flow()) {   // into the flow; coming back enters the start page
-            enterStartQuietly(reply, "start");
-            pushFrame();
-            if (!_stack.empty()) _stack.back().reenter = true;
-            follow(toTarget("flow:" + action.start_flow(), "trigger:" + opening->name()), reply);
-        } else if (action.has_goto_()) {
-            const auto target = _agent->resolve(action.goto_(), _agent->startPage());
-            moveTo(target ? *target : _agent->startPage(), "trigger:" + opening->name(), reply);
-        } else {
-            sayOne(action.say().text(), &action.say(), reply);
-            moveTo(_agent->startPage(), "start", reply);
-        }
-    }
+}
+
+// The first reply of a conversation, once its page is entered: the LLM's transcript starts with it.
+void FlowRuntime::finishOpening(Reply& reply) {
     runAfterEnvelopes(reply);
     finish(reply);
     _transcript.clear();
     remember(llm::MessageRole::ASSISTANT, reply.text);
+}
+
+Reply FlowRuntime::start() {
+    Reply reply;
+    clearConversation();
+    // A session-start trigger whose condition holds takes the place of the start page's entry.
+    if (const auto* opening = openingTrigger()) openWith(*opening, reply);
+    else moveTo(_agent->startPage(), "start", reply);
+    finishOpening(reply);
     return reply;
+}
+
+// The first session-start trigger whose condition holds, as $trigger; nullptr, and no $trigger, without one.
+const vasdk::flow::Trigger* FlowRuntime::openingTrigger() {
+    for (const auto& trigger : _agent->definition().triggers()) {
+        if (!trigger.source().has_session_start()) continue;
+        _trigger.emplace(trigger.name(), google::protobuf::Struct());
+        if (holds(trigger.condition())) return &trigger;
+    }
+    _trigger.reset();
+    return nullptr;
+}
+
+// Starts the conversation with a trigger's action: a flow, a page, or something said before the start page.
+void FlowRuntime::openWith(const vasdk::flow::Trigger& trigger, Reply& reply) {
+    reply.triggers.push_back({trigger.name(), vasdk::flow::STARTED, ""});
+    const auto& action = trigger.action();
+    if (action.has_start_flow()) {   // into the flow; coming back enters the start page
+        enterStartQuietly(reply, "start");
+        pushFrame();
+        if (!_stack.empty()) _stack.back().reenter = true;
+        follow(toTarget("flow:" + action.start_flow(), "trigger:" + trigger.name()), reply);
+    } else if (action.has_goto_()) {
+        const auto target = _agent->resolve(action.goto_(), _agent->startPage());
+        moveTo(target ? *target : _agent->startPage(), "trigger:" + trigger.name(), reply);
+    } else {
+        sayOne(action.say().text(), &action.say(), reply);
+        moveTo(_agent->startPage(), "start", reply);
+    }
 }
 
 Reply FlowRuntime::handleText(const std::string& text) {
     Reply reply;
-    reply.midChat = _llmHasConversation;
+    reply.midChat = _languageModelHasConversation;
     // An answer to a sensitive slot isn't kept as said: its words may not match the value masked later.
     remember(llm::MessageRole::USER, privateTurn() ? "(a private answer)" : text);
     if (!_offer || !answerOffer(text, reply)) takeTurn(text, reply);
@@ -691,115 +789,130 @@ void FlowRuntime::finish(Reply& reply) {
     }
 }
 
+// Answers what the user said. The first that can, does: the page's envelopes and type, a command
+// for every page, the form, a route, then knowledge and the LLM.
 void FlowRuntime::takeTurn(const std::string& text, Reply& reply) {
     if (!started() || _ended) enterStartQuietly(reply, started() ? "restart" : "start");
-
     _inputText = text;
     _intent.clear();
     _entity.reset();
     _understood.reset();
     _alternatives.clear();
-    auto answer = [&](Outcome outcome) {
-        _replyCut = false;
-        _misses = 0;
-        follow(answered(std::move(outcome), reply), reply);
-    };
-    // A condition the page's envelopes need that doesn't hold (the user signed out) answers the turn.
-    if (const auto* guard = failingGuard(_position)) {
-        auto outcome = run(guard->steps(), reply);
-        if (!outcome.moves()) outcome = toTarget(guard->target(), "guard");
-        answer(std::move(outcome));
-        return;
-    }
-    const auto& layers = _agent->layers(_position);
-    // Envelopes written in C++, outermost first, then a page type written in C++: each may
-    // answer the turn itself.
-    const auto& extensions = _agent->extensions(_position);
-    for (auto envelope = extensions.envelopes.rbegin(); envelope != extensions.envelopes.rend(); ++envelope) {
-        TurnContext turn(*this, reply);
-        if (!(*envelope)->before || !(*envelope)->before(turn)) continue;
-        answer(fromContext(turn));
-        return;
-    }
-    // The envelopes' before steps, outermost first: a step that moves answers the turn.
-    for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
-        if (!layer->envelope || layer->envelope->before().empty()) continue;
-        if (auto outcome = run(layer->envelope->before(), reply); outcome.moves()) {
-            answer(std::move(outcome));
-            return;
-        }
-    }
+    if (answerFromEnvelopes(reply)) return;
     _inputText = chosenValue(_inputText);
-    if (const auto* type = extensions.registeredType; type && type->onTurn) {
-        TurnContext turn(*this, reply);
-        if (type->onTurn(paramsOf(extensions), turn)) {
-            _replyCut = false;
-            _misses = 0;
-            follow(answered(fromContext(turn), reply), reply);
-            return;
-        }
-    }
-    // A free-text slot takes any words: a command for every page ("talk to a person") comes first.
-    if (const auto* global = asksFreeText() ? sureGlobalRoute() : nullptr) {
-        _replyCut = false;
-        _misses = 0;
-        follow(answered(takeRoute(*global, reply), reply), reply);
-        return;
-    }
+    if (answerFromPageType(reply) || answerFromSureGlobalRoute(reply)) return;
     const bool answeredForm = formActive() && fillForm(_inputText);
     _replyCut = false;
-    if (answeredForm) {   // an answer for the form
+    if (answeredForm) {
         _misses = 0;
         follow(advanceForm(reply), reply);
         return;
     }
-    const auto* best = matchRoute();
-    // Understood only by meaning: a knowledge question closer to the words wins over the intent.
-    if (best && _embeddings && understanding().stage == _embeddings->name()) {
-        float intentScore = 0;
-        for (const auto& match : understanding().intents)
-            if (match.intent == best->intent()) intentScore = match.score;
+    if (const auto* route = matchRoute()) answerFromRoute(*route, reply);
+    else answerUnmatched(reply);
+}
+
+// The turn is answered: moves where the outcome says, or stays and asks again.
+void FlowRuntime::conclude(Outcome outcome, Reply& reply) {
+    _replyCut = false;
+    _misses = 0;
+    follow(answered(std::move(outcome), reply), reply);
+}
+
+// What wraps the page answers first, outermost first: a guard's condition that no longer holds
+// (the user signed out), envelopes written in C++, then a move by the envelopes' before steps.
+bool FlowRuntime::answerFromEnvelopes(Reply& reply) {
+    if (const auto* guard = failingGuard(_position)) {
+        conclude(runGuard(*guard, reply), reply);
+        return true;
+    }
+    const auto& envelopes = _agent->extensions(_position).envelopes;
+    for (auto envelope = envelopes.rbegin(); envelope != envelopes.rend(); ++envelope) {
+        TurnContext turn(*this, reply);
+        if (!(*envelope)->before || !(*envelope)->before(turn)) continue;
+        conclude(fromContext(turn), reply);
+        return true;
+    }
+    const auto& layers = _agent->layers(_position);
+    for (auto layer = layers.rbegin(); layer != layers.rend(); ++layer) {
+        if (!layer->envelope || layer->envelope->before().empty()) continue;
+        if (auto outcome = run(layer->envelope->before(), reply); outcome.moves()) {
+            conclude(std::move(outcome), reply);
+            return true;
+        }
+    }
+    return false;
+}
+
+// A guard whose condition doesn't hold: its steps, then where it sends the user.
+FlowRuntime::Outcome FlowRuntime::runGuard(const vasdk::flow::Guard& guard, Reply& reply) {
+    auto outcome = run(guard.steps(), reply);
+    return outcome.moves() ? outcome : toTarget(guard.target(), "guard");
+}
+
+// A page type written in C++ may answer the turn itself.
+bool FlowRuntime::answerFromPageType(Reply& reply) {
+    const auto& extensions = _agent->extensions(_position);
+    const auto* type = extensions.registeredType;
+    if (!type || !type->onTurn) return false;
+    TurnContext turn(*this, reply);
+    if (!type->onTurn(paramsOf(extensions), turn)) return false;
+    conclude(fromContext(turn), reply);
+    return true;
+}
+
+// A free-text slot takes any words: a command for every page ("talk to a person") comes first.
+bool FlowRuntime::answerFromSureGlobalRoute(Reply& reply) {
+    const auto* route = asksFreeText() ? sureGlobalRoute() : nullptr;
+    if (!route) return false;
+    conclude(takeRoute(*route, reply), reply);
+    return true;
+}
+
+// The best route's steps and target; but a knowledge question that is closer to the words
+// answers, and with another intent as likely, the user is asked which, when the agent says how.
+void FlowRuntime::answerFromRoute(const vasdk::flow::Route& route, Reply& reply) {
+    if (_embeddings && understanding().stage == _embeddings->name()) {   // understood only by meaning
+        const float intentScore = scoreOf(understanding(), route.intent());
         if (answerFromKnowledge(std::max(intentScore + 0.01f, 0.45f), reply)) return;
     }
-    if (best && _alternatives.size() > 1) {   // as likely one as another: ask which, when the agent says how
+    if (_alternatives.size() > 1) {
         if (const auto* clarify = findHandler(eventClarify)) {
             reply.event = eventClarify;
             follow(runHandler(*clarify, reply), reply);
             return;
         }
     }
-    const auto* generative = best ? nullptr : generativePage();
-    if (!best) {
-        if (formActive()) {
-            // An answer the slots can't read: the LLM may find their values in it.
-            static const std::string readForm = "The user is filling in a form and said something its rules can't read.";
-            const auto turn = generative ? askLlm(generative->instructions(), &generative->allowed_targets(), true, reply,
-                                                  &generative->filler(), generative, generative->profile())
-                                         : askLlm(readForm, nullptr, false, reply);
-            if (turn && (turn->filled > 0 || turn->said || turn->outcome.moves())) {
-                _misses = 0;
-                follow(answered(turn->outcome, reply), reply);
-                return;
-            }
-            follow(repromptForm(reply), reply);
-            return;
-        }
-        if (answerFromKnowledge(0.6f, reply)) return;   // a question the agent knows the answer to
-        if (generative) {   // what the page's routes don't answer, the LLM does
-            if (const auto turn = askLlm(generative->instructions(), &generative->allowed_targets(), true, reply,
-                                              &generative->filler(), generative, generative->profile());
-                turn && (turn->said || turn->outcome.moves())) {
-                _misses = 0;
-                follow(answered(turn->outcome, reply), reply);
-                return;
-            }
-        }
-        reply.matched = false;
-        follow(miss(eventNoMatch, reply), reply);
+    conclude(takeRoute(route, reply), reply);
+}
+
+// What no route takes: an answer the form can't read, a question the agent knows the answer to,
+// a turn for the page's LLM, else a miss.
+void FlowRuntime::answerUnmatched(Reply& reply) {
+    if (formActive()) {
+        if (!answerFromLlm(true, reply)) follow(repromptForm(reply), reply);
         return;
     }
-    _misses = 0;
-    follow(answered(takeRoute(*best, reply), reply), reply);
+    if (answerFromKnowledge(0.6f, reply) || answerFromLlm(false, reply)) return;
+    reply.matched = false;
+    follow(miss(eventNoMatch, reply), reply);
+}
+
+// The LLM of a generative page answers, or, with a form, finds its values in the words. False
+// when nothing came of it.
+bool FlowRuntime::answerFromLlm(bool form, Reply& reply) {
+    std::optional<LlmTurn> turn;
+    if (const auto* page = generativePage()) {
+        turn = askLlm({page->instructions(), page->profile(), &page->allowed_targets(), true, &page->filler(), page}, reply);
+    } else if (form) {
+        LlmQuestion readForm;
+        readForm.instructions = "The user is filling in a form and said something its rules can't read.";
+        readForm.speaks = false;
+        turn = askLlm(readForm, reply);
+    }
+    if (!turn || !(turn->said || turn->outcome.moves() || (form && turn->filled > 0))) return false;
+    conclude(turn->outcome, reply);
+    return true;
 }
 
 // Staying on the page after the turn was answered: the form asks for what it still needs (a
@@ -905,7 +1018,7 @@ void FlowRuntime::askAgain(Reply& reply) {
         advanceForm(reply);
         return;
     }
-    if (_llmHasConversation) {   // mid-chat with the LLM: "You're welcome.", not the page's menu again
+    if (_languageModelHasConversation) {   // mid-chat with the LLM: "You're welcome.", not the page's menu again
         reply.expectsReply = true;
         return;
     }
@@ -950,11 +1063,6 @@ std::string FlowRuntime::chosenValue(const std::string& text) const {
 const vasdk::flow::Route* FlowRuntime::matchRoute() {
     const bool global = !_expectation.has_allow_global() || _expectation.allow_global();
     const auto& understood = understanding();
-    auto scoreOf = [&understood](const std::string& intent) {
-        for (const auto& match : understood.intents)
-            if (match.intent == intent) return match.score;
-        return 0.0f;
-    };
     const vasdk::flow::Route* best = nullptr;
     float bestScore = 0;
     std::optional<EntityMatch> bestEntity;
@@ -974,7 +1082,7 @@ const vasdk::flow::Route* FlowRuntime::matchRoute() {
             }
             continue;
         }
-        if (const float score = scoreOf(route->intent()); score > bestScore) {
+        if (const float score = scoreOf(understood, route->intent()); score > bestScore) {
             best = route;
             bestScore = score;
             bestEntity = _entity;
@@ -989,6 +1097,21 @@ const vasdk::flow::Route* FlowRuntime::matchRoute() {
     _entity = std::move(fallbackEntity);
     _alternatives.clear();
     return fallback;
+}
+
+std::string FlowRuntime::intentByRules(const std::string& text) const {
+    FlowRuntime trial = *this;
+    if (!started() || _ended) {   // where the next turn begins
+        trial._position = _agent->startPage();
+        trial._form.reset();
+        trial._ended = false;
+    }
+    trial._understandingProvider.reset();
+    trial._entityExtractor.reset();
+    trial._inputText = text;
+    trial._understood.reset();
+    const auto* route = trial.matchRoute();
+    return route ? route->intent() : std::string();
 }
 
 bool FlowRuntime::asksFreeText() const {
@@ -1016,47 +1139,62 @@ const vasdk::flow::Route* FlowRuntime::sureGlobalRoute() const {
     return nullptr;
 }
 
-const vasdk::flow::Route* FlowRuntime::matchRoute(const google::protobuf::RepeatedPtrField<vasdk::flow::Route>& routes,
-                                                  const google::protobuf::RepeatedPtrField<std::string>* intents) {
-    // A route's entity must be in the words; $entity reads it while its condition is checked.
-    auto entityHolds = [this](const vasdk::flow::Route& route) {
-        _entity.reset();
-        if (route.entity().empty()) return true;
+// One layer's route for the turn: the best intent, else an entity that is named, else a condition
+// that holds. `intents`: only these, when it isn't empty.
+const vasdk::flow::Route* FlowRuntime::matchRoute(const Routes& routes, const Texts* intents) {
+    if (const auto* route = matchIntentRoute(routes, intents)) return route;
+    if (const auto* route = matchEntityRoute(routes)) return route;
+    _entity.reset();
+    for (const auto& route : routes)
+        if (route.intent().empty() && route.entity().empty() && holds(route.condition())) return &route;
+    return nullptr;
+}
+
+// A route's entity must be in the words; $entity reads it while its condition is checked.
+bool FlowRuntime::routeHolds(const vasdk::flow::Route& route) {
+    _entity.reset();
+    if (!route.entity().empty()) {
         _entity = _agent->entities().find(entityName(route.entity()), _inputText, _dynamicEntities, now(), entitySpans(_inputText));
-        return _entity.has_value();
-    };
+        if (!_entity) return false;
+    }
+    return holds(route.condition());
+}
+
+// The route whose intent fits the words best. Intents that fit as well are kept (_alternatives):
+// the first route wins, or the user is asked which.
+const vasdk::flow::Route* FlowRuntime::matchIntentRoute(const Routes& routes, const Texts* intents) {
     const auto& understood = understanding();
-    auto scoreOf = [&](const std::string& intent) {
-        for (const auto& match : understood.intents)
-            if (match.intent == intent) return match.score;
-        return 0.0f;
+    const auto contains = [](const auto& names, const std::string& name) {
+        return std::find(names.begin(), names.end(), name) != names.end();
     };
     const vasdk::flow::Route* best = nullptr;
     std::optional<EntityMatch> bestEntity;
     float bestScore = 0;
-    std::vector<std::string> tied;   // intents as good as the best: the first route wins, or clarify
+    std::vector<std::string> tied;
     for (const auto& route : routes) {
-        if (route.intent().empty()) continue;
-        if (intents && !intents->empty() && std::find(intents->begin(), intents->end(), route.intent()) == intents->end()) continue;
-        const float score = scoreOf(route.intent());
+        const auto& intent = route.intent();
+        if (intent.empty() || (intents && !intents->empty() && !contains(*intents, intent))) continue;
+        const float score = scoreOf(understood, intent);
         if (score <= 0 || score < bestScore) continue;
-        if (score > bestScore && entityHolds(route) && holds(route.condition())) {
+        if (score > bestScore) {
+            if (!routeHolds(route)) continue;
             best = &route;
             bestEntity = _entity;
             bestScore = score;
-            tied = {route.intent()};
-        } else if (score == bestScore && best && route.intent() != best->intent() &&
-                   std::find(tied.begin(), tied.end(), route.intent()) == tied.end() && entityHolds(route) && holds(route.condition())) {
-            tied.push_back(route.intent());
+            tied = {intent};
+        } else if (!contains(tied, intent) && routeHolds(route)) {
+            tied.push_back(intent);
         }
     }
-    if (best) {
-        _entity = bestEntity;
-        _alternatives = std::move(tied);
-        return best;
-    }
-    // Mid-chat with the LLM, an entity route needs its entity to be most of the words: "tire repair",
-    // not a service named in a story about last year's.
+    if (!best) return nullptr;
+    _entity = bestEntity;
+    _alternatives = std::move(tied);
+    return best;
+}
+
+// The first route whose entity is named. Mid-chat with the LLM, the entity has to be most of the
+// words: "tire repair", not a service named in a story about last year's.
+const vasdk::flow::Route* FlowRuntime::matchEntityRoute(const Routes& routes) {
     std::optional<size_t> wordCount;
     auto entityIsTheAnswer = [&] {
         if (!chatting()) return true;
@@ -1064,11 +1202,7 @@ const vasdk::flow::Route* FlowRuntime::matchRoute(const google::protobuf::Repeat
         return *wordCount == 0 || static_cast<float>(_entity->length) >= _chatMinShare * static_cast<float>(*wordCount);
     };
     for (const auto& route : routes)
-        if (route.intent().empty() && !route.entity().empty() && entityHolds(route) && entityIsTheAnswer() && holds(route.condition()))
-            return &route;
-    _entity.reset();
-    for (const auto& route : routes)
-        if (route.intent().empty() && route.entity().empty() && holds(route.condition())) return &route;
+        if (route.intent().empty() && !route.entity().empty() && routeHolds(route) && entityIsTheAnswer()) return &route;
     return nullptr;
 }
 
@@ -1142,107 +1276,100 @@ void FlowRuntime::returnFromFlow(Reply& reply) {
     askAgain(reply);
 }
 
-FlowRuntime::Outcome FlowRuntime::run(const google::protobuf::RepeatedPtrField<vasdk::flow::Step>& steps,
-                                      Reply& reply) {
+// Runs the steps in order, until one moves the conversation. Nothing after a goto runs.
+FlowRuntime::Outcome FlowRuntime::run(const Steps& steps, Reply& reply) {
     for (const auto& step : steps) {
-        switch (step.kind_case()) {
-        case vasdk::flow::Step::kSay:
-            say(step.say(), reply);
-            break;
-        case vasdk::flow::Step::kAsk: {
-            _lastQuestion = say(step.ask().say(), reply);
-            _questionChoices.assign(step.ask().choices().begin(), step.ask().choices().end());
-            Expectation derived;
-            derived.set_mode(step.ask().choices().empty() ? Expectation::OPEN : Expectation::CHOICE);
-            _expectation = merged(std::move(derived), step.ask().expect());
-            reply.expectsReply = true;
-            offerChoices(reply);
-            break;
-        }
-        case vasdk::flow::Step::kSet: {
-            _refusedOutOfRange = false;
-            store(step.set().key(), evaluate(step.set().value()));
-            const Path path = splitReference(step.set().key());
-            const auto* param = path.size() == 2 && path[0] == "session" ? _agent->sessionParam(path[1]) : nullptr;
-            if (_refusedOutOfRange && param)   // out_of_range REJECT: the value stays, the steps after it don't run
-                if (auto outcome = refuseOutOfRange(*param, reply); outcome.moves()) return outcome;
-            break;
-        }
-        case vasdk::flow::Step::kIncrease:
-            if (auto outcome = adjust(step.increase(), true, reply); outcome.moves()) return outcome;
-            break;
-        case vasdk::flow::Step::kDecrease:
-            if (auto outcome = adjust(step.decrease(), false, reply); outcome.moves()) return outcome;
-            break;
-        case vasdk::flow::Step::kExtract:
-            if (const auto match = _agent->entities().find(entityName(step.extract().entity()), _inputText, _dynamicEntities, now(), entitySpans(_inputText)))
-                store(step.extract().into(), match->value);
-            break;
-        case vasdk::flow::Step::kClearSlot:
-            if (_form) {
-                _form->state->clearSlot(step.clear_slot().slot());
-                _form->awaitingConfirmation = _form->awaitingChange = false;
-            }
-            break;
-        case vasdk::flow::Step::kBranch: {
-            const auto& branch = step.branch();
-            const auto outcome = run(holds(branch.if_()) ? branch.then() : branch.else_(), reply);
-            if (outcome.moves()) return outcome;
-            break;
-        }
-        case vasdk::flow::Step::kSwitch: {
-            const auto& choice = step.switch_();
-            const Value on = evaluate(choice.on());
-            const google::protobuf::RepeatedPtrField<vasdk::flow::Step>* chosen = &choice.default_();
-            for (const auto& option : choice.cases()) {
-                if (valuesEqual(on, stringValue(option.value()))) {
-                    chosen = &option.steps();
-                    break;
-                }
-            }
-            const auto outcome = run(*chosen, reply);
-            if (outcome.moves()) return outcome;
-            break;
-        }
-        case vasdk::flow::Step::kGoto:
-            return toTarget(step.goto_().target(), "goto");
-        case vasdk::flow::Step::kEnd: {
-            Outcome outcome;
-            outcome.ended = true;
-            return outcome;
-        }
-        case vasdk::flow::Step::kCallTool:
-            if (auto outcome = callTool(step.call_tool(), reply); outcome.moves()) return outcome;
-            break;
-        case vasdk::flow::Step::kLlm: {
-            const auto& llmStep = step.llm();
-            const auto turn = askLlm(llmStep.instructions(), &llmStep.allowed_targets(), true, reply, &llmStep.filler(), &llmStep,
-                                     llmStep.profile());
-            if (turn && (turn->said || turn->outcome.moves())) {
-                if (turn->outcome.moves()) return turn->outcome;
-                break;
-            }
-            if (llmStep.offline().empty()) {
-                append(reply, replies().not_understood());
-                break;
-            }
-            if (auto outcome = run(llmStep.offline(), reply); outcome.moves()) return outcome;
-            break;
-        }
-        case vasdk::flow::Step::kCustom: {
-            const auto* function = _agent->registry().step(typeName(step.custom()));
-            const auto* params = _agent->params(step.custom());
-            if (!function || !params) break;   // checked when the agent loaded
-            TurnContext turn(*this, reply);
-            (*function)(*params, turn);
-            if (auto outcome = fromContext(turn); outcome.moves()) return outcome;
-            break;
-        }
-        case vasdk::flow::Step::KIND_NOT_SET:
-            break;
-        }
+        if (step.has_goto_()) return toTarget(step.goto_().target(), "goto");
+        if (auto outcome = runStep(step, reply); outcome.moves()) return outcome;
     }
     return {};
+}
+
+FlowRuntime::Outcome FlowRuntime::runStep(const vasdk::flow::Step& step, Reply& reply) {
+    switch (step.kind_case()) {
+    case vasdk::flow::Step::kSay:
+        say(step.say(), reply);
+        return {};
+    case vasdk::flow::Step::kAsk:
+        runAsk(step.ask(), reply);
+        return {};
+    case vasdk::flow::Step::kSet: return runSet(step.set(), reply);
+    case vasdk::flow::Step::kIncrease: return adjust(step.increase(), true, reply);
+    case vasdk::flow::Step::kDecrease: return adjust(step.decrease(), false, reply);
+    case vasdk::flow::Step::kExtract:
+        if (const auto match = _agent->entities().find(entityName(step.extract().entity()), _inputText, _dynamicEntities, now(),
+                                                       entitySpans(_inputText)))
+            store(step.extract().into(), match->value);
+        return {};
+    case vasdk::flow::Step::kClearSlot:
+        if (_form) {
+            _form->state->clearSlot(step.clear_slot().slot());
+            _form->awaitingConfirmation = _form->awaitingChange = false;
+        }
+        return {};
+    case vasdk::flow::Step::kBranch: return run(holds(step.branch().if_()) ? step.branch().then() : step.branch().else_(), reply);
+    case vasdk::flow::Step::kSwitch: return runSwitch(step.switch_(), reply);
+    case vasdk::flow::Step::kEnd: return toTarget(targetEndSession, "end");
+    case vasdk::flow::Step::kCallTool: return callTool(step.call_tool(), reply);
+    case vasdk::flow::Step::kLlm: return runLlm(step.llm(), reply);
+    case vasdk::flow::Step::kCustom: return runCustom(step.custom(), reply);
+    case vasdk::flow::Step::kGoto:   // run() takes it
+    case vasdk::flow::Step::KIND_NOT_SET: return {};
+    }
+    return {};
+}
+
+// Asks a question: kept to ask again, with its choices and what it expects.
+void FlowRuntime::runAsk(const vasdk::flow::Ask& ask, Reply& reply) {
+    _lastQuestion = say(ask.say(), reply);
+    _questionChoices.assign(ask.choices().begin(), ask.choices().end());
+    Expectation derived;
+    derived.set_mode(ask.choices().empty() ? Expectation::OPEN : Expectation::CHOICE);
+    _expectation = merged(std::move(derived), ask.expect());
+    reply.expectsReply = true;
+    offerChoices(reply);
+}
+
+// Writes a value. One that a session param refuses (out_of_range REJECT) raises out-of-range: the
+// value stays, and the steps after it don't run.
+FlowRuntime::Outcome FlowRuntime::runSet(const vasdk::flow::Set& set, Reply& reply) {
+    _refusedOutOfRange = false;
+    store(set.key(), evaluate(set.value()));
+    const auto* param = sessionParamOf(set.key());
+    return _refusedOutOfRange && param ? refuseOutOfRange(*param, reply) : Outcome{};
+}
+
+// The steps of the case that equals the value, else the default's.
+FlowRuntime::Outcome FlowRuntime::runSwitch(const vasdk::flow::Switch& choice, Reply& reply) {
+    const Value value = evaluate(choice.on());
+    for (const auto& option : choice.cases())
+        if (valuesEqual(value, stringValue(option.value()))) return run(option.steps(), reply);
+    return run(choice.default_(), reply);
+}
+
+// Asks the LLM; without an answer, the step's offline steps, or that it wasn't understood.
+FlowRuntime::Outcome FlowRuntime::runLlm(const vasdk::flow::Llm& step, Reply& reply) {
+    const auto turn = askLlm({step.instructions(), step.profile(), &step.allowed_targets(), true, &step.filler(), &step}, reply);
+    if (turn && (turn->said || turn->outcome.moves())) return turn->outcome;
+    if (!step.offline().empty()) return run(step.offline(), reply);
+    append(reply, replies().not_understood());
+    return {};
+}
+
+// A step written in C++.
+FlowRuntime::Outcome FlowRuntime::runCustom(const google::protobuf::Any& custom, Reply& reply) {
+    const auto* function = _agent->registry().step(typeName(custom));
+    const auto* params = _agent->params(custom);
+    if (!function || !params) return {};   // checked when the agent loaded
+    TurnContext turn(*this, reply);
+    (*function)(*params, turn);
+    return fromContext(turn);
+}
+
+// The session param that a "$session.<name>" key names; nullptr for any other key.
+const vasdk::flow::SessionParam* FlowRuntime::sessionParamOf(const std::string& key) const {
+    const Path path = splitReference(key);
+    return path.size() == 2 && path[0] == "session" ? _agent->sessionParam(path[1]) : nullptr;
 }
 
 // An event the conversation raises itself: its handler on the page, else the engine's own words and
@@ -1265,8 +1392,8 @@ FlowRuntime::Outcome FlowRuntime::refuseOutOfRange(const vasdk::flow::SessionPar
     if (param.type() == vasdk::flow::SessionParam::ENUM) {
         const auto values = enumValues(param);
         if (!values.empty()) {
-            low = values.front().spoken().empty() ? values.front().value() : values.front().spoken();
-            high = values.back().spoken().empty() ? values.back().value() : values.back().spoken();
+            low = spokenForm(values.front());
+            high = spokenForm(values.back());
         }
     } else {
         const auto bounds = numberBounds(param);
@@ -1280,85 +1407,84 @@ FlowRuntime::Outcome FlowRuntime::refuseOutOfRange(const vasdk::flow::SessionPar
 // increase and decrease: a NUMBER by `by` (else its step) within its min and max; an ENUM to its
 // next or previous value (wrap: round). At its bound already, it stays and at-limit is raised.
 FlowRuntime::Outcome FlowRuntime::adjust(const vasdk::flow::Adjust& adjust, bool up, Reply& reply) {
-    const Path path = splitReference(adjust.key());
-    const auto* param = path.size() == 2 && path[0] == "session" ? _agent->sessionParam(path[1]) : nullptr;
+    const auto* param = sessionParamOf(adjust.key());
     if (!param) return {};   // checked when the agent loaded
-    const Value current = sessionParam(param->name());
     const auto by = adjust.by().empty() ? std::nullopt : numberIn(evaluate(adjust.by()));
-    auto atLimit = [&](const std::string& said) {
-        spdlog::info("[FlowRuntime] session param \"{}\" is already at its {}", param->name(), up ? "max" : "min");
-        return raiseEvent(eventAtLimit, withValues(replies().at_limit(), {{"value", said}}), reply);
-    };
-    if (param->type() == vasdk::flow::SessionParam::ENUM) {
-        const auto values = enumValues(*param);
-        if (values.empty()) return {};
-        const long count = static_cast<long>(values.size());
-        const long steps = by ? std::max(1L, std::lround(std::fabs(*by))) : 1;
-        const auto index = enumIndex(*param, current);
-        if (index && !param->wrap() && ((up && static_cast<long>(*index) == count - 1) || (!up && *index == 0))) {
-            const auto& value = values[*index];
-            return atLimit(value.spoken().empty() ? value.value() : value.spoken());
-        }
-        // None held yet: up starts before the first value, down after the last.
-        const long from = index ? static_cast<long>(*index) : (up ? -1 : count);
-        long next = from + (up ? steps : -steps);
-        next = param->wrap() ? ((next % count) + count) % count : std::clamp(next, 0L, count - 1);
-        (*_session.mutable_fields())[param->name()] = stringValue(values[static_cast<size_t>(next)].value());
-        return {};
-    }
-    const auto bounds = numberBounds(*param);
-    const double now = numberIn(current).value_or(bounds.min.value_or(0));
-    if ((up && bounds.max && now >= *bounds.max) || (!up && bounds.min && now <= *bounds.min))
-        return atLimit(toText(numberValue(now)));
-    double next = now + (up ? 1 : -1) * (by ? std::fabs(*by) : bounds.step);
-    if (bounds.max) next = std::min(next, *bounds.max);
-    if (bounds.min) next = std::max(next, *bounds.min);
-    (*_session.mutable_fields())[param->name()] = numberValue(next);
+    return param->type() == vasdk::flow::SessionParam::ENUM ? adjustEnum(*param, by, up, reply) : adjustNumber(*param, by, up, reply);
+}
+
+FlowRuntime::Outcome FlowRuntime::adjustEnum(const vasdk::flow::SessionParam& param, std::optional<double> by, bool up, Reply& reply) {
+    const auto values = enumValues(param);
+    if (values.empty()) return {};
+    const long count = static_cast<long>(values.size());
+    const long steps = by ? std::max(1L, std::lround(std::fabs(*by))) : 1;
+    const auto index = enumIndex(param, sessionParam(param.name()));
+    if (index && !param.wrap() && static_cast<long>(*index) == (up ? count - 1 : 0))
+        return raiseAtLimit(param, up, spokenForm(values[*index]), reply);
+    // None held yet: up starts before the first value, down after the last.
+    const long from = index ? static_cast<long>(*index) : (up ? -1 : count);
+    long next = from + (up ? steps : -steps);
+    next = param.wrap() ? ((next % count) + count) % count : std::clamp(next, 0L, count - 1);
+    (*_session.mutable_fields())[param.name()] = stringValue(values[static_cast<size_t>(next)].value());
     return {};
 }
 
+FlowRuntime::Outcome FlowRuntime::adjustNumber(const vasdk::flow::SessionParam& param, std::optional<double> by, bool up, Reply& reply) {
+    const auto bounds = numberBounds(param);
+    const double current = numberIn(sessionParam(param.name())).value_or(bounds.min.value_or(0));
+    if ((up && bounds.max && current >= *bounds.max) || (!up && bounds.min && current <= *bounds.min))
+        return raiseAtLimit(param, up, toText(numberValue(current)), reply);
+    double next = current + (up ? 1 : -1) * (by ? std::fabs(*by) : bounds.step);
+    if (bounds.max) next = std::min(next, *bounds.max);
+    if (bounds.min) next = std::max(next, *bounds.min);
+    (*_session.mutable_fields())[param.name()] = numberValue(next);
+    return {};
+}
+
+FlowRuntime::Outcome FlowRuntime::raiseAtLimit(const vasdk::flow::SessionParam& param, bool up, const std::string& spokenValue, Reply& reply) {
+    spdlog::info("[FlowRuntime] session param \"{}\" is already at its {}", param.name(), up ? "max" : "min");
+    return raiseEvent(eventAtLimit, withValues(replies().at_limit(), {{"value", spokenValue}}), reply);
+}
+
+// Calls a tool and keeps its result (`into`). A failure raises tool-error: the steps after it are skipped.
 FlowRuntime::Outcome FlowRuntime::callTool(const vasdk::flow::CallTool& call, Reply& reply) {
     if (!call.filler().empty() && !call.has_filler_after_ms()) {
         sayOne(call.filler(), &call, reply);
-        if (_fillerSink) {   // heard now, while the tool runs
-            _fillerSink(reply);
-            reply.text.clear();
-            reply.segments.clear();
-        }
+        sendToFillerSink(reply);
     }
-    nlohmann::json args = nlohmann::json::object();
-    for (const auto& [name, expression] : call.args()) args[name] = toJson(evaluate(expression));
-    if (!_toolCaller) _toolCaller = ToolRunner::caller(std::make_shared<ToolRunner>(_agent));
-    ToolResult result;
-    if (call.has_filler_after_ms()) {   // the filler only when it's slow; the call runs to its end (its timeout)
-        auto finished = std::make_shared<ToolResult>();
-        waitWhile([finished, caller = _toolCaller, name = call.name(), args] { *finished = caller(name, args); }, &call.filler(),
-                  &call, call.filler_after_ms(), false, reply);
-        result = *finished;
-    } else {
-        result = _toolCaller(call.name(), args);
-    }
+    nlohmann::json arguments = nlohmann::json::object();
+    for (const auto& [name, expression] : call.args()) arguments[name] = toJson(evaluate(expression));
+    const ToolResult result = runTool(call, arguments, reply);
     ReplyToolCall record;
     record.name = call.name();
-    record.argumentsJson = args.dump();
+    record.argumentsJson = arguments.dump();
     record.ok = result.ok;
     record.resultJson = result.ok ? result.value.dump() : nlohmann::json{{"error", result.error}}.dump();
     reply.toolCalls.push_back(std::move(record));
-    if (result.ok) {
-        if (!call.into().empty()) store(call.into(), fromJson(result.value));
-        return {};
+    if (!result.ok) {
+        spdlog::warn("[FlowRuntime] tool \"{}\" failed on page \"{}\": {}", call.name(), pageName(), result.error);
+        return raiseEvent(eventToolError, replies().tool_failed(), reply);
     }
-    spdlog::warn("[FlowRuntime] tool \"{}\" failed on page \"{}\": {}", call.name(), pageName(), result.error);
-    reply.event = eventToolError;
-    Outcome outcome;
-    if (const auto* handler = findHandler(eventToolError)) {
-        outcome = runHandler(*handler, reply);
-    } else {
-        append(reply, replies().tool_failed());
-        askAgain(reply);
-    }
-    outcome.halted = true;
-    return outcome;
+    if (!call.into().empty()) store(call.into(), fromJson(result.value));
+    return {};
+}
+
+// With filler_after_ms, the filler is said only when the tool is slow; the call runs to its end (its timeout).
+ToolResult FlowRuntime::runTool(const vasdk::flow::CallTool& call, const nlohmann::json& arguments, Reply& reply) {
+    if (!_toolCaller) _toolCaller = ToolRunner::caller(std::make_shared<ToolRunner>(_agent));
+    if (!call.has_filler_after_ms()) return _toolCaller(call.name(), arguments);
+    auto finished = std::make_shared<ToolResult>();
+    waitWhile([finished, caller = _toolCaller, name = call.name(), arguments] { *finished = caller(name, arguments); },
+              &call.filler(), &call, call.filler_after_ms(), false, reply);
+    return *finished;
+}
+
+// What the turn has said so far is heard now, while something slow runs; the reply starts empty after it.
+void FlowRuntime::sendToFillerSink(Reply& reply) {
+    if (!_fillerSink) return;
+    _fillerSink(reply);
+    reply.text.clear();
+    reply.segments.clear();
 }
 
 // What the words mean, worked out once per turn: the agent's rules, or the NLU set with setNlu.
@@ -1371,7 +1497,7 @@ const nlu::NluResult& FlowRuntime::understanding() {
         };
         request.sensitive = privateTurn();
         const bool chat = chatting();
-        const std::shared_ptr<const nlu::NluProvider> provider = _nlu && !chat ? _nlu : rules();
+        const std::shared_ptr<const nlu::NluProvider> provider = _understandingProvider && !chat ? _understandingProvider : rules();
         _understood = provider->understand(request);
         if (chat) {
             auto& intents = _understood->intents;
@@ -1411,7 +1537,7 @@ bool FlowRuntime::privateTurn() const {
 // Mid-chat with an LLM: the session's took the last turn, or this page's LLM answers what its
 // routes don't (a story, a game). Then the words are the chat's unless a command is enough of them:
 // "Paris" in a quiz isn't "navigate", by the LLM's guess or a sentence encoder's.
-bool FlowRuntime::chatting() const { return _llmHasConversation || generativePage() != nullptr; }
+bool FlowRuntime::chatting() const { return _languageModelHasConversation || generativePage() != nullptr; }
 
 const vasdk::flow::GenerativeParams* FlowRuntime::generativePage() const {
     if (!started() || _agent->page(_position).type() != "generative") return nullptr;
@@ -1422,57 +1548,55 @@ const vasdk::flow::GenerativeParams* FlowRuntime::generativePage() const {
                ? static_cast<const vasdk::flow::GenerativeParams*>(&params) : nullptr;
 }
 
+// The LLM a step or a page names (llm_profiles), else setLlm's.
+std::shared_ptr<const llm::Completion> FlowRuntime::completionFor(const std::string& profile) const {
+    if (profile.empty()) return _languageModel;
+    if (const auto found = _languageModelProfiles.find(profile); found != _languageModelProfiles.end()) return found->second;
+    spdlog::warn("[FlowRuntime] no LLM profile \"{}\" in the engine config: the default LLM answers", profile);
+    return _languageModel;
+}
+
 // Asks the LLM about the turn: it may say a reply (`speaks`), move to one of allowedTargets and
 // fill the form's slots, each only with what the slot reads in the words it gives. nullopt
 // without an LLM, on a private turn, or when it fails.
-// The LLM a step or a page names (llm_profiles), else setLlm's.
-std::shared_ptr<const llm::Completion> FlowRuntime::completionFor(const std::string& profile) const {
-    if (profile.empty()) return _llm;
-    if (const auto found = _llmProfiles.find(profile); found != _llmProfiles.end()) return found->second;
-    spdlog::warn("[FlowRuntime] no LLM profile \"{}\" in the engine config: the default LLM answers", profile);
-    return _llm;
+std::optional<FlowRuntime::LlmTurn> FlowRuntime::askLlm(const LlmQuestion& question, Reply& reply) {
+    const auto languageModel = completionFor(question.profile);
+    if (!languageModel || privateTurn()) return std::nullopt;
+    const bool form = formActive();
+    const auto answer = waitForLlm(languageModel, llmMessages(question), question.speaks ? question.filler : nullptr,
+                                   question.fillerKey, reply);
+    if (!answer) return std::nullopt;
+    const auto parsed = readLlmAnswer(*answer, question.speaks);
+    if (parsed.is_null()) return std::nullopt;
+
+    LlmTurn turn;
+    if (form && parsed.contains("slots") && parsed["slots"].is_object()) turn.filled = fillSlotsFromLlm(parsed["slots"]);
+    if (const auto text = trim(textField(parsed, "say")); question.speaks && !text.empty()) {
+        append(reply, text);
+        turn.said = true;
+        if (!form) reply.expectsReply = true;   // a conversation: the user answers it
+    }
+    if (const auto target = textField(parsed, "goto"); !target.empty()) {
+        const auto* allowed = question.allowedTargets;
+        if (allowed && std::find(allowed->begin(), allowed->end(), target) != allowed->end()) turn.outcome = toTarget(target, "llm");
+        else spdlog::info("[FlowRuntime] ignored the LLM's move to \"{}\": not in allowed_targets", target);
+    }
+    return turn;
 }
 
-std::optional<FlowRuntime::LlmTurn> FlowRuntime::askLlm(const std::string& instructions, const Texts* allowedTargets,
-                                                        bool speaks, Reply& reply, const Texts* filler, const void* fillerKey,
-                                                        const std::string& profile) {
-    const auto llm = completionFor(profile);
-    if (!llm || privateTurn()) return std::nullopt;
-    const bool form = formActive();
-    std::string system = render(instructions);
-    if (!_agent->definition().name().empty()) system += "\nYou speak for the voice assistant \"" + _agent->definition().name() + "\".";
+// The question's instructions with the form's slots and the answer's format, then the conversation
+// so far, with sensitive values masked.
+std::vector<llm::ConversationMessage> FlowRuntime::llmMessages(const LlmQuestion& question) const {
+    std::string system = render(question.instructions);
+    if (const auto& name = _agent->definition().name(); !name.empty()) system += "\nYou speak for the voice assistant \"" + name + "\".";
     std::string slots;
-    if (form) {
-        for (const auto& slot : _form->goal->slots()) {
-            if (slot.sensitive()) continue;
-            slots += "- " + slot.name();
-            if (!slot.description().empty()) slots += ": " + slot.description();
-            std::vector<std::string> values;
-            if (!slot.entity().empty()) {
-                for (const auto& value : _agent->entities().values(entityName(slot.entity()), _dynamicEntities))
-                    values.push_back(value.spoken().empty() ? value.value() : value.spoken());
-            } else {
-                values.assign(slot.values().begin(), slot.values().end());
-            }
-            for (size_t i = 0; i < values.size() && i < 20; ++i) slots += (i ? ", " : " (one of: ") + values[i];
-            if (!values.empty()) slots += ")";
-            const auto current = _form->state->slotValueJson(slot.name());
-            if (!current.is_null()) slots += "; now " + current.dump();
-            slots += "\n";
-        }
-        if (!slots.empty()) system += "\nThe form on this page collects:\n" + slots;
-    }
-    std::string targets;
-    if (allowedTargets)
-        for (const auto& target : *allowedTargets) targets += (targets.empty() ? "" : ", ") + target;
-    system += "\nReply with only a JSON object:\n{";
-    if (speaks) system += "\"say\": \"<your reply, spoken: no lists or markup; short unless the instructions say otherwise>\"";
-    if (!targets.empty()) system += std::string(speaks ? ", " : "") + "\"goto\": \"<" + targets + ", or empty to stay>\"";
-    if (!slots.empty())
-        system += std::string(speaks || !targets.empty() ? ", " : "") +
-                  "\"slots\": {\"<slot>\": \"<the user's own words for its value>\"}";
-    system += "}";
-    if (!slots.empty()) system += "\nPut only values the user gave in slots; never guess one.";
+    if (formActive())
+        for (const auto& slot : _form->goal->slots())
+            if (!slot.sensitive()) slots += describeSlotForLlm(slot);
+    if (!slots.empty()) system += "\nThe form on this page collects:\n" + slots;
+    const auto* allowed = question.allowedTargets;
+    const auto targets = allowed ? joined({allowed->begin(), allowed->end()}, ", ") : std::string();
+    system += llmAnswerFormat(question.speaks, targets, !slots.empty());
 
     std::vector<llm::ConversationMessage> messages{{llm::MessageRole::SYSTEM, system, 0}};
     const auto masked = sensitiveValues();
@@ -1480,67 +1604,57 @@ std::optional<FlowRuntime::LlmTurn> FlowRuntime::askLlm(const std::string& instr
         message.content = redact(message.content, masked);
         messages.push_back(std::move(message));
     }
-    const auto answer = waitForLlm(llm, std::move(messages), speaks ? filler : nullptr, fillerKey, reply);
-    if (!answer) return std::nullopt;
+    return messages;
+}
 
-    LlmTurn turn;
-    nlohmann::json parsed;
-    try {
-        parsed = nlohmann::json::parse(llm::jsonObjectIn(*answer));
-    } catch (const std::exception&) {
-        parsed = nullptr;
+// "- service: what to repair (one of: tire, oil); now "tire"": a line about a slot.
+std::string FlowRuntime::describeSlotForLlm(const vasdk::goal::Slot& slot) const {
+    constexpr size_t mostValues = 20;
+    std::vector<std::string> values(slot.values().begin(), slot.values().end());
+    if (!slot.entity().empty()) {
+        values.clear();
+        for (const auto& value : _agent->entities().values(entityName(slot.entity()), _dynamicEntities)) values.push_back(spokenForm(value));
     }
-    if (!parsed.is_object()) {   // plain words: its reply, when it may speak
-        const auto text = trim(*answer);
-        if (!speaks || text.empty()) return std::nullopt;
-        parsed = {{"say", text}};
-    }
-    if (form && parsed.contains("slots") && parsed["slots"].is_object()) {
-        for (const auto& [name, words] : parsed["slots"].items()) {
-            const vasdk::goal::Slot* slot = nullptr;
-            for (const auto& candidate : _form->goal->slots())
-                if (candidate.name() == name) slot = &candidate;
-            if (!slot || slot->sensitive() || !words.is_string()) continue;
-            const auto said = words.get<std::string>();
-            bool kept = false;
-            if (slot->list()) {
-                const auto values = readList(*slot, said);
-                kept = !values.empty() && _form->state->prefillSlot(name, values);
-            } else if (const auto value = readSlot(*slot, said)) {
-                kept = setSlot(name, *value);
-            }
-            if (kept) ++turn.filled;
-            else spdlog::info("[FlowRuntime] the LLM's \"{}\" isn't a value slot \"{}\" takes", said, name);
+    if (values.size() > mostValues) values.resize(mostValues);
+    std::string line = "- " + slot.name();
+    if (!slot.description().empty()) line += ": " + slot.description();
+    if (!values.empty()) line += " (one of: " + joined(values, ", ") + ")";
+    const auto current = _form->state->slotValueJson(slot.name());
+    if (!current.is_null()) line += "; now " + current.dump();
+    return line + "\n";
+}
+
+// Fills the form with the words the LLM gave for its slots, each only when the slot reads a value
+// in them. How many it filled.
+int FlowRuntime::fillSlotsFromLlm(const nlohmann::json& slots) {
+    int filled = 0;
+    for (const auto& [name, words] : slots.items()) {
+        const auto* slot = findSlot(*_form->goal, name);
+        if (!slot || slot->sensitive() || !words.is_string()) continue;
+        const auto said = words.get<std::string>();
+        bool kept = false;
+        if (slot->list()) {
+            const auto values = readList(*slot, said);
+            kept = !values.empty() && _form->state->prefillSlot(name, values);
+        } else if (const auto value = readSlot(*slot, said)) {
+            kept = setSlot(name, *value);
         }
-        if (turn.filled > 0) _form->awaitingConfirmation = _form->awaitingChange = false;
+        if (kept) ++filled;
+        else spdlog::info("[FlowRuntime] the LLM's \"{}\" isn't a value slot \"{}\" takes", said, name);
     }
-    if (speaks && parsed.contains("say") && parsed["say"].is_string()) {
-        const auto text = trim(parsed["say"].get<std::string>());
-        if (!text.empty()) {
-            append(reply, text);
-            turn.said = true;
-            if (!form) reply.expectsReply = true;   // a conversation: the user answers it
-        }
-    }
-    if (parsed.contains("goto") && parsed["goto"].is_string() && !parsed["goto"].get<std::string>().empty()) {
-        const auto target = parsed["goto"].get<std::string>();
-        if (allowedTargets && std::find(allowedTargets->begin(), allowedTargets->end(), target) != allowedTargets->end())
-            turn.outcome = toTarget(target, "llm");
-        else
-            spdlog::info("[FlowRuntime] ignored the LLM's move to \"{}\": not in allowed_targets", target);
-    }
-    return turn;
+    if (filled > 0) _form->awaitingConfirmation = _form->awaitingChange = false;
+    return filled;
 }
 
 // The LLM's answer, asked on a thread of its own while the turn waits. When the turn is given up
 // (_interrupted), it stops waiting: nullopt, and the reply is givenUp. The request runs to its own
 // timeout; its answer is then dropped.
-std::optional<std::string> FlowRuntime::waitForLlm(std::shared_ptr<const llm::Completion> llm,
+std::optional<std::string> FlowRuntime::waitForLlm(std::shared_ptr<const llm::Completion> languageModel,
                                                    std::vector<llm::ConversationMessage> messages, const Texts* filler,
                                                    const void* fillerKey, Reply& reply) {
     auto answer = std::make_shared<std::optional<std::string>>();
-    const bool answered = waitWhile([answer, llm = std::move(llm), messages = std::move(messages)] { *answer = llm->complete(messages); },
-                                    filler, fillerKey, _llmFillerAfterMs, true, reply);
+    const bool answered = waitWhile([answer, languageModel = std::move(languageModel), messages = std::move(messages)] { *answer = languageModel->complete(messages); },
+                                    filler, fillerKey, _languageModelFillerAfterMs, true, reply);
     if (!answered) {
         spdlog::info("[FlowRuntime] the turn was given up while the LLM thought, on page \"{}\"", pageName());
         return std::nullopt;
@@ -1579,11 +1693,7 @@ bool FlowRuntime::waitWhile(std::function<void()> work, const Texts* filler, con
         fillerSaid = true;
         lock.unlock();
         if (filler && !filler->empty()) sayOne(*filler, fillerKey, reply);
-        if (_fillerSink && !reply.text.empty()) {   // heard now, while it runs
-            _fillerSink(reply);
-            reply.text.clear();
-            reply.segments.clear();
-        }
+        if (!reply.text.empty()) sendToFillerSink(reply);
         lock.lock();
     }
     return true;
@@ -1693,51 +1803,60 @@ Reply FlowRuntime::fireTrigger(const std::string& name, const google::protobuf::
     return reply;
 }
 
+// Whether a fired trigger is delivered now, waits for its moment (deliverDue) or is dropped, as
+// its delivery says; the reply records which, and why.
 void FlowRuntime::arbitrate(const vasdk::flow::Trigger& trigger, const google::protobuf::Struct& payload, bool betweenTurns,
                             Reply& reply) {
     using Delivery = vasdk::flow::Delivery;
     const auto& delivery = trigger.delivery();
-    auto decide = [&](vasdk::flow::TriggerDecision decision, std::string reason) {
-        if (!reason.empty()) spdlog::info("[FlowRuntime] trigger \"{}\": {}", trigger.name(), reason);
-        reply.triggers.push_back({trigger.name(), decision, std::move(reason)});
-    };
-    const auto when = now();
-    const auto saved = _trigger;
-    _trigger.emplace(trigger.name(), payload);
-    const bool holdsNow = holds(trigger.condition());
-    const std::string dedupe = delivery.dedupe_key().empty() ? std::string() : toText(evaluate(delivery.dedupe_key()));
-    _trigger = saved;
-    if (!holdsNow) return decide(vasdk::flow::DROPPED, "its condition doesn't hold");
-    if (trigger.source().has_inactivity() && !conversationActive()) return decide(vasdk::flow::DROPPED, "no conversation");
-    if (delivery.priority() != Delivery::CRITICAL && quietHours(when)) return decide(vasdk::flow::SUPPRESSED, "quiet hours");
-    if (const auto last = _lastDelivered.find(trigger.name());
-        last != _lastDelivered.end() && when - last->second < std::chrono::milliseconds(delivery.cooldown_ms()))
-        return decide(vasdk::flow::DROPPED, "cooling down");
-    while (!_deliveredThisHour.empty() && when - _deliveredThisHour.front() >= std::chrono::hours(1)) _deliveredThisHour.pop_front();
-    if (const int most = _agent->definition().proactive_policy().max_per_hour();
-        most > 0 && static_cast<int>(_deliveredThisHour.size()) >= most)
-        return decide(vasdk::flow::DROPPED, "max_per_hour reached");
-    for (const auto& queued : _queuedTriggers)
-        if (!dedupe.empty() && queued.trigger == &trigger && queued.dedupe == dedupe)
-            return decide(vasdk::flow::DROPPED, "already queued for " + dedupe);
-
-    QueuedTrigger fired{&trigger, payload, when, dedupe};
-    if (!conversationActive()) return deliver(fired, reply);   // no conversation to interrupt
-    switch (delivery.interrupt()) {
-    case Delivery::NEVER:
-        return decide(vasdk::flow::DROPPED, "a conversation is going on");
-    case Delivery::IMMEDIATE:
-        reply.cutsIn = true;
-        return deliver(fired, reply);
-    case Delivery::AFTER_FLOW:
-        if (betweenTurns && !formActive() && _stack.empty() && !_offer) return deliver(fired, reply);
-        break;
-    default:   // AFTER_TURN
-        if (betweenTurns && !_offer) return deliver(fired, reply);
-        break;
+    QueuedTrigger fired{&trigger, payload, now(), {}};
+    if (const auto refusal = refusalOf(fired)) {
+        spdlog::info("[FlowRuntime] trigger \"{}\": {}", trigger.name(), refusal->reason);
+        reply.triggers.push_back({trigger.name(), refusal->decision, refusal->reason});
+        return;
+    }
+    const bool immediate = delivery.interrupt() == Delivery::IMMEDIATE;
+    const bool betweenFlows = !formActive() && _stack.empty();
+    const bool itsMoment = betweenTurns && !_offer && (delivery.interrupt() != Delivery::AFTER_FLOW || betweenFlows);
+    if (!conversationActive() || immediate || itsMoment) {
+        if (conversationActive() && immediate) reply.cutsIn = true;
+        deliver(fired, reply);
+        return;
     }
     _queuedTriggers.push_back(std::move(fired));
-    decide(vasdk::flow::QUEUED, "");
+    reply.triggers.push_back({trigger.name(), vasdk::flow::QUEUED, ""});
+}
+
+// Why a fired trigger isn't delivered, now or later; nullopt when it is. Works out its dedupe key.
+std::optional<FlowRuntime::Refusal> FlowRuntime::refusalOf(QueuedTrigger& fired) {
+    using Delivery = vasdk::flow::Delivery;
+    const auto& trigger = *fired.trigger;
+    const auto& delivery = trigger.delivery();
+    const auto saved = _trigger;
+    _trigger.emplace(trigger.name(), fired.payload);   // what the condition and the key read as $trigger
+    const bool conditionHolds = holds(trigger.condition());
+    if (!delivery.dedupe_key().empty()) fired.dedupe = toText(evaluate(delivery.dedupe_key()));
+    _trigger = saved;
+    if (!conditionHolds) return Refusal{vasdk::flow::DROPPED, "its condition doesn't hold"};
+    if (trigger.source().has_inactivity() && !conversationActive()) return Refusal{vasdk::flow::DROPPED, "no conversation"};
+    if (delivery.priority() != Delivery::CRITICAL && quietHours(fired.firedAt)) return Refusal{vasdk::flow::SUPPRESSED, "quiet hours"};
+    const auto last = _lastDelivered.find(trigger.name());
+    if (last != _lastDelivered.end() && fired.firedAt - last->second < std::chrono::milliseconds(delivery.cooldown_ms()))
+        return Refusal{vasdk::flow::DROPPED, "cooling down"};
+    if (reachedMostPerHour(fired.firedAt)) return Refusal{vasdk::flow::DROPPED, "max_per_hour reached"};
+    for (const auto& queued : _queuedTriggers)
+        if (!fired.dedupe.empty() && queued.trigger == fired.trigger && queued.dedupe == fired.dedupe)
+            return Refusal{vasdk::flow::DROPPED, "already queued for " + fired.dedupe};
+    if (conversationActive() && delivery.interrupt() == Delivery::NEVER)
+        return Refusal{vasdk::flow::DROPPED, "a conversation is going on"};
+    return std::nullopt;
+}
+
+// Whether proactive_policy's max_per_hour triggers were delivered in the last hour.
+bool FlowRuntime::reachedMostPerHour(TimePoint when) {
+    while (!_deliveredThisHour.empty() && when - _deliveredThisHour.front() >= std::chrono::hours(1)) _deliveredThisHour.pop_front();
+    const int most = _agent->definition().proactive_policy().max_per_hour();
+    return most > 0 && static_cast<int>(_deliveredThisHour.size()) >= most;
 }
 
 // Says it (or asks first), then the conversation's question again when nothing else asked one.
@@ -2146,31 +2265,12 @@ bool FlowRuntime::formActive() const {
     return !_form->state->isComplete() || needsYes || _form->awaitingChange;
 }
 
-// Fills the ENUM slots whose values the user named ("make it tire repair"): the empty ones, or
-// any with `overwrite`. True when a value changed.
+// Fills the slots whose values the user named ("make it tire repair"): the empty ones, or any with
+// `overwrite`. True when a value changed.
 bool FlowRuntime::fillNamedValues(const std::string& text, bool overwrite) {
     bool filled = false;
-    // A system entity that only one slot of the form takes: "set a timer for 10 minutes" fills the
-    // duration, but a form with a start and an end date can't tell which "Tuesday" is.
-    auto onlySlotOf = [this](const std::string& entityRef) {
-        return std::count_if(_form->goal->slots().begin(), _form->goal->slots().end(),
-                             [&entityRef](const vasdk::goal::Slot& other) { return other.entity() == entityRef; }) == 1;
-    };
-    auto unmistakableSystem = [](const std::string& name) {   // not numbers: "3 eggs" isn't a quantity slot's
-        return name == "sys.duration" || name == "sys.date" || name == "sys.time" || name == "sys.datetime" ||
-               name == "sys.email" || name == "sys.phone";
-    };
     for (const auto& slot : _form->goal->slots()) {
-        // Only values that can't be mistaken: a list value, a list, pattern or code entity (the
-        // app's own values: "text Sam" names a contact), or a date, time, duration, email or phone
-        // number that only this slot takes.
-        const auto name = entityName(slot.entity());
-        const auto* entity = _agent->entities().type(name);
-        const bool named = slot.entity().empty()
-                               ? slot.type() == vasdk::goal::Slot::ENUM
-                               : (entity && (entity->has_list() || entity->has_pattern() || entity->has_code())) ||
-                                     (unmistakableSystem(name) && onlySlotOf(slot.entity()));
-        if (!named || slot.name() == _form->asking) continue;
+        if (slot.name() == _form->asking || !isUnmistakable(slot, overwrite)) continue;
         if (!overwrite && !_form->state->slotValueJson(slot.name()).is_null()) continue;
         const auto value = readSlot(slot, text);
         if (!value || toText(slotValue(*_form->state, slot.name())) == *value) continue;
@@ -2179,61 +2279,95 @@ bool FlowRuntime::fillNamedValues(const std::string& text, bool overwrite) {
     return filled;
 }
 
+// Whether a slot's value can't be mistaken for other words: a list value, a list, pattern or code
+// entity (the app's own values: "text Sam" names a contact), or a date, time, duration, email or
+// phone number that only this slot takes ("set a timer for 10 minutes" fills the duration, but a
+// form with a start and an end date can't tell which "Tuesday" is).
+bool FlowRuntime::isUnmistakable(const vasdk::goal::Slot& slot, bool correction) const {
+    if (slot.entity().empty() && slot.type() == vasdk::goal::Slot::ENUM) return true;
+    // A correction ("no, Tuesday") may name the value of a slot read by its type (DATE, PHONE) too.
+    auto entityOf = [correction](const vasdk::goal::Slot& candidate) {
+        return candidate.entity().empty() && correction ? systemEntityOf(candidate.type()) : entityName(candidate.entity());
+    };
+    const auto name = entityOf(slot);
+    const auto* entity = slot.entity().empty() ? nullptr : _agent->entities().type(name);
+    if (entity && (entity->has_list() || entity->has_pattern() || entity->has_code())) return true;
+    constexpr const char* systemEntities[] = {"sys.duration", "sys.date", "sys.time", "sys.datetime", "sys.email", "sys.phone"};
+    if (std::find(std::begin(systemEntities), std::end(systemEntities), name) == std::end(systemEntities))
+        return false;   // numbers neither: "3 eggs" isn't a quantity slot's
+    return std::count_if(_form->goal->slots().begin(), _form->goal->slots().end(),
+                         [&](const vasdk::goal::Slot& other) { return entityOf(other) == name; }) == 1;
+}
+
+// Takes the user's words as an answer to the form: to its read-back, to "what would you like to
+// change?", or to the slot asked for. False when it reads nothing in them.
 bool FlowRuntime::fillForm(const std::string& text) {
     auto& form = *_form;
     bool used = false;
     if (form.awaitingConfirmation) {
         const auto answer = extractYesNo(text, _agent->entities());
-        if (!answer) {
-            // "To John" at "Send it to Sarah?": a new value is a no with it, and is read back again.
-            if (!fillNamedValues(text, true)) return false;
-            form.awaitingConfirmation = false;
-            return true;
-        }
-        form.awaitingConfirmation = false;
-        // "No, make it Tuesday": a value in the same answer changes it straight away.
-        if (*answer) {
-            // Cut off before its end, the read-back wasn't all heard: it's read again.
-            if (!_replyCut) form.state->setConfirmed(true);
-        } else if (!fillNamedValues(text, true)) {
-            form.awaitingChange = true;
-        }
+        if (!answer) return correctReadBack(text);
+        answerReadBack(*answer, text);
         used = true;
     } else if (form.awaitingChange) {
-        used = fillNamedValues(text, true);
-        if (!used) {
-            // "The day": that slot is asked for again.
-            const auto words = splitWords(text);
-            for (const auto& slot : form.goal->slots()) {
-                const auto name = splitWords(spokenName(slot.name()));
-                if (std::search(words.begin(), words.end(), name.begin(), name.end()) != words.end()) {
-                    form.state->clearSlot(slot.name());
-                    used = true;
-                    break;
-                }
-            }
-        }
+        used = fillNamedValues(text, true) || clearNamedSlot(text);
         if (used) form.awaitingChange = false;
     } else {
-        if (!form.asking.empty()) {
-            const auto slot = std::find_if(form.goal->slots().begin(), form.goal->slots().end(),
-                                           [&](const auto& candidate) { return candidate.name() == form.asking; });
-            if (slot != form.goal->slots().end()) {
-                if (saysSkip(text)) {
-                    // "I don't know": a skippable slot stays empty; any other is asked again.
-                    if (slot->skippable()) used = form.state->prefillSlot(form.asking, "");
-                } else if (slot->list()) {
-                    const auto values = readList(*slot, text);
-                    if (!values.empty()) used = form.state->prefillSlot(form.asking, values);
-                } else if (const auto value = readAnswer(*slot, text)) {
-                    used = setSlot(form.asking, *value);
-                }
-            }
-        }
+        used = fillAskedSlot(text);
         used = fillNamedValues(text, false) || used;
     }
     if (used) form.reprompts = 0;
     return used;
+}
+
+// "To John" at "Send it to Sarah?": a new value is a no with it, and is read back again.
+bool FlowRuntime::correctReadBack(const std::string& text) {
+    if (!fillNamedValues(text, true)) return false;
+    _form->awaitingConfirmation = false;
+    return true;
+}
+
+// A yes confirms the form. A no with a value ("no, make it Tuesday") changes it straight away; a
+// plain no asks what to change.
+void FlowRuntime::answerReadBack(bool yes, const std::string& text) {
+    _form->awaitingConfirmation = false;
+    if (!yes) _form->awaitingChange = !fillNamedValues(text, true);
+    // Cut off before its end, the read-back wasn't all heard: it's read again.
+    else if (!_replyCut) _form->state->setConfirmed(true);
+}
+
+// "The phone number", or a word of it no other slot's name has ("the phone"): that slot is asked for again.
+bool FlowRuntime::clearNamedSlot(const std::string& text) {
+    const auto words = splitWords(text);
+    const vasdk::goal::Slot* named = nullptr;
+    int partlyNamed = 0;
+    for (const auto& slot : _form->goal->slots()) {
+        const auto name = splitWords(spokenName(slot.name()));
+        if (std::search(words.begin(), words.end(), name.begin(), name.end()) != words.end()) {
+            _form->state->clearSlot(slot.name());
+            return true;
+        }
+        if (std::find_first_of(name.begin(), name.end(), words.begin(), words.end()) == name.end()) continue;
+        named = &slot;
+        ++partlyNamed;
+    }
+    if (partlyNamed != 1) return false;
+    _form->state->clearSlot(named->name());
+    return true;
+}
+
+// The answer to the slot just asked for. "I don't know" leaves a skippable slot empty; any other
+// is asked again.
+bool FlowRuntime::fillAskedSlot(const std::string& text) {
+    const auto* slot = findSlot(*_form->goal, _form->asking);
+    if (!slot) return false;
+    if (saysSkip(text)) return slot->skippable() && _form->state->prefillSlot(slot->name(), "");
+    if (slot->list()) {
+        const auto values = readList(*slot, text);
+        return !values.empty() && _form->state->prefillSlot(slot->name(), values);
+    }
+    const auto value = readAnswer(*slot, text);
+    return value && setSlot(slot->name(), *value);
 }
 
 // Asks for what the form still needs: the next slot, the read-back, or what to change. Once it
@@ -2249,9 +2383,7 @@ FlowRuntime::Outcome FlowRuntime::advanceForm(Reply& reply) {
     const auto missing = form.state->missingSlots();
     if (!missing.empty()) {
         form.asking = missing.front();
-        const auto& slot = *std::find_if(goal.slots().begin(), goal.slots().end(),
-                                         [&](const auto& candidate) { return candidate.name() == form.asking; });
-        ask(slot.prompt(), &slot.prompt(), withValues(replies().ask_slot(), {{"slot", spokenName(slot.name())}}), reply);
+        askSlot(*findSlot(goal, form.asking), reply);
         return {};
     }
     if (goal.require_confirmation() && !form.state->isConfirmed()) {
@@ -2262,6 +2394,8 @@ FlowRuntime::Outcome FlowRuntime::advanceForm(Reply& reply) {
     return conditionRoute(reply);
 }
 
+// The answer fit nothing: asks again, or, after too many in a row, takes the page's route for
+// $form.failed or its max-reprompts handler.
 FlowRuntime::Outcome FlowRuntime::repromptForm(Reply& reply) {
     auto& form = *_form;
     reply.matched = false;
@@ -2284,33 +2418,35 @@ FlowRuntime::Outcome FlowRuntime::repromptForm(Reply& reply) {
     } else if (form.awaitingChange) {
         ask(goal.change(), &goal.change(), replies().what_to_change(), reply);
     } else {
-        const auto slot = std::find_if(goal.slots().begin(), goal.slots().end(),
-                                       [&](const auto& candidate) { return candidate.name() == form.asking; });
-        if (slot == goal.slots().end()) return advanceForm(reply);
-        // Too few digits: say so, rather than that the answer wasn't understood.
-        const auto digits = digitCount(_inputText);
-        if (_expectation.mode() == Expectation::DIGITS && digits > 0 && _expectation.has_min_digits() &&
-            digits < static_cast<size_t>(_expectation.min_digits())) {
-            const auto& partial = slot->expect().partial_reprompt();
-            if (!partial.empty()) {
-                ask(partial, &partial, "", reply);
-                return {};
-            }
-            const auto& forms = replies().too_few_digits();
-            if (!forms.empty())
-                append(reply, withValues(_agent->languages().speaking().plural({forms.begin(), forms.end()}, static_cast<double>(digits)),
-                                         {{"count", std::to_string(digits)}}));
-            ask(slot->prompt(), &slot->prompt(), withValues(replies().ask_slot(), {{"slot", spokenName(slot->name())}}), reply);
-            return {};
-        }
-        if (!slot->reprompt().empty()) {
-            ask(slot->reprompt(), &slot->reprompt(), "", reply);
-        } else {
-            append(reply, replies().did_not_get_that());
-            ask(slot->prompt(), &slot->prompt(), withValues(replies().ask_slot(), {{"slot", spokenName(slot->name())}}), reply);
-        }
+        const auto* slot = findSlot(goal, form.asking);
+        if (!slot) return advanceForm(reply);
+        repromptSlot(*slot, reply);
     }
     return {};
+}
+
+void FlowRuntime::askSlot(const vasdk::goal::Slot& slot, Reply& reply) {
+    ask(slot.prompt(), &slot.prompt(), withValues(replies().ask_slot(), {{"slot", spokenName(slot.name())}}), reply);
+}
+
+// Asks for the slot again, in its own words when it has them.
+void FlowRuntime::repromptSlot(const vasdk::goal::Slot& slot, Reply& reply) {
+    const auto digits = digitCount(_inputText);
+    const bool tooFewDigits = _expectation.mode() == Expectation::DIGITS && digits > 0 && _expectation.has_min_digits() &&
+                              digits < static_cast<size_t>(_expectation.min_digits());
+    // Too few digits: say so, rather than that the answer wasn't understood.
+    const auto& reprompt = tooFewDigits ? slot.expect().partial_reprompt() : slot.reprompt();
+    if (!reprompt.empty()) {
+        ask(reprompt, &reprompt, "", reply);
+        return;
+    }
+    if (!tooFewDigits) {
+        append(reply, replies().did_not_get_that());
+    } else if (const auto& forms = replies().too_few_digits(); !forms.empty()) {
+        append(reply, withValues(_agent->languages().speaking().plural({forms.begin(), forms.end()}, static_cast<double>(digits)),
+                                 {{"count", std::to_string(digits)}}));
+    }
+    askSlot(slot, reply);
 }
 
 FlowRuntime::Outcome FlowRuntime::conditionRoute(Reply& reply) {
@@ -2329,6 +2465,8 @@ PageChange FlowRuntime::changeTo(CompiledAgent::PageRef target, std::string reas
     return change;
 }
 
+// Enters a page, and the ones its steps move on to, up to maxTransitions. A page that its
+// envelopes' guards keep the user from is never entered: the guard says where to go instead.
 void FlowRuntime::moveTo(CompiledAgent::PageRef target, std::string reason, Reply& reply) {
     std::optional<CompiledAgent::PageRef> next = target;
     for (int transitions = 0; next; ++transitions) {
@@ -2337,68 +2475,67 @@ void FlowRuntime::moveTo(CompiledAgent::PageRef target, std::string reason, Repl
                           maxTransitions, pageName());
             return;
         }
-        // A page its envelopes' guards keep the user from: the guard's steps, and its target instead.
-        if (const auto* guard = failingGuard(*next)) {
-            auto outcome = run(guard->steps(), reply);
-            if (!outcome.moves()) outcome = toTarget(guard->target(), "guard");
-            if (outcome.ended || outcome.endFlow) {
-                follow(std::move(outcome), reply);
-                return;
-            }
-            if (!outcome.jump || *outcome.jump == *next) {   // nowhere else to go: stay, and ask again
-                if (started() && !reply.expectsReply) askAgain(reply);
-                return;
-            }
-            if (outcome.pushFlow) pushFrame();
-            next = outcome.jump;
-            reason = outcome.reason;
-            continue;
-        }
-        reply.pageChanges.push_back(changeTo(*next, reason));
-        const bool samePage = _position == *next;
-        _position = *next;
-        _lastQuestion.clear();
-        _questionChoices.clear();
-        _expectation.Clear();
-        _pageLocals.Clear();
-        _misses = 0;
-        const auto* goal = _agent->goal(_agent->page(_position).form().goal());
-        if (!goal) {
-            _form.reset();
-        } else if (!samePage || !_form) {   // a form starts empty on arrival, and keeps its values on CURRENT_PAGE
-            _form.emplace();
-            _form->goal = goal;
-            _form->state = _agent->newGoalState(goal->name());
-            if (_resumedSlots && _resumedSlots->first == goal->name()) {   // resume(): what the caller gave last time
-                for (const auto& [name, value] : _resumedSlots->second.items())
-                    if (!_form->state->prefillSlot(name, value))
-                        spdlog::info("[FlowRuntime] the saved value of slot \"{}\" doesn't fit any more", name);
-                _resumedSlots.reset();
-            }
-        }
-        // The page type's steps first, then the page's own.
-        const auto& extensions = _agent->extensions(_position);
-        Outcome outcome;
-        if (extensions.declaredType) {
-            outcome = run(extensions.declaredType->on_enter(), reply);
-        } else if (extensions.registeredType && extensions.registeredType->onEnter) {
-            TurnContext turn(*this, reply);
-            extensions.registeredType->onEnter(paramsOf(extensions), turn);
-            outcome = fromContext(turn);
-        }
-        if (!outcome.moves()) outcome = run(_agent->page(_position).on_enter(), reply);
-        if (!outcome.ended && !outcome.jump && _form) {
-            if (!samePage && !_inputText.empty()) fillNamedValues(_inputText, false);   // "book an oil change"
-            outcome = advanceForm(reply);
-        }
+        const auto* guard = failingGuard(*next);
+        auto outcome = guard ? runGuard(*guard, reply) : enterPage(*next, reason, reply);
         if (outcome.ended || outcome.endFlow) {
             follow(std::move(outcome), reply);
+            return;
+        }
+        if (guard && (!outcome.jump || *outcome.jump == *next)) {   // nowhere else to go: stay, and ask again
+            if (started() && !reply.expectsReply) askAgain(reply);
             return;
         }
         if (outcome.jump && outcome.pushFlow) pushFrame();
         next = outcome.jump;
         reason = outcome.reason;
     }
+}
+
+// Makes a page the current one and runs what it does on arrival: its type's steps, its own, then
+// its form's first question.
+FlowRuntime::Outcome FlowRuntime::enterPage(CompiledAgent::PageRef page, const std::string& reason, Reply& reply) {
+    reply.pageChanges.push_back(changeTo(page, reason));
+    const bool samePage = _position == page;
+    _position = page;
+    _lastQuestion.clear();
+    _questionChoices.clear();
+    _expectation.Clear();
+    _pageLocals.Clear();
+    _misses = 0;
+    openForm(samePage);
+    auto outcome = enterPageType(reply);
+    if (!outcome.moves()) outcome = run(_agent->page(_position).on_enter(), reply);
+    if (outcome.ended || outcome.jump || !_form) return outcome;
+    if (!samePage && !_inputText.empty()) fillNamedValues(_inputText, false);   // "book an oil change"
+    return advanceForm(reply);
+}
+
+// The page's form starts empty on arrival, and keeps its values on CURRENT_PAGE.
+void FlowRuntime::openForm(bool samePage) {
+    const auto* goal = _agent->goal(_agent->page(_position).form().goal());
+    if (!goal) {
+        _form.reset();
+        return;
+    }
+    if (samePage && _form) return;
+    _form.emplace();
+    _form->goal = goal;
+    _form->state = _agent->newGoalState(goal->name());
+    if (!_resumedSlots || _resumedSlots->first != goal->name()) return;
+    for (const auto& [name, value] : _resumedSlots->second.items())   // resume(): what the caller gave last time
+        if (!_form->state->prefillSlot(name, value))
+            spdlog::info("[FlowRuntime] the saved value of slot \"{}\" doesn't fit any more", name);
+    _resumedSlots.reset();
+}
+
+// What the page's type does on arrival: the steps an agent file declares, or its C++ callback.
+FlowRuntime::Outcome FlowRuntime::enterPageType(Reply& reply) {
+    const auto& extensions = _agent->extensions(_position);
+    if (extensions.declaredType) return run(extensions.declaredType->on_enter(), reply);
+    if (!extensions.registeredType || !extensions.registeredType->onEnter) return {};
+    TurnContext turn(*this, reply);
+    extensions.registeredType->onEnter(paramsOf(extensions), turn);
+    return fromContext(turn);
 }
 
 void FlowRuntime::end(Reply& reply) {

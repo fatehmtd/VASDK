@@ -22,11 +22,12 @@
 #include <VASDK/RecoveryProcessor.h>
 #include <VASDK/FrameProcessor.h>
 #include <VASDK/Frame.h>
+#include <VASDK/EchoCancellationProvider.h>
+#include <VASDK/engine/ProtoFileLoader.h>
 #include <VASDK/engine/Runtime.h>
 #include <VASDK/flow/CompiledAgent.h>
 #include <VASDK/flow/Expression.h>
 #include <VASDK/goal/GoalStatePersistence.h>
-#include <VASDK/metrics/CallMetrics.h>
 
 #include <VASDK/llm/Completion.h>
 #include <VASDK/llm/LLMTransport.h>
@@ -34,6 +35,7 @@
 #include <VASDK/llm/PromptTemplate.h>
 
 #include "CallCenterTools.h"
+#include "CallTracker.h"
 #include "vasdk/engine/events.pb.h"
 
 // Audio I/O
@@ -145,6 +147,7 @@ struct CliArgs {
     std::string persistenceDir; ///< Where a call left mid-task is kept, by caller number, for their next call
     std::string callLog;        ///< A file each call's record is appended to, one JSON object per line
     std::string agent;          ///< An agent file to answer with, instead of the DNIS's
+    std::string engineConfigPath; ///< An engine config over the phone call defaults: providers, turn-taking
     std::string llmEndpoint;
     std::string llmApiKey;
     std::string llmModel;
@@ -198,6 +201,9 @@ CliArgs parseCliArgs(int argc, char* argv[]) {
     app.add_option("--call-log", args.callLog,
         "File each call's record is appended to as a JSON line: handle time, completed, escalated, resumed, turns, reprompts");
     app.add_option("--agent", args.agent, "An agent file to answer with (default: agents/callcenter/agent.txtpb)");
+    app.add_option("--config", args.engineConfigPath,
+        "Engine config file (.txtpb, .json or .pb): providers, echo cancellation, turn-taking "
+        "(default: the first provider built in of each kind)");
     app.add_option("--llm-endpoint", args.llmEndpoint, "OpenAI-compatible LLM endpoint URL");
     app.add_option("--llm-api-key", args.llmApiKey, "LLM API key (falls back to LLM_API_KEY / OPENROUTER_API_KEY / OPENAI_API_KEY env vars)");
     app.add_option("--llm-model", args.llmModel, "LLM model name (falls back to LLM_MODEL env var)");
@@ -249,53 +255,6 @@ CliArgs parseCliArgs(int argc, char* argv[]) {
 }
 
 //  The agent
-
-// One call's record (call metrics), and where to pick it up when the caller hangs up mid-task.
-// Events come on the session's event thread.
-struct CallTracker {
-    std::mutex mutex;
-    va::metrics::CallMetrics metrics;
-    std::string lastTask;   // the last snapshot taken in a form, outside the handoff
-    std::string lastFlow, lastPage;
-    bool agentEnded = false;
-
-    void onEvent(const vasdk::engine::Event& event, const va::engine::Session& call) {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (event.has_agent_turn()) {
-            const auto& turn = event.agent_turn();
-            ++metrics.turnCount;
-            if (turn.event() == "no-match" || turn.event() == "no-input" || turn.event() == "max-reprompts") ++metrics.repromptCount;
-            if (!turn.intent().empty() && metrics.intentClassified.empty() && turn.intent() != "help")
-                metrics.intentClassified = turn.intent();
-            lastFlow = turn.flow();
-            lastPage = turn.page();
-            const auto snapshot = call.conversationSnapshot();
-            if (turn.flow() != "handoff" && snapshot.find("\"form\"") != std::string::npos) {
-                lastTask = snapshot;
-                metrics.goalName = nlohmann::json::parse(snapshot, nullptr, false).value("/form/goal"_json_pointer, std::string());
-            } else if (turn.flow() != "handoff") {
-                lastTask.clear();   // out of the form: done with it, or never in one
-            }
-        }
-        if (event.has_page_changed() && event.page_changed().to_flow() == "handoff") metrics.escalated = true;
-        if (event.has_session_ended()) agentEnded = true;
-    }
-
-    // The caller's number, all but its last 4 digits hidden.
-    static std::string masked(const std::string& number) {
-        return number.size() <= 4 ? std::string(number.size(), '*') : std::string(number.size() - 4, '*') + number.substr(number.size() - 4);
-    }
-
-    nlohmann::json record() {
-        std::lock_guard<std::mutex> lock(mutex);
-        metrics.goalCompleted = agentEnded && !metrics.escalated;
-        return {{"call_id", metrics.callId}, {"ani", masked(metrics.callerANI)}, {"dnis", metrics.calledDNIS},
-                {"handle_time_s", metrics.handleTime().count()}, {"completed", metrics.goalCompleted},
-                {"escalated", metrics.escalated}, {"resumed", metrics.resumed}, {"intent", metrics.intentClassified},
-                {"goal", metrics.goalName}, {"turns", metrics.turnCount}, {"reprompts", metrics.repromptCount},
-                {"ended_on", lastFlow + "/" + lastPage}, {"left_mid_task", !agentEnded && !lastTask.empty()}};
-    }
-};
 
 // The agent for the number called: agents/<dnis>/agent.txtpb when there is one, else the default.
 std::string agentFor(const CliArgs& args) {
@@ -394,7 +353,6 @@ std::shared_ptr<va::llm::LLMTransport> createLlmTransport(const CliArgs& args) {
     auto prompt = va::llm::PromptTemplate::create(va::llm::ChatFormat::OPENAI);
     prompt->addSystem(config.systemPrompt);
     transport->setPromptTemplate(std::move(prompt));
-    transport->setResponseFormatInstruction(loadOrFallback(args.formatInstructionFile, callCenterFormatInstruction));
     transport->onConnected = [] { spdlog::info("[LLM] Connected"); };
     return transport;
 }
@@ -421,11 +379,23 @@ int main(int argc, char* argv[]) {
 
     loadDotenvFile(args.envFile.empty() ? ".env" : args.envFile);
 
-    // Resolve LLM config once, after the env file loads, so downstream
+    // After the env file, so ${VARS} in the config can come from it.
+    vasdk::engine::EngineConfig configured;
+    if (!args.engineConfigPath.empty()) {
+        std::string configError;
+        if (!va::engine::loadEngineConfig(args.engineConfigPath, configured, &configError)) {
+            spdlog::error("[CallCenter] Engine config: {}", configError);
+            return -1;
+        }
+        spdlog::info("  Config:      {}", args.engineConfigPath);
+    }
+
+    // Resolve LLM config once (command line, then engine config, then environment), so downstream
     // setup functions just read args directly.
-    args.llmEndpoint = resolveEndpoint(args.llmEndpoint);
-    args.llmApiKey = resolveApiKey(args.llmApiKey);
-    args.llmModel = resolveModel(args.llmModel);
+    auto orConfig = [](const std::string& cli, const std::string& fromConfig) { return cli.empty() ? fromConfig : cli; };
+    args.llmEndpoint = resolveEndpoint(orConfig(args.llmEndpoint, configured.llm().endpoint()));
+    args.llmApiKey = resolveApiKey(orConfig(args.llmApiKey, configured.llm().api_key()));
+    args.llmModel = resolveModel(orConfig(args.llmModel, configured.llm().model()));
     args.llmReasoningEffort = resolveReasoningEffort(args.llmReasoningEffort);
     const bool online = !args.llmEndpoint.empty();
 
@@ -436,6 +406,8 @@ int main(int argc, char* argv[]) {
     if (online) {
         spdlog::info("  LLM:         {} ({})", args.llmEndpoint, args.llmModel.empty() ? "default model" : args.llmModel);
         if (!args.llmReasoningEffort.empty()) spdlog::info("  Reasoning:   {}", args.llmReasoningEffort);
+    } else if (configured.providers().has_llm()) {
+        spdlog::info("  LLM:         {} (the config's providers.llm)", configured.providers().llm().id());
     } else {
         spdlog::info("  LLM:         none: the agent answers on its own");
     }
@@ -464,7 +436,7 @@ int main(int argc, char* argv[]) {
     spdlog::info("  Agent:       {}", agentPath);
 
     // Phone-call turn-taking, and streaming STT for speculative firing.
-    // Providers: the first one built in for each kind.
+    // Providers: the first one built in for each kind, unless --config names them.
     vasdk::engine::EngineConfig engineConfig;
     engineConfig.mutable_turn_taking()->set_preset(vasdk::engine::TurnTaking::SNAPPY);
     engineConfig.mutable_turn_taking()->set_streaming_transcription(true);
@@ -472,12 +444,21 @@ int main(int argc, char* argv[]) {
     llmSettings->set_history(12);
     llmSettings->set_speculative_firing(true);   // held until the final transcript matches
     llmSettings->set_speculative_min_words(3);
+    engineConfig.mutable_understanding()->set_chat_min_share(0);   // after a chat with the LLM, any word of the call flow's goes back to it
+    engineConfig.MergeFrom(configured);
 
     va::engine::Runtime::Options runtimeOptions;
     runtimeOptions.modelsDir = modelsPath;
     runtimeOptions.frameSize = 16000 / 8;   // 125 ms at 16 kHz
     va::engine::ProviderRegistry registry;
     va::thirdparty::registerAllProviders(registry);
+    // No --config: open speakers, as config/engine.txtpb. A browser cancels its own echo.
+    const auto echoCancellers = registry.ids<va::audio::EchoCancellationProvider>();
+    if (args.engineConfigPath.empty() && args.webrtcPort == 0 && !echoCancellers.empty()) {
+        const char* echoCancellation = std::getenv("ECHO_CANCELLATION");
+        engineConfig.mutable_providers()->mutable_echo_cancellation()->set_id(echoCancellation ? echoCancellation : echoCancellers.front());
+        engineConfig.mutable_echo_cancellation()->set_mute_first_ms(3500);   // while it learns the room
+    }
     auto runtime = va::engine::Runtime::create(engineConfig, registry, runtimeOptions, &error);
     if (!runtime) {
         spdlog::error("[CallCenter] {}", error);
@@ -491,6 +472,8 @@ int main(int argc, char* argv[]) {
     callOptions.id = callId;
     callOptions.transport = io.transport;
     callOptions.agent = agent;
+    callOptions.systemPrompt = loadOrFallback(args.systemPromptFile, callCenterSystemPrompt);   // the config's LLM reads it
+    callOptions.responseFormatInstruction = loadOrFallback(args.formatInstructionFile, callCenterFormatInstruction);
     if (online) {
         callOptions.llmTransport = createLlmTransport(args);
         auto assist = llmConfig(args);
@@ -511,7 +494,7 @@ int main(int argc, char* argv[]) {
     if (!args.ani.empty()) call->setSessionParam("caller", va::flow::stringValue(args.ani));
 
     // Resume on redial: a caller who hung up mid-form picks up where they were, by their number.
-    auto tracker = std::make_shared<CallTracker>();
+    auto tracker = std::make_shared<callcenter::CallTracker>();
     tracker->metrics.callId = callId;
     tracker->metrics.callerANI = args.ani;
     tracker->metrics.calledDNIS = args.dnis;
@@ -526,7 +509,7 @@ int main(int argc, char* argv[]) {
         if (const auto left = leftCalls->load(callerKey)) {
             call->resumeConversation(left->dump());
             tracker->metrics.resumed = true;
-            spdlog::info("[CallCenter] {} called back: picking up on {}", CallTracker::masked(args.ani), left->value("page", std::string()));
+            spdlog::info("[CallCenter] {} called back: picking up on {}", callcenter::CallTracker::masked(args.ani), left->value("page", std::string()));
         }
     }
 
@@ -535,7 +518,7 @@ int main(int argc, char* argv[]) {
         if (event.has_page_changed() && event.page_changed().to_flow() == "handoff")
             spdlog::info("[CallCenter] Transferring the call to a person");
         if (event.has_session_ended()) sessionDone = true;
-        tracker->onEvent(event, *session);
+        tracker->onEvent(event, event.has_agent_turn() ? session->conversationSnapshot() : std::string());
     });
 
     using Slot = va::engine::Session::Slot;

@@ -55,6 +55,19 @@ cmake -B build -S . -DVASDK_BUILD_CALLCENTER=ON && cmake --build build --config 
 
 Say something like "I need to schedule a repair for my car" and let it walk you through the form. The CRM knows `555-1234` (Alice Johnson) and `555-5678` (Bob Smith); any other number is a new caller.
 
+### Choosing the providers
+
+Without `--config` the call takes the first provider built in of each kind, and [LocalVQE](../providers/localvqe.md) when it's built in, for open speakers. `ECHO_CANCELLATION=none`, in the environment or the env file, turns LocalVQE off, for headphones. An [engine config](../reference/engine-config.md) names them, and goes over the app's phone call defaults field by field. [`config/engine.txtpb`](../../VASDK_CALLCENTER_APP/config/engine.txtpb) is a call on open speakers with nothing in the cloud: [Cohere Transcribe](../providers/cohere-transcribe.md) hears, [NeuTTS](../providers/neutts.md) speaks (check its license), LocalVQE takes the assistant's voice out of the microphone (the caller isn't heard over the first 3.5 seconds of the greeting, while it learns the room), and an LLM on [llama.cpp](../providers/llamacpp.md) answers what the call flow doesn't cover. That LLM, LFM2.5 1.2B, is small enough to try the app with, but it makes up facts such as prices and opening hours: use a larger one for real callers. `--llm-endpoint` or `LLM_ENDPOINT` is used instead of it.
+
+```bash
+cmake -B build -S . -DVASDK_BUILD_CALLCENTER=ON -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_NEUTTS=ON \
+  -DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON
+cmake --build build --config Release -j
+./build/VASDK_CALLCENTER_APP/VASDK_CallCenter --config VASDK_CALLCENTER_APP/config/engine.txtpb --ani 555-1234
+```
+
+`vasdk_callcenter_call` (`ctest -R vasdk_callcenter_call`) makes that call by itself, with a simulated speaker, room and microphone: a repair scheduled from the greeting to the goodbye, a question for the LLM, and a caller who interrupts. It is skipped without the models.
+
 ## CLI flags
 
 | Flag | Purpose |
@@ -62,9 +75,10 @@ Say something like "I need to schedule a repair for my car" and let it walk you 
 | `--ani <phone>` | Caller ANI: the agent looks the caller up in the CRM |
 | `--dnis <number>` | The number called: answered with `agents/<number>/agent.txtpb` when there is one |
 | `--persist-dir <dir>` | A caller who hangs up mid-form is kept here, by their number (`--ani`). Their next call picks up on that form: "Welcome back", with only what's missing asked. Sensitive answers, such as the callback number, aren't kept. |
-| `--call-log <file>` | Each call's record is appended as a JSON line: handle time, completed, escalated (handed to a person), resumed, the intent, turns, reprompts, where it ended, and whether it was left mid-task. The caller's number is masked. The same record is logged at the end of the call. |
+| `--call-log <file>` | Each call's record is appended as a JSON line: handle time, completed (the agent ended the call with no form left unfinished), escalated (handed to a person), resumed, the intent, turns, reprompts, where it ended, and whether it was left mid-task (a hang-up, or a goodbye, on an unfinished form). The caller's number is masked. The same record is logged at the end of the call. |
 | `--agent <path>` | An agent file to answer with, instead of the DNIS's |
-| `--llm-endpoint <url>` | OpenAI-compatible LLM endpoint; unset (and no `LLM_ENDPOINT`): no LLM |
+| `--config <path>` | An engine config (`.txtpb`, `.json` or `.pb`) over the app's phone call defaults: providers, echo cancellation, turn-taking ([above](#choosing-the-providers)). `--llm-*` options win over its `llm` |
+| `--llm-endpoint <url>` | OpenAI-compatible LLM endpoint; unset (and no `LLM_ENDPOINT`): the `--config`'s LLM, else none |
 | `--llm-api-key <key>` | LLM API key (falls back to `LLM_API_KEY`/`OPENROUTER_API_KEY`/`OPENAI_API_KEY`) |
 | `--llm-model <name>` | LLM model name (falls back to `LLM_MODEL`) |
 | `--system-prompt <path>` | The LLM's instructions for what the agent doesn't cover ([`prompts/system_prompt.txt`](../../VASDK_CALLCENTER_APP/prompts/system_prompt.txt) is an example) |

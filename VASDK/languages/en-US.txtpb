@@ -44,6 +44,7 @@ numbers {
   connectors: "and"
   ones: "a"
   decimal_points: "point"
+  said_in_pairs: true
   digit_aliases { key: "oh" value: 0 }
   repeats { key: "double" value: 2 }
   repeats { key: "triple" value: 3 }

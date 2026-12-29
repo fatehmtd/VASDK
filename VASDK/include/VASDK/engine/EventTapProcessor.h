@@ -79,6 +79,11 @@ private:
     bool _listeningWindowOpen = false;
     bool _userSpeechOpen = false;        // a user_speech STARTED not yet ENDED or CANCELLED
     bool _userSpeechConfirmed = false;   // the VAD went on to ONGOING: speech, not a false start
+    // Each fills in the event a frame makes, or leaves it unset when there's nothing to tell.
+    void describeConversation(const transport::Frame& frame, vasdk::engine::Event& event);
+    void describeReply(const transport::TextFrame& frame, vasdk::engine::Event& event);
+    void describeAgentState(const transport::AgentStateFrame& frame, vasdk::engine::Event& event);
+    void describeUserSpeech(transport::VADState state, vasdk::engine::Event& event);
     void postListeningWindow(const transport::AgentStateFrame& frame);
 };
 

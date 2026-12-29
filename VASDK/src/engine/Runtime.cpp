@@ -198,7 +198,8 @@ std::shared_ptr<Runtime::ProviderSet> Runtime::createProviderSet(std::string* er
     std::string reason;
     // Echo cancellation, then the DSP: every other provider reads what they write.
     set->echoCancelledRingBuffer = set->ringBuffer;
-    if (!providers.echo_cancellation().id().empty()) {
+    const auto& echoCancellationId = providers.echo_cancellation().id();
+    if (!echoCancellationId.empty() && echoCancellationId != "none") {
         const ProviderContext raw{_options.modelsDir, _options.inputAudio, _options.frameSize, set->ringBuffer};
         set->echoCancellation = _registry.create<audio::EchoCancellationProvider>(providers.echo_cancellation(), raw, &reason);
         if (!set->echoCancellation) return fail("Echo cancellation: " + reason);

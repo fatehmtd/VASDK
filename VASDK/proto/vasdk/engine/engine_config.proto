@@ -79,7 +79,8 @@ message Providers {
   // (audio_input and audio_output: miniaudio, aaudio), or an app that brings the audio and says so
   // (the C API's vasdk_session_push_reference); with any other transport (webrtc, whose browser
   // cancels the echo itself) the microphone passes unchanged. One instance per session.
-  // Unset: the microphone as it is; reject_echo still ignores the assistant's own words.
+  // Unset, or "none" (to turn off one that is a ${NAME:-default}): the microphone as it is;
+  // reject_echo still ignores the assistant's own words.
   ProviderSpec echo_cancellation = 16;
 }
 
@@ -95,6 +96,9 @@ message EchoCancellation {
   optional int32 spare_ms = 5;              // played audio left waiting after that, for the threads' timing; unset: 2
   optional int32 stall_ms = 6;              // a larger correction at once is a stalled device, not its clock; unset: 20
   optional int32 clock_report_seconds = 7;  // how often the clocks' difference is logged; 0: never; unset: 60
+  // Nothing is heard, the user included, while the speaker plays its first this much: the engine is
+  // still learning the room and lets echo through. 0: never; unset: 0
+  optional int32 mute_first_ms = 8;
 }
 
 // How providers.speaker_embedding's voice prints are matched.

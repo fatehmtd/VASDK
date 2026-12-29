@@ -21,6 +21,12 @@ if(ANDROID)
     # Force-enable NEON/dotprod/fp16 that NDK clang supports but ggml doesn't auto-detect
     set(GGML_CPU_ARM_ARCH "armv8.2-a+dotprod+fp16" CACHE STRING "" FORCE)
 endif()
+if(DEFINED VASDK_ENABLE_AVX2 AND NOT VASDK_ENABLE_AVX2 AND NOT ANDROID)
+    # A binary for other machines than this one (the release presets): ggml would build for this CPU
+    foreach(_instructions NATIVE SSE42 AVX AVX2 BMI2 FMA F16C)
+        set(GGML_${_instructions} OFF CACHE BOOL "Off with VASDK_ENABLE_AVX2")
+    endforeach()
+endif()
 FetchContent_Declare(
     ggml
     GIT_REPOSITORY https://github.com/ggml-org/ggml.git

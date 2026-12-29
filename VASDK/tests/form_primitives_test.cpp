@@ -181,6 +181,49 @@ int main() {
     reply = changing.handleText("555 987 6543");
     check(contains(reply.text, "555-987-6543") && contains(reply.text, "Shall I book it?"), "and confirmed again");
 
+    // The same for slots read by their type, not an entity: a date, a phone number.
+    {
+        vasdk::flow::Agent definition;
+        google::protobuf::TextFormat::ParseFromString(R"agent(
+start_flow: "main"
+goals { name: "callback" require_confirmation: true confirm: "$form.appointment_date, $form.phone_number?"
+  slots { name: "appointment_date" type: DATE } slots { name: "phone_number" type: PHONE } slots { name: "phone_owner" } }
+goals { name: "stay" require_confirmation: true confirm: "$form.first_date to $form.last_date?"
+  slots { name: "first_date" type: DATE } slots { name: "last_date" type: DATE } }
+flows { name: "main" start_page: "callback"
+  pages { name: "callback" form { goal: "callback" } routes { condition: "$form.confirmed" target: "stay" } }
+  pages { name: "stay" form { goal: "stay" } } }
+)agent", &definition);
+        std::string reason;
+        const auto typed = CompiledAgent::compile(definition, &reason);
+        check(typed != nullptr, reason.c_str());
+        if (typed) {
+            FlowRuntime call(typed);
+            call.start();
+            call.handleText("2030-01-04");
+            call.handleText("555 123 4467");
+            call.handleText("Alice");
+            call.handleText("no, make it 2030-01-08");
+            check(form(call, "appointment_date") == "2030-01-08", "a new date in the no");
+            call.handleText("2030-01-09");
+            check(form(call, "appointment_date") == "2030-01-09", "a new date alone, at the read-back");
+            call.handleText("no");
+            call.handleText("555 987 6543");
+            check(contains(form(call, "phone_number"), "987"), "a new phone number, after a plain no");
+            call.handleText("no");
+            call.handleText("the phone");
+            check(!form(call, "phone_number").empty() && !form(call, "phone_owner").empty(), "\"phone\" is in two names: neither is cleared");
+            call.handleText("the date");
+            check(form(call, "appointment_date").empty(), "\"the date\" is the appointment date");
+            call.handleText("2030-01-10");
+            call.handleText("yes");
+            call.handleText("2030-02-01");
+            call.handleText("2030-02-05");
+            call.handleText("no, 2030-02-03");
+            check(form(call, "first_date") == "2030-02-01" && form(call, "last_date") == "2030-02-05", "two dates: which one isn't said");
+        }
+    }
+
     // A route while the form asks: clear_slot, and an intent that leaves.
     reply = changing.handleText("actually change the day");
     check(form(changing, "day").empty() && reply.text == "Which day works for you?", "clear_slot: the day is asked again");
