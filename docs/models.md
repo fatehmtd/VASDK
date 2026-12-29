@@ -92,8 +92,8 @@ Models(directory = context.filesDir.resolve("models").path).use { models ->
 
 Each model keeps its own license (the [model summary](../THIRD_PARTY_NOTICES.md#model-summary)). The store refuses two kinds of model until the caller says so:
 
-- **`requires_acceptance`:** non-commercial or custom terms: Phonon 40m (CC BY-NC 4.0), Supertonic (OpenRAIL) and LFM2.5 (LFM Open License). `pull` fails with the license and its URL until called with `accept_license` (`--accept-license`).
-- **`gated`:** the host wants a Hugging Face token (Phonon 40m). Accept the terms on the model's page, then set `HF_TOKEN`, run `hf auth login`, or pass `token`.
+- **`requires_acceptance`:** non-commercial or custom terms: `phonon_tts` (CC BY-NC 4.0), `neutts_mini` (NeuTTS Open License 1.1), `supertonic` (OpenRAIL) and `lfm2.5-1.2b-instruct` (LFM Open License). `pull` fails with the license and its URL until called with `accept_license` (`--accept-license`).
+- **`gated`:** the host wants a Hugging Face token: `phonon_tts`, `neutts_mini`, `neutts_japanese` and `neutts_voice_encoder`. Accept the terms on the model's page, then set `HF_TOKEN`, run `hf auth login`, or pass `token`.
 
 ## Offline and air-gapped machines
 

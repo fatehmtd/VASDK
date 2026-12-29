@@ -59,11 +59,11 @@ session.set_context({"kitchen": {...}})  # $context.kitchen, and {context} in th
 The config can also be built in code, each provider's settings its own message (`vasdk.providers.options_pb2`):
 
 ```python
-from vasdk.providers.options_pb2 import PhononOptions
+from vasdk.providers.options_pb2 import PocketOptions
 
 config = vasdk.EngineConfig()
-config.providers.vad.id, config.providers.stt.id, config.providers.tts.id = "silero", "whistle", "phonon"
-config.providers.tts.options.Pack(PhononOptions(voice="Zoey", temperature=0.4))
+config.providers.vad.id, config.providers.stt.id, config.providers.tts.id = "silero", "whistle", "pocket"
+config.providers.tts.options.Pack(PocketOptions(temperature=0.4))
 session = vasdk.Session(config, providers, agent, models_dir="models")   # vasdk.Runtime(config, ...) too
 ```
 
@@ -130,7 +130,11 @@ session = vasdk.Session("engine.txtpb", providers, agent)   # no models_dir: the
 | `Models.pull(model_id, accept_license=False, progress=None)` | Downloads what is missing, resuming; `progress` returning `False` stops it. `accept_license` for a non-commercial or custom license |
 | `Models.verify`, `Models.remove`, `Models.status`, `Models.default_directory()` | |
 
-`vasdk.api_version()` gives the library's `VASDK_C_API_VERSION`. Test: [`tests/test_models.py`](tests/test_models.py) (`vasdk_python_models`).
+Test: [`tests/test_models.py`](tests/test_models.py) (`vasdk_python_models`).
+
+## Versions
+
+`vasdk.version()` gives the library's release, `vasdk.api_version()` its C API version (`VASDK_C_API_VERSION`). `import vasdk` compares the second with the one the binding is written for, and raises `VasdkError` when they differ: use the library and the binding of the same release. Below 1.0 a new minor version (0.2) may change this Python API, a patch (0.1.1) doesn't ([Versions and compatibility](../../docs/integrating.md#versions-and-compatibility)).
 
 ## Messages
 
@@ -195,7 +199,7 @@ A wheel carries the C library, `vasdk_c`, for one platform: the C API and every 
 3. Build and install the wheel, with uv or pip:
 
    ```sh
-   uv build bindings/python --out-dir dist                 # dist/vasdk-1.0.0-py3-none-<platform>.whl and the sdist
+   uv build bindings/python --out-dir dist                 # dist/vasdk-0.1.0-py3-none-<platform>.whl and the sdist
    pip wheel bindings/python -w dist                       # the same wheel, with pip
    pip install dist/vasdk-*.whl                            # or: uv pip install dist/vasdk-*.whl
    ```

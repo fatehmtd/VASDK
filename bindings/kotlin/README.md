@@ -20,7 +20,7 @@ val config = vasdk.engine.engineConfig {
     providers = vasdk.engine.providers {
         vad = vasdk.engine.providerSpec { id = "silero" }
         stt = vasdk.engine.providerSpec { id = "whistle" }
-        tts = vasdk.engine.providerSpec { id = "phonon"; options = vasdk.providers.phononOptions { voice = "Zoey"; temperature = 0.4f }.toAny() }
+        tts = vasdk.engine.providerSpec { id = "pocket"; options = vasdk.providers.pocketOptions { temperature = 0.4f }.toAny() }
     }
 }
 Session(config, Providers(), agent).use { it.start() }   // Runtime(config, ...) too
@@ -42,5 +42,7 @@ ctest --test-dir build -R vasdk_kotlin
 # or by hand
 VASDK_LIBRARY=$PWD/../../build/cmake/c_library/libvasdk_c.dylib gradle test
 ```
+
+The first call into the library throws a `VasdkException` when its C API version isn't the one the binding is written for. Below 1.0 a new minor version may change these classes ([Versions and compatibility](../../docs/integrating.md#versions-and-compatibility)). Java programs use the same classes.
 
 Its dependencies, and their licenses (all in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md)): JNA (Apache 2.0 / LGPL 2.1), protobuf-kotlin-lite (BSD 3-Clause), kotlinx.coroutines and kotlinx.serialization (Apache 2.0).

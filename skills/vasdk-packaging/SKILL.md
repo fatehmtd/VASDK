@@ -51,7 +51,9 @@ flowchart LR
 
 - **A new dependency:** `vasdk_dependency(<package> TARGET <target> FIND CONFIG DECLARE <FetchContent arguments>)` in the file that needs it, and the same version in `conanfile.py`'s `requirements()` when Conan Center has it. A prebuilt library is an `IMPORTED` target with its hash, as `VASDK_3P_IMPL/cmake/FindONNXRuntime.cmake` does. A shared one the C library loads gets installed beside it in `cmake/VASDKInstall.cmake`.
 - **A new C function:** follow [vasdk-bindings](../vasdk-bindings/SKILL.md). The version script and exported symbols list cover `vasdk_*` already.
-- **A breaking change to the C API:** only in a new major version. Raise `VASDK_C_API_VERSION` (the soname follows) and the major in `VERSION`.
+- **A breaking change** marks its commit `feat!:` (or a `BREAKING CHANGE:` footer): the release then raises the minor below 1.0, the major from 1.0 ([The version](../../docs/releasing.md#the-version)). `VERSION` isn't touched.
+  - **In the C API:** raise `VASDK_C_API_VERSION` in `vasdk.h` (the soname follows), `_C_API_VERSION` in Python and `cApiVersion` in Kotlin's `Native.kt` in the same commit; `cmake/check_versions.py` fails until all three agree.
+  - **In `vasdk.hpp`, Python or Kotlin alone:** the commit's mark is enough.
 - **A new provider:** add it to a flavor ([vasdk-provider](../vasdk-provider/SKILL.md), row 17). Its `VASDK::<name>` alias and its `find_package` component come from the catalog.
 - **A new channel (a package manager, a language store):** build it from `cmake --preset release` (or `system-deps` for one that provides the dependencies), install the C library, and write its page in [docs/integrating.md](../../docs/integrating.md#packages).
 

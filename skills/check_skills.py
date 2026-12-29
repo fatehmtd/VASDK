@@ -93,14 +93,13 @@ def check_listed(root, names, errors):
                 errors.append(f"{path}: skill '{name}' is not listed")
 
 
-def check_references(root, path, errors, slug_cache):
-    text = without_code_blocks(read(path))
-    top_level = set(os.listdir(root))
-    for target in LINK.findall(text):
-        if "<" in target or re.match(r"^[a-z]+:", target) or target.startswith("#"):
+def check_links(path, errors, slug_cache):
+    """The relative links of a markdown file, and the headings they name (docs/check_docs.py uses it too)."""
+    for target in LINK.findall(without_code_blocks(read(path))):
+        if "<" in target or re.match(r"^[a-z]+:", target):
             continue
         file_part, _, anchor = target.partition("#")
-        resolved = os.path.normpath(os.path.join(os.path.dirname(path), file_part))
+        resolved = os.path.normpath(os.path.join(os.path.dirname(path), file_part)) if file_part else path
         if not os.path.exists(resolved):
             errors.append(f"{path}: link to a missing file: {target}")
         elif anchor and resolved.endswith(".md"):
@@ -108,6 +107,12 @@ def check_references(root, path, errors, slug_cache):
                 slug_cache[resolved] = anchor_slugs(read(resolved))
             if anchor not in slug_cache[resolved]:
                 errors.append(f"{path}: link to a missing heading: {target}")
+
+
+def check_references(root, path, errors, slug_cache):
+    check_links(path, errors, slug_cache)
+    text = without_code_blocks(read(path))
+    top_level = set(os.listdir(root))
     for token in INLINE_CODE.findall(text):
         if "/" not in token or not PATH_TOKEN.match(token) or token.split("/")[0] not in top_level:
             continue

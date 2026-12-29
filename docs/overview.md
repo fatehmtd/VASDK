@@ -52,7 +52,7 @@ flowchart LR
 | Goal-oriented call center layer (`goal/`) | Newest, most ambitious, fastest-moving |
 | Android app | Growing quickly from wrapper to full assistant |
 | Metrics/observability | Solid base for basic visibility; not production-hardened |
-| Tagged releases | None yet - the API surface still shifts |
+| Tagged releases | None yet. The first is 0.1.0, and until 1.0 a new minor version (0.2, 0.3) may change the C API and the bindings ([versions](integrating.md#versions-and-compatibility)) |
 
 ## Licensing in one paragraph
 

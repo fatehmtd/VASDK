@@ -6,7 +6,7 @@ VASDK comes in two forms:
 
 | Form | What you link | Interface | When |
 | --- | --- | --- | --- |
-| **The C library**, `vasdk_c` | `VASDK::c` | The [C API](reference/c-api.md): `vasdk.h`, `vasdk_providers.h`, and `vasdk.hpp`, its header-only C++ form. Stable across releases of one major version | Prebuilt packages, other languages, and any project that wants one shared library and no C++ ABI concerns |
+| **The C library**, `vasdk_c` | `VASDK::c` | The [C API](reference/c-api.md): `vasdk.h`, `vasdk_providers.h`, and `vasdk.hpp`, its header-only C++ form. A binary interface with [compatibility rules](#versions-and-compatibility) | Prebuilt packages, other languages, and any project that wants one shared library and no C++ ABI concerns |
 | **The C++ libraries**, from source or an install | `VASDK::VASDK`, `VASDK::providers`, `VASDK::<provider>` | Everything: frames, processors, pipelines, providers, the engine | A C++ app that writes its own processors or providers, and builds VASDK alongside itself or against the same installed dependencies |
 
 The C library is one shared library: the C API and every provider of its build, with their dependencies (protobuf, abseil, spdlog, curl) linked in and hidden. It exports the `vasdk_*` functions and nothing else, so it can't clash with another protobuf or spdlog in your program. This is what the Python and Kotlin bindings load, and what the release archives and packages ship. This is the pattern ONNX Runtime and sherpa-onnx follow too: a C ABI, with languages layered on top.
@@ -38,7 +38,7 @@ flowchart LR
 include(FetchContent)
 FetchContent_Declare(VASDK
     GIT_REPOSITORY https://github.com/fatehmtd/VASDK.git
-    GIT_TAG        v1.0.0)
+    GIT_TAG        v0.1.0)
 set(VASDK_FLAVOR default)          # which providers: core, default or full (below)
 FetchContent_MakeAvailable(VASDK)
 
@@ -48,7 +48,7 @@ target_link_libraries(my_app PRIVATE VASDK::c)                         # the C l
 vasdk_copy_runtime(my_app)                                             # Windows: vasdk_c.dll and its DLLs beside my_app
 ```
 
-`add_subdirectory(third_party/VASDK)` does the same with a copy you vendor or keep as a git submodule. [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) works too: `CPMAddPackage("gh:fatehmtd/VASDK@1.0.0")`.
+`add_subdirectory(third_party/VASDK)` does the same with a copy you vendor or keep as a git submodule. [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) works too: `CPMAddPackage("gh:fatehmtd/VASDK@0.1.0")`.
 
 When VASDK is not the top-level project, it stays out of your way:
 
@@ -79,7 +79,7 @@ cmake --install build/release --prefix /opt/vasdk
 /opt/vasdk/
 ├── include/VASDK/c/vasdk.h, vasdk_providers.h, vasdk_c_export.h
 ├── include/VASDK/version.h
-├── lib/libvasdk_c.so.1.0.0 (+ libonnxruntime.so.1, when a provider runs ONNX)
+├── lib/libvasdk_c.so.0.1.0 (+ libonnxruntime.so.1, when a provider runs ONNX)
 │   (Windows: bin/vasdk_c.dll, bin/onnxruntime.dll, lib/vasdk_c.lib)
 ├── lib/cmake/VASDK/VASDKConfig.cmake, VASDKConfigVersion.cmake, VASDKTargets.cmake
 ├── lib/pkgconfig/vasdk.pc
@@ -87,7 +87,7 @@ cmake --install build/release --prefix /opt/vasdk
 ```
 
 ```cmake
-find_package(VASDK 1.0 REQUIRED)                                   # -DCMAKE_PREFIX_PATH=/opt/vasdk
+find_package(VASDK REQUIRED)                                       # -DCMAKE_PREFIX_PATH=/opt/vasdk
 target_link_libraries(my_app PRIVATE VASDK::c)
 vasdk_copy_runtime(my_app)                                         # Windows: vasdk_c.dll and its DLLs beside my_app
 
@@ -166,7 +166,7 @@ cmake --install build --prefix /opt/vasdk --component vasdk_cpp_development     
 `AUTO` uses an installed package wherever there is one; `SYSTEM` never downloads anything. The install adds the C++ headers (`include/VASDK/`, the generated messages in `include/VASDK/proto/`, one folder per provider), the static libraries, and `lib/cmake/VASDK/VASDKCpp.cmake` with `VASDKCppTargets.cmake`:
 
 ```cmake
-find_package(VASDK 1.0 REQUIRED COMPONENTS cpp)    # the same toolchain file or CMAKE_PREFIX_PATH as VASDK's build
+find_package(VASDK REQUIRED COMPONENTS cpp)        # the same toolchain file or CMAKE_PREFIX_PATH as VASDK's build
 target_link_libraries(my_app PRIVATE VASDK::VASDK)                 # the core
 target_link_libraries(my_app PRIVATE VASDK::providers)             # the catalog, when it is in the package
 message(STATUS "C++ providers: ${VASDK_CPP_PROVIDERS}, catalog: ${VASDK_CPP_HAS_CATALOG}")
@@ -201,8 +201,8 @@ Some rules about flavors:
 
 - **Refining a flavor:** the `VASDK_BUILD_<NAME>` switches refine a flavor. For example, `-DVASDK_FLAVOR=default -DVASDK_BUILD_LLAMACPP=ON`.
 - **Changing flavor:** a flavor applies to a fresh build directory, so a new flavor needs a new one.
-- **No flavor:** each switch keeps its own default (the repository's build: `default` plus Phonon).
-- **Phonon is in `full` only:** its default checkpoint is CC BY-NC 4.0 ([THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
+- **No flavor:** each switch keeps its own default. On a desktop that is `default` plus NeuTTS, whose license allows commercial use only under 1 million USD of yearly revenue. A project that adds VASDK from source gets it too, unless it sets `VASDK_FLAVOR` or `VASDK_BUILD_NEUTTS OFF`.
+- **Phonon and NeuTTS are in `full` only:** Phonon's default checkpoint is CC BY-NC 4.0, and NeuTTS has the limit above ([THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
 
 ## Models
 
@@ -245,9 +245,11 @@ The presets in [`CMakePresets.json`](../CMakePresets.json) bundle these options:
 ## Versions and compatibility
 
 - **One version:** the repository's [`VERSION`](../VERSION) file sets the version of the SDK, the C library and every binding. A program reads it from `<VASDK/version.h>` (`VASDK_VERSION_STRING`, `VASDK_VERSION_NUMBER`) or at run time from `vasdk_version()`.
-- **Stable C API:** `VASDK_C_API_VERSION` in `vasdk.h` is also the library's soname (`libvasdk_c.so.1`). Within one major version the C API only grows. A function never changes or goes away ([C API, Stability](reference/c-api.md#stability)), so `find_package(VASDK 1.2)` accepts any later 1.x (`SameMajorVersion`).
+- **Below 1.0, a minor release may break the C API, the C++ wrapper `vasdk.hpp`, Python or Kotlin;** a patch release (0.1.1) may not. From 1.0, only a major release may ([C API, Stability](reference/c-api.md#stability)).
+- **Asking for a version:** `find_package(VASDK 0.1)` accepts 0.1.x and refuses 0.2, even when 0.2 only adds to the C API. From 1.0, `find_package(VASDK 1.2)` will accept any later 1.x. Without a number, any version passes.
+- **C API version:** `VASDK_C_API_VERSION` in `vasdk.h` is also the library's soname (`libvasdk_c.so.1`). It rises only when the C API breaks, so it isn't the major version.
 - **No stability promise for the C++ API:** build it from the same source as your program, or link an install of it built with the same compiler, settings and dependency versions.
-- **A program that loads the library at run time** (a plugin, a binding) compares `vasdk_c_api_version()` with the `VASDK_C_API_VERSION` it was built against: a lower one is an older library.
+- **A program that loads the library at run time** (a plugin, a binding) compares `vasdk_c_api_version()` with the `VASDK_C_API_VERSION` it was built against: a different one is an incompatible library. The Python and Kotlin bindings do, and refuse it with an error.
 - **Windows hosts with an older C++ runtime:** a process that loads its own older `msvcp140.dll` first (a JVM, a game engine) runs the library as well: it is built with `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR`, which Visual Studio 17.10 and later need for that.
 
 ## Packages
@@ -259,7 +261,7 @@ Which channels publish VASDK, and their state:
 | CMake (`FetchContent`, `add_subdirectory`, CPM) | C++ API and C library from source | Available |
 | `cmake --install`, `find_package`, pkg-config | The C library | Available |
 | `cmake --install --component vasdk_cpp_development`, `find_package(VASDK COMPONENTS cpp)` | The C++ libraries, from a build against installed dependencies ([from an install](#the-c-libraries-from-an-install)) | Available |
-| GitHub Releases | Archives per platform and flavor, checksums, SBOM, build provenance | From 1.0.0 ([Release archives](#release-archives)) |
+| GitHub Releases | Archives per platform and flavor, checksums, SBOM, build provenance | From 0.1.0, the first release ([Release archives](#release-archives)) |
 | Conan | The C library from source, dependencies from Conan | The recipe in the repository ([Conan](#conan)); Conan Center later |
 | Homebrew | The C library | Planned |
 | PyPI (`pip install vasdk`) | The Python binding with the C library inside | Planned: wheels made from the release archives ([what's left](releasing.md#python-and-kotlin)). Until then, [bindings/python](../bindings/python/README.md#a-wheel) builds a wheel locally |
@@ -268,7 +270,7 @@ Which channels publish VASDK, and their state:
 
 ### Release archives
 
-Each [release](https://github.com/fatehmtd/VASDK/releases), from 1.0.0, has one archive per platform and [flavor](#flavors): `vasdk-<flavor>-<version>-<platform>.tar.gz`, or `.zip` on Windows. Each unpacks to a folder of the same name holding an install prefix ([layout](#prebuilt-with-find_package-or-pkg-config)). No models are included; the [model store](models.md) fetches them.
+Each [release](https://github.com/fatehmtd/VASDK/releases), from 0.1.0, has one archive per platform and [flavor](#flavors): `vasdk-<flavor>-<version>-<platform>.tar.gz`, or `.zip` on Windows. Each unpacks to a folder of the same name holding an install prefix ([layout](#prebuilt-with-find_package-or-pkg-config)). No models are included; the [model store](models.md) fetches them.
 
 | Platform | Built on | Needs |
 | --- | --- | --- |
@@ -276,14 +278,14 @@ Each [release](https://github.com/fatehmtd/VASDK/releases), from 1.0.0, has one 
 | `macos-arm64`, `macos-x64` | macOS 15 | macOS 15 or later |
 | `windows-x64` | Windows Server 2022, MSVC | The archive's `bin/` DLLs beside your program (`vasdk_copy_runtime`), and Microsoft's Visual C++ runtime |
 
-Check an archive before you use it, then point CMake at it (here 1.0.0):
+Check an archive before you use it, then point CMake at it (here 0.1.0):
 
 ```bash
-gh release download v1.0.0 --repo fatehmtd/VASDK -p 'vasdk-default-1.0.0-linux-x64.tar.gz' -p SHA256SUMS
+gh release download v0.1.0 --repo fatehmtd/VASDK -p 'vasdk-default-0.1.0-linux-x64.tar.gz' -p SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
-gh attestation verify vasdk-default-1.0.0-linux-x64.tar.gz --repo fatehmtd/VASDK   # built by this repository's release workflow
-tar xzf vasdk-default-1.0.0-linux-x64.tar.gz
-cmake -B build -DCMAKE_PREFIX_PATH=$PWD/vasdk-default-1.0.0-linux-x64             # then find_package(VASDK) as above
+gh attestation verify vasdk-default-0.1.0-linux-x64.tar.gz --repo fatehmtd/VASDK   # built by this repository's release workflow
+tar xzf vasdk-default-0.1.0-linux-x64.tar.gz
+cmake -B build -DCMAKE_PREFIX_PATH=$PWD/vasdk-default-0.1.0-linux-x64             # then find_package(VASDK) as above
 ```
 
 **Whistle's engine is included** in `default` and `full`: Cactus's prebuilt `libneedle3`, beside the C library, which finds it there. Keep the two together when you copy the library into your app. `vasdk models pull` fetches the model ([Whistle](providers/whistle.md#models-and-licenses)).
@@ -306,7 +308,7 @@ A project then requires `vasdk` and uses the package's own `find_package(VASDK)`
 ```ini
 # conanfile.txt
 [requires]
-vasdk/1.0.0
+vasdk/0.1.0
 
 [generators]
 CMakeToolchain
@@ -333,7 +335,7 @@ vasdk_copy_runtime(app)   # Windows: vasdk_c.dll and ONNX Runtime beside app
 | Platform | C library | Notes |
 | --- | --- | --- |
 | Windows x64 (MSVC) | Built by CI and the [release archives](#release-archives) | `vasdk_c.dll` exports only `VASDK_C_API` functions |
-| Linux x64, arm64 | Built by CI and the [release archives](#release-archives) | Linker version script: only `vasdk_*` exported. The archives need glibc 2.39 |
-| macOS arm64, x64 | Built by CI and the [release archives](#release-archives) | Exported symbols list: only `_vasdk_*` |
+| Linux x64, arm64 | Built by CI and the [release archives](#release-archives) | Linker version script: only `vasdk_*` exported. What the archives need is [above](#release-archives) |
+| macOS arm64, x64 | arm64 built by CI, both by the [release archives](#release-archives) | Exported symbols list: only `_vasdk_*` |
 | Android arm64-v8a, x86_64 | Through Gradle ([Android](apps/android.md)) | The AAR's `libVASDK.so`; moving it to `vasdk_c` comes with the Maven publication |
 | iOS | Not supported | Needs an iOS build of the providers' dependencies (ONNX Runtime's iOS package) |

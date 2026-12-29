@@ -1,6 +1,6 @@
 # find_package(VASDK): the C library, VASDK::c, and the C++ libraries, component cpp (docs/integrating.md).
 #
-#   find_package(VASDK 1.0 REQUIRED)
+#   find_package(VASDK REQUIRED)
 #   target_link_libraries(app PRIVATE VASDK::c)              # #include <VASDK/c/vasdk.h>
 #   vasdk_copy_runtime(app)                                  # Windows: its DLLs beside the program
 #

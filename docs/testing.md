@@ -68,7 +68,7 @@ Real time is where tests turn flaky: a shared CI runner sleeps longer than asked
 | --- | --- |
 | `build` (linux-x64, linux-arm64, macos-arm64, windows-x64) | `ctest --preset ci`: every layer, with every portable provider (the `full` flavor), their models up to 200 MB and the evaluation set cached; a test whose model is larger is skipped, and the job fails if CMake turned a provider off; macOS retries a failed test once (`--repeat until-pass:2`) until the timing tests are all converted |
 | `android` (arm64-v8a, x86_64) | builds the sample app with Gradle and runs its Kotlin unit tests; the native tests need a device ([Android](apps/android.md)) |
-| `checks` | `check_skills.py`, `check_rules.py`, `check_tests.py` (and its self-test), `check_versions.py`, `next_version.py --self-test`, `check_parity.py` |
+| `checks` | `check_skills.py`, `check_docs.py` (and its self-test: links, `-D` flags, default providers and their order, model terms, and that every C function, provider switch and engine config field is in some doc), `check_rules.py`, `check_tests.py` (and its self-test), `check_versions.py`, `next_version.py --self-test`, `check_parity.py` |
 | `subproject`, `conan` | the consumer programs against VASDK built as a subproject and as a Conan package |
 
 ## The migration

@@ -114,7 +114,7 @@ An enabled provider downloads its models by default. Several also have a `VASDK_
 
 ```bash
 # Skip a model download (per provider)
-cmake -B build -S . -DVASDK_DOWNLOAD_PHONON_TTS_MODEL=OFF
+cmake -B build -S . -DVASDK_DOWNLOAD_NEUTTS_MODELS=OFF
 
 # Build llama.cpp and download its model (default: LFM2.5 1.2B Instruct Q4_K_M)
 cmake -B build -S . -DVASDK_BUILD_LLAMACPP=ON -DVASDK_DOWNLOAD_LLAMACPP_MODEL=ON
@@ -125,7 +125,7 @@ cmake -B build -S . -DVASDK_BUILD_GLINER_NER=ON
 # Swap the default llama.cpp model (a file of your choice: nothing pins it)
 cmake -B build -S . -DVASDK_LLAMACPP_MODEL_URL=https://huggingface.co/.../model.gguf
 
-# Another size of a model: whisper.cpp, Moonshine, GLiNER, Phonon
+# Another size of a model (each provider is off by default, so turn it on too)
 cmake -B build -S . -DWHISPERCPP_MODEL=ggml-base.en.bin -DMOONSHINE_MODEL_ARCH=tiny -DPHONON_TTS_MODEL=phonon_tts_en
 ```
 
