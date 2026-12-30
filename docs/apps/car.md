@@ -288,7 +288,7 @@ car_agentc try  VASDK_CAR_APP/agents/car/agent.txtpb "take me to the airport"   
 
 | Flag | Default |
 | --- | --- |
-| `--config` | `config/engine.txtpb`: Whistle STT (Parakeet, Moonshine as fallbacks), [NeuTTS](../providers/neutts.md) (Pocket), snappy turn-taking that waits out a pause of 0.2 s ([`min_pause_ms`](../reference/engine-config.md#turn-taking): the closed lips in "airport" aren't the end), the LLM profiles. [`config/offline.txtpb`](#with-the-llm-on-board): the LLM on board |
+| `--config` | `config/engine.txtpb`: Whistle STT (Parakeet, Moonshine as fallbacks), [NeuTTS](../providers/neutts.md) (Pocket), snappy turn-taking that waits out a pause of 0.3 s ([`min_pause_ms`](../reference/engine-config.md#turn-taking): the closed lips in "airport" aren't the end), the LLM profiles. [`config/offline.txtpb`](#with-the-llm-on-board): the LLM on board |
 | `--agent` | `agents/car/agent.txtpb` |
 | `--env-file` | `.env` |
 | `--webrtc` | Off: the local mic and speaker. On: the dashboard's Talk button, over WebRTC |

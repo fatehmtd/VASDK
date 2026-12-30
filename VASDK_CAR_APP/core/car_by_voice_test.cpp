@@ -101,7 +101,7 @@ TEST_F(CarByVoice, CommandsAreHeardOverTheCarsOwnSpeakers) {
 
 TEST_F(CarByVoice, TheDriverInterruptsAReply) {
     ASSERT_TRUE(waitForReply("Hi!"));
-    room->userStartsAtMs = 40;   // the closed lips in "airport" fill a frame: a pause turn-1-mini takes for the end (min_pause_ms)
+    room->userStartsAtMs = 40;   // the closed lips in "airport" fill a frame or two: a pause turn-1-mini takes for the end (min_pause_ms)
     say("Take me to the airport.");
     room->userStartsAtMs = -1;
     ASSERT_TRUE(waitForReply("Airport"));
