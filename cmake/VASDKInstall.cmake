@@ -8,7 +8,7 @@
 #   lib/ (bin/ on Windows)   vasdk_c, and beside it ONNX Runtime and Whistle's engine when a provider uses them
 #   lib/cmake/VASDK/         find_package(VASDK): the target VASDK::c
 #   lib/pkgconfig/vasdk.pc   pkg-config --cflags --libs vasdk
-#   share/doc/vasdk/         LICENSE, THIRD_PARTY_NOTICES.md
+#   share/doc/vasdk/         LICENSE, THIRD_PARTY_NOTICES.md, and neutts/ (NeuTTS's licenses) when it's built in
 #
 # Components: vasdk_runtime (the shared libraries) and vasdk_development (the rest). Never in a
 # plain install: the sample apps (apps) and the C++ API (vasdk_cpp_development): the static C++
@@ -84,6 +84,12 @@ if(TARGET vasdk_c)
         install(FILES $<TARGET_FILE:neutts_runtime> DESTINATION ${_vasdk_runtime_dir} COMPONENT vasdk_runtime)
         install(DIRECTORY $<TARGET_FILE_DIR:neutts_runtime>/../share/neutts-data
             DESTINATION ${CMAKE_INSTALL_DATADIR} COMPONENT vasdk_runtime)
+        # Its license asks that whoever gets the library gets a copy (section 4)
+        get_target_property(_vasdk_neutts_licenses neutts_runtime VASDK_LICENSE_DIR)
+        install(FILES ${_vasdk_neutts_licenses}/LICENSE ${_vasdk_neutts_licenses}/THIRD_PARTY_NOTICES.md
+            DESTINATION ${VASDK_INSTALL_DOCDIR}/neutts COMPONENT vasdk_runtime)
+        install(DIRECTORY ${_vasdk_neutts_licenses}/licenses
+            DESTINATION ${VASDK_INSTALL_DOCDIR}/neutts COMPONENT vasdk_runtime)
     endif()
     # Windows: every DLL it imports that the build knows of (OpenSSL, an installed protobuf, curl, abseil
     # from a package manager...), beside it in bin/. Elsewhere those are system libraries (Linux's OpenSSL), or linked in when
