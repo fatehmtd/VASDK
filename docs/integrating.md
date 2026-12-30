@@ -83,7 +83,7 @@ cmake --install build/release --prefix /opt/vasdk
 │   (Windows: bin/vasdk_c.dll, bin/onnxruntime.dll, lib/vasdk_c.lib)
 ├── lib/cmake/VASDK/VASDKConfig.cmake, VASDKConfigVersion.cmake, VASDKTargets.cmake
 ├── lib/pkgconfig/vasdk.pc
-└── share/doc/vasdk/LICENSE, THIRD_PARTY_NOTICES.md
+└── share/doc/vasdk/LICENSE, THIRD_PARTY_NOTICES.md (+ neutts/, NeuTTS's licenses, when it's built in)
 ```
 
 ```cmake

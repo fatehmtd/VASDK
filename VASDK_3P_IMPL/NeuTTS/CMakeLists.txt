@@ -92,6 +92,9 @@ else()
     set_target_properties(neutts_runtime PROPERTIES IMPORTED_SONAME "libneutts.so")
 endif()
 add_dependencies(neutts_runtime neutts_external)
+# Its license and those of what it's built from, which every copy of the library must come with
+ExternalProject_Get_Property(neutts_external SOURCE_DIR)
+set_target_properties(neutts_runtime PROPERTIES VASDK_LICENSE_DIR "${SOURCE_DIR}/runtime")
 
 
 #  Library
