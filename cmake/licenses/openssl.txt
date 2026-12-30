@@ -1,0 +1,2 @@
+OpenSSL (https://www.openssl.org), linked into the macOS release archives and shipped as DLLs in the Windows ones:
+Copyright The OpenSSL Project Authors. Apache License 2.0: the text of LICENSE, two folders up.

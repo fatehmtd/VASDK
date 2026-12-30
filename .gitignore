@@ -103,6 +103,7 @@ bindings/python/vasdk/engine/
 bindings/python/vasdk/flow/
 bindings/python/vasdk/goal/
 bindings/python/vasdk/nlu/
+bindings/python/vasdk/licenses/
 bindings/python/build/
 # The Kotlin binding built by hand with Gradle (ctest builds it under build/)
 bindings/kotlin/build/

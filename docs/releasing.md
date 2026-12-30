@@ -104,6 +104,6 @@ The bindings aren't published yet; a release ships without them, and adding them
 ## Checklist
 
 - **CI passes on `master`:** every platform, the exports check and the subproject build.
-- **Licenses recorded:** `THIRD_PARTY_NOTICES.md` and "Sources and licenses" in the [provider catalog](provider-catalog.md) list every new library and model, since the archives ship the notices.
+- **Licenses recorded:** `THIRD_PARTY_NOTICES.md` and "Sources and licenses" in the [provider catalog](provider-catalog.md) list every new library and model, since the archives ship the notices. The license texts are gathered by the build, which stops when a downloaded library has none (`cmake/VASDKLicenses.cmake`).
 - **The dry run is green,** and its summary's version is right for what changed (table above). Otherwise run with a forced bump.
 - **After the release:** it lists all archives, `SHA256SUMS` matches them, and its notes read well (GitHub lists the merged pull requests; add words where they need them).

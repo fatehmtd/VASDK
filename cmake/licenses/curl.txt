@@ -1,0 +1,39 @@
+Inside curl, under the ISC license below: lib/curlx/inet_ntop.c and lib/curlx/inet_pton.c (from BIND 4.9.4)
+
+Copyright (C) 1996-2022  Internet Software Consortium.
+
+Permission to use, copy, modify, and distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND INTERNET SOFTWARE CONSORTIUM
+DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL
+INTERNET SOFTWARE CONSORTIUM BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING
+FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
+NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION
+WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+SPDX-License-Identifier: ISC
+
+The authors named in curl's source files besides Daniel Stenberg, under the terms of its COPYING:
+
+Copyright (C) Bill Nagel <wnagel@tycoint.com>, Exacq Technologies
+Copyright (C) Björn Stenberg, <bjorn@haxx.se>
+Copyright (C) Daniel McCarney, <daniel@binaryparadox.net>
+Copyright (C) Evgeny Grin (Karlson2k), <k2k@narod.ru>.
+Copyright (C) Florin Petriuc, <petriuc.florin@gmail.com>
+Copyright (C) Hoi-Ho Chan, <hoiho.chan@gmail.com>
+Copyright (C) Howard Chu, <hyc@openldap.org>
+Copyright (C) Jacob Hoffman-Andrews, <github@hoffman-andrews.com>
+Copyright (C) Jan Venekamp, <jan@venekamp.net>
+Copyright (C) Linus Nielsen Feltzing, <linus@haxx.se>
+Copyright (C) Marc Hoersken, <info@marc-hoersken.de>
+Copyright (C) Marc Hoersken, <info@marc-hoersken.de>, et al.
+Copyright (C) Mark Salisbury, <mark.salisbury@hp.com>
+Copyright (C) Markus Moeller, <markus_moeller@compuserve.com>
+Copyright (C) Red Hat, Inc.
+Copyright (C) Simon Josefsson, <simon@josefsson.org>, et al.
+Copyright (C) Steve Holme, <steve_holme@hotmail.com>.
+Copyright (C) kpcyrd, <kpcyrd@archlinux.org>
