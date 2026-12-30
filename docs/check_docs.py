@@ -26,7 +26,7 @@ REPOSITORY = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPOSITORY, "skills"))
 from check_skills import check_links, read  # noqa: E402
 
-NOT_OURS = {".git", ".gradle", ".pytest_cache", ".venv", "node_modules", "__pycache__"}
+NOT_OURS = {".cxx", ".git", ".gradle", ".pytest_cache", ".venv", "node_modules", "__pycache__"}
 PLANS = os.path.join("docs", "plans")   # what was planned then, not what is true now
 CMAKE_FILE = re.compile(r"^(CMakeLists\.txt|CMakePresets\.json|.*\.cmake(\.in)?)$")
 FLAG = re.compile(r"(?<![\w-])-D([A-Za-z]\w*)(?![\w<])")

@@ -574,6 +574,7 @@ if(VASDK_BUILD_TESTS)
         target_link_libraries(vasdk_dialog_test PRIVATE VASDK nlohmann_json::nlohmann_json)
         add_test(NAME vasdk_dialog COMMAND vasdk_dialog_test)
         vasdk_label_tests(timing vasdk_dialog)
+        set_tests_properties(vasdk_dialog PROPERTIES RUN_SERIAL TRUE)   # it waits for real time
 
         add_executable(vasdk_form_primitives_test tests/form_primitives_test.cpp)
         target_link_libraries(vasdk_form_primitives_test PRIVATE VASDK)
