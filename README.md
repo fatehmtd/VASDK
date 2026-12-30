@@ -42,7 +42,7 @@ Open `http://127.0.0.1:8080`: the browser becomes the mic and speaker, and the p
 
 VASDK took shape while I was designing a production in-vehicle voice assistant. Strong voice-agent SDKs like Pipecat and LiveKit Agents exist, but they are Python-first and cloud-friendly, and an in-vehicle product has unreliable connectivity, strict latency budgets, ARM targets and no room for a Python interpreter in the critical path. VASDK keeps the idea that makes those frameworks pleasant to use (a pipeline of typed frames flowing through composable processors) and reimplements it natively in C++, assuming from day one that any stage might be a local ONNX or GGUF model instead of an HTTP call. Every backend is a separate CMake target: you link the ones you need and the rest never touch your binary.
 
-The project is young and moving fast, with no tagged releases yet; see [what's mature and what's moving](docs/overview.md#whats-mature-and-whats-moving). Treat headers as the source of truth over the docs.
+The project is young and moving fast: [0.1.0](https://github.com/fatehmtd/VASDK/releases/tag/v0.1.0) is its first release. See [what's mature and what's moving](docs/overview.md#whats-mature-and-whats-moving). Treat headers as the source of truth over the docs.
 
 ## Use it in your project
 
