@@ -8,7 +8,8 @@ the wheel built next carries them:
 The C library (vasdk_c) holds the C API and every provider built in, and an install puts what it loads
 beside it (ONNX Runtime, Whistle's engine; on Windows also protobuf, abseil, curl when they're
 installed DLLs), so that one folder is enough. The build tree's own folder (build/cmake/c_library)
-lacks ONNX Runtime outside Windows. The models aren't copied: Session's models_dir. `--clean` removes
+lacks ONNX Runtime outside Windows. The install's license texts (share/doc/vasdk) come along, as
+vasdk/licenses: whoever gets the wheel must get them. The models aren't copied: Session's models_dir. `--clean` removes
 what was copied.
 
 A shared VASDK (VASDK_SHARED) works as before: its folder, then the speech providers' folder:
@@ -31,13 +32,14 @@ C_LIBRARY = {"win32": "vasdk_c.dll", "darwin": "libvasdk_c.dylib"}.get(sys.platf
 LIBRARY = {"win32": "VASDK.dll", "darwin": "libVASDK.dylib"}.get(sys.platform, "libVASDK.so")
 PROVIDERS = {"win32": "vasdk_providers.dll", "darwin": "libvasdk_providers.dylib"}.get(sys.platform, "libvasdk_providers.so")
 MESSAGES = ["engine", "flow", "goal", "nlu", "providers"]   # the proto packages, as vasdk.<name>
+LICENSES = "licenses"   # an install's share/doc/vasdk, beside the library in the package
 
 
 def clean():
     for pattern in PATTERNS:
         for found in PACKAGE.glob(pattern):
             found.unlink()
-    for name in MESSAGES:
+    for name in [*MESSAGES, LICENSES]:
         shutil.rmtree(PACKAGE / name, ignore_errors=True)
 
 
@@ -82,6 +84,11 @@ def main(arguments):
                 if found.is_file() and found.name not in copied:
                     shutil.copy2(found, PACKAGE / found.name)
                     copied.append(found.name)
+    documents = folders[0].parent / "share" / "doc" / "vasdk"
+    if documents.is_dir():
+        shutil.copytree(documents, PACKAGE / LICENSES)
+    else:
+        print(f"no license texts in {documents}: bundle an install (cmake --install) for a wheel you give to others")
     print(f"copied into {PACKAGE}: {', '.join(copied)}, and the messages from {messages}")
     return 0
 

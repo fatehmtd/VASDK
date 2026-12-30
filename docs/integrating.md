@@ -83,7 +83,7 @@ cmake --install build/release --prefix /opt/vasdk
 │   (Windows: bin/vasdk_c.dll, bin/onnxruntime.dll, lib/vasdk_c.lib)
 ├── lib/cmake/VASDK/VASDKConfig.cmake, VASDKConfigVersion.cmake, VASDKTargets.cmake
 ├── lib/pkgconfig/vasdk.pc
-└── share/doc/vasdk/LICENSE, THIRD_PARTY_NOTICES.md (+ neutts/, NeuTTS's licenses, when it's built in)
+└── share/doc/vasdk/LICENSE, THIRD_PARTY_NOTICES.md, licenses/ (+ neutts/, when NeuTTS is built in)
 ```
 
 ```cmake
@@ -293,6 +293,8 @@ cmake -B build -DCMAKE_PREFIX_PATH=$PWD/vasdk-default-0.1.0-linux-x64           
 **Whistle's engine is included** in `default` and `full`: Cactus's prebuilt `libneedle3`, beside the C library, which finds it there. Keep the two together when you copy the library into your app. `vasdk models pull` fetches the model ([Whistle](providers/whistle.md#models-and-licenses)).
 
 **Licenses:** `core` and `default` hold only libraries under permissive licenses, Whistle's engine among them (Apache 2.0, published without its source). `full` also holds NeuTTS's library, whose license allows commercial use only under 1 million USD of yearly revenue; on x86-64 that voice needs a CPU with AVX2, FMA and F16C ([NeuTTS](providers/neutts.md)).
+
+**License texts:** after 0.1.0, an archive holds the text of every bundled library's license in `share/doc/vasdk/licenses/`, and NeuTTS's in `share/doc/vasdk/neutts/`. The build gathers them from the sources it compiles ([`cmake/VASDKLicenses.cmake`](../cmake/VASDKLicenses.cmake)). Most of these licenses ask that they go with every copy, so ship that folder with your app. For 0.1.0 they are files on the [release](https://github.com/fatehmtd/VASDK/releases/tag/v0.1.0): `THIRD-PARTY-LICENSES.txt` and `NEUTTS-LICENSES.txt`.
 
 Each release also carries a CycloneDX SBOM. How releases are cut is covered in [Releasing VASDK](releasing.md).
 

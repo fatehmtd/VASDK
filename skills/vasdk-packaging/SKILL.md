@@ -46,6 +46,7 @@ flowchart LR
 7. **One version.** Only `VERSION` holds it. CMake, `<VASDK/version.h>`, the soname and the bindings read it. A file that must state it (`pyproject.toml`) is written by `cmake/check_versions.py --set` and checked by it. Nobody edits the version by hand: a release takes it from the commits (`cmake/next_version.py`), so commit subjects follow Conventional Commits.
 8. **No model in a package.** Packages ship the library; models come from the model store, pinned in the manifest. A new model goes in `generate_manifest.py`, never in an archive. The build's own downloads read the same manifest (`vasdk_download_model`): no URL or hash in a `Download*.cmake` script.
 9. **Loads into any host.** On Windows the library runs in processes with an older `msvcp140.dll` of their own (a JVM): the root `CMakeLists.txt` defines `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR` before any dependency is added. Keep it there.
+10. **Licenses travel with the library.** An install holds the license text of every library built in. `cmake/VASDKLicenses.cmake` finds those of what `FetchContent` downloads, and stops the configure when there's none. Add by hand code nested inside a library, a license that is only in a source file (`cmake/licenses/<library>.txt`), and a library that comes another way.
 
 ## Steps
 

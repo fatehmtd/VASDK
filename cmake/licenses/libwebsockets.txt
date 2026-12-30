@@ -1,0 +1,5 @@
+Inside libwebsockets, besides what its LICENSE names:
+
+Copyright (C) 2013 Petteri Aimonen (lib/misc/dlo/dlo-font-mcufont.c), under the MIT license in LICENSE
+Copyright (c) 2005-2010 Lode Vandevenne, Copyright (c) 2010 Sean Middleditch (lib/misc/upng.c, upng-gzip.c), under the zlib license in LICENSE
+Copyright (c) 2001 Bob Trower, Trantor Standard Systems Inc. (lib/misc/base64-decode.c), under the MIT license in LICENSE

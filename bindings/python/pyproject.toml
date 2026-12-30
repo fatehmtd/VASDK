@@ -24,7 +24,7 @@ include = ["vasdk", "vasdk.*"]   # vasdk.engine, vasdk.flow, ...: the messages b
 
 [tool.setuptools.package-data]
 # The shared VASDK library and what it needs, copied in by bundle.py before the wheel is built.
-vasdk = ["*.dll", "*.so", "*.so.*", "*.dylib"]
+vasdk = ["*.dll", "*.so", "*.so.*", "*.dylib", "licenses/**/*"]
 "vasdk.engine" = ["*.pyi"]
 "vasdk.flow" = ["*.pyi"]
 "vasdk.goal" = ["*.pyi"]

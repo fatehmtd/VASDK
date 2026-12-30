@@ -194,7 +194,7 @@ A wheel carries the C library, `vasdk_c`, for one platform: the C API and every 
    python bindings/python/bundle.py out/lib                       # Windows: out/bin
    ```
 
-   This copies the C library and what it loads: ONNX Runtime, Whistle's engine, and, on Windows, any installed DLL it imports (protobuf, abseil, curl when they come from a package manager). It copies the generated messages too (`engine/`, `flow/`, `goal/`, `nlu/`, `providers/`), and the wheel depends on `protobuf`. The models stay outside the wheel (`Session(models_dir=...)`).
+   This copies the C library and what it loads: ONNX Runtime, Whistle's engine, and, on Windows, any installed DLL it imports (protobuf, abseil, curl when they come from a package manager). It copies the generated messages too (`engine/`, `flow/`, `goal/`, `nlu/`, `providers/`), and the wheel depends on `protobuf`. The install's license texts come along as `vasdk/licenses/`: whoever gets the wheel must get them. The models stay outside the wheel (`Session(models_dir=...)`).
 
 3. Build and install the wheel, with uv or pip:
 

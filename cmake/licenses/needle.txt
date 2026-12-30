@@ -1,0 +1,2 @@
+Cactus's needle engine (libneedle3), which Whistle runs on: https://huggingface.co/Cactus-Compute/needle3
+By Cactus Compute, published as prebuilt binaries under the Apache License 2.0: the text of LICENSE, two folders up.

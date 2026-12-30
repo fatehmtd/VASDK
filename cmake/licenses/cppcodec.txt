@@ -1,0 +1,1 @@
+Also inside cppcodec, under the terms of its LICENSE: Copyright (C) 2013 Adam Rudd (the bit calculations of detail/base64.hpp)

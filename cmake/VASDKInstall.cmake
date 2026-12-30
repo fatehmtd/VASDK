@@ -8,7 +8,8 @@
 #   lib/ (bin/ on Windows)   vasdk_c, and beside it ONNX Runtime and Whistle's engine when a provider uses them
 #   lib/cmake/VASDK/         find_package(VASDK): the target VASDK::c
 #   lib/pkgconfig/vasdk.pc   pkg-config --cflags --libs vasdk
-#   share/doc/vasdk/         LICENSE, THIRD_PARTY_NOTICES.md, and neutts/ (NeuTTS's licenses) when it's built in
+#   share/doc/vasdk/         LICENSE, THIRD_PARTY_NOTICES.md, licenses/ (the texts of the libraries built in:
+#                            cmake/VASDKLicenses.cmake), and neutts/ (NeuTTS's) when it's built in
 #
 # Components: vasdk_runtime (the shared libraries) and vasdk_development (the rest). Never in a
 # plain install: the sample apps (apps) and the C++ API (vasdk_cpp_development): the static C++
@@ -125,6 +126,9 @@ if(TARGET vasdk_c)
     install(FILES ${VASDK_ROOT_DIR}/LICENSE ${VASDK_ROOT_DIR}/THIRD_PARTY_NOTICES.md
         DESTINATION ${VASDK_INSTALL_DOCDIR}
         COMPONENT vasdk_runtime)
+    # The licenses of the libraries built in
+    include(VASDKLicenses)
+    install(DIRECTORY ${VASDK_LICENSES_DIR}/ DESTINATION ${VASDK_INSTALL_DOCDIR}/licenses COMPONENT vasdk_runtime)
 endif()
 
 #  The C++ libraries as a package: find_package(VASDK COMPONENTS cpp), component vasdk_cpp_development
