@@ -26,7 +26,7 @@ cmake -B build -S . -DVASDK_BUILD_APPS=ON          # VASDK_Pipeline, VASDK_CallC
 cmake -B build -S . -DVASDK_BUILD_APP=ON           # the pipeline app alone (VASDK_BUILD_CALLCENTER, VASDK_BUILD_CAR)
 ```
 
-The tests run with `-DVASDK_BUILD_TESTS=ON`, which also fetches GoogleTest (only for the tests; it is never installed). Each test has a layer label (`unit`, `timing`, `integration`, `model`, `agent`, `eval`, `binding`, `packaging`), so `ctest -L unit` is the fast loop ([Testing VASDK](testing.md)). The garage agent's suites live in `VASDK_APP`, so a full test run also turns on the apps (`-DVASDK_BUILD_APPS=ON`). `-DVASDK_DOWNLOAD_EVAL_DATA=ON` also downloads the evaluation set (about 37 MB), so the `vasdk_eval_*` tests measure the local providers on real speech instead of skipping ([Evaluation](evaluation.md)).
+The tests run with `-DVASDK_BUILD_TESTS=ON`, which also fetches GoogleTest (only for the tests; it is never installed). Each test has a layer label (`unit`, `timing`, `integration`, `model`, `agent`, `eval`, `binding`, `packaging`), so `ctest -L unit` is the fast loop ([Testing VASDK](testing.md)). The garage agent's suites live in `VASDK_APP`, so a full test run also turns on the apps (`-DVASDK_BUILD_APPS=ON`). `-DVASDK_DOWNLOAD_EVAL_DATA=ON` also downloads the evaluation sets (about 55 MB), so the `vasdk_eval_*` tests measure the local providers on real speech instead of skipping ([Evaluation](evaluation.md)).
 
 ### Presets
 
@@ -46,7 +46,7 @@ cmake --preset release && cmake --build --preset release                 # the C
 | `apps` | The sample apps, Release |
 | `ci` | Every portable provider (the `full` flavor), tests, apps and the Python binding, with the models up to 200 MB: what CI runs |
 | `release`, `release-core`, `release-full` | The C library in a flavor ([Flavors](integrating.md#flavors)), no models, without AVX2 so it runs on any x86_64 CPU |
-| `system-deps` | `release` with every dependency from `find_package` (`VASDK_DEPENDENCY_SOURCE=SYSTEM`) |
+| `system-deps` | `release` with the [listed packages](#dependencies) from `find_package` (`VASDK_DEPENDENCY_SOURCE=SYSTEM`) |
 | `unit`, `offline` (test presets) | On the `dev` build: the `unit` label only; everything but the `model` and `eval` labels ([Testing VASDK](testing.md)) |
 
 ## Build options
@@ -94,7 +94,7 @@ The C++ dependencies (spdlog, nlohmann/json, Highway, CLI11, ONNX Runtime) come 
 | `SYSTEM` | `find_package` only, never a download: Conan, Homebrew, distro packages. A missing one fails the configure |
 | `AUTO` | `find_package`, else downloaded |
 
-Every mode reuses a target the outer project already defines (`spdlog::spdlog`, …). protobuf and libcurl are always taken from an installed copy when there is one (above). A provider's own client library (llama.cpp, whisper.cpp, the cloud clients) is fetched at a pinned tag or commit.
+Every mode reuses a target the outer project already defines (`spdlog::spdlog`, …). protobuf and libcurl are always taken from an installed copy when there is one (above). A provider's own client library (llama.cpp, whisper.cpp, the cloud clients), and ctrack, are fetched at a pinned tag or commit, with `SYSTEM` too.
 
 ```bash
 cmake -B build -S . -DVASDK_DEPENDENCY_SOURCE=SYSTEM -DCMAKE_PREFIX_PATH=<where the dependencies are installed>

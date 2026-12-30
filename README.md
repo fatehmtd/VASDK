@@ -69,6 +69,8 @@ No package ships model files. The `vasdk` command installed with the library dow
 vasdk models pull --config engine.txtpb     # what the config's providers load
 ```
 
+A config that names NeuTTS, as the sample apps' do, needs its license accepted: accept the terms on its [model page](https://huggingface.co/neuphonic/neutts-mini-1), set `HF_TOKEN` and add `--accept-license`. Without them `pull` still downloads the other models, and exits with an error.
+
 ## Quick start
 
 You need CMake 3.21+, a C++17 compiler, git and a network connection. Everything else (C++ dependencies, libcurl and protobuf if they aren't installed, model files) is fetched at configure time. Details: [Building VASDK](docs/building.md).
@@ -180,4 +182,4 @@ On by default: MiniAudio, Silero VAD, turn-1-mini, SmartTurn v3, pyannote, LipSy
 
 Apache License 2.0. See [LICENSE](LICENSE).
 
-The model weights the build downloads (and the two bundled in the Android app) carry their own upstream licenses, ranging from MIT to CC BY 4.0 to OpenRAIL. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every model, its source, and its license.
+The model weights the build downloads (and the three bundled in the Android app) carry their own upstream licenses. Some limit what you may do: NeuTTS, the default voice, allows commercial use only under 1 million USD of yearly revenue, and Phonon's default models none. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every model, its source, and its license.

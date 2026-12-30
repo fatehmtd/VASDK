@@ -18,16 +18,16 @@ description: Text-to-speech in VASDK - choosing and configuring a voice (Phonon,
 
 | Id | Folder | Kind | Options |
 | --- | --- | --- | --- |
-| `gradium` | `VASDK_3P_IMPL/GradiumppVoiceSynthesis/` | cloud | `CloudOptions` (`voice_id`) |
-| `soniox` | `VASDK_3P_IMPL/SonioxppVoiceSynthesis/` | cloud | `CloudOptions` |
-| `deepgram` | `VASDK_3P_IMPL/DeepgramppVoiceSynthesis/` | cloud | `CloudOptions` |
-| `cartesia` | `VASDK_3P_IMPL/CartesiappVoiceSynthesis/` | cloud, WebSocket | `CloudOptions` |
-| `fishaudio` | `VASDK_3P_IMPL/FishaudioppVoiceSynthesis/` | cloud | `CloudOptions` |
-| `supertonic` | `VASDK_3P_IMPL/SupertonicTTS/` | local ONNX, 31 languages, OpenRAIL model | `LocalTtsOptions` |
-| `moss` | `VASDK_3P_IMPL/MossTTS/` | local ONNX | `LocalTtsOptions` |
+| `gradium` | `VASDK_3P_IMPL/GradiumppVoiceSynthesis/` | cloud | `GradiumTtsOptions` (`voice_id`) |
+| `soniox` | `VASDK_3P_IMPL/SonioxppVoiceSynthesis/` | cloud | `SonioxTtsOptions` |
+| `deepgram` | `VASDK_3P_IMPL/DeepgramppVoiceSynthesis/` | cloud | `DeepgramTtsOptions` |
+| `cartesia` | `VASDK_3P_IMPL/CartesiappVoiceSynthesis/` | cloud, WebSocket | `CartesiaTtsOptions` |
+| `fishaudio` | `VASDK_3P_IMPL/FishaudioppVoiceSynthesis/` | cloud | `FishAudioTtsOptions` |
+| `supertonic` | `VASDK_3P_IMPL/SupertonicTTS/` | local ONNX, 31 languages, OpenRAIL model | `SupertonicOptions` |
+| `moss` | `VASDK_3P_IMPL/MossTTS/` | local ONNX | `MossOptions` |
 | `neutts` | `VASDK_3P_IMPL/NeuTTS/` | local GGUF on Neuphonic's libneutts (own ggml, built apart), 9 languages; on by default, the first local voice when none is named; NeuTTS Open License (commercial use under 1M USD revenue only) | `NeuttsOptions` |
-| `phonon` | `VASDK_3P_IMPL/PhononTTS/` | local GGUF, off by default; default models CC BY-NC | `LocalTtsOptions` |
-| `pocket` | `VASDK_3P_IMPL/PocketTTS/` | local ONNX, on by default | `LocalTtsOptions` |
+| `phonon` | `VASDK_3P_IMPL/PhononTTS/` | local GGUF, off by default; default models CC BY-NC | `PhononOptions` |
+| `pocket` | `VASDK_3P_IMPL/PocketTTS/` | local ONNX, on by default | `PocketOptions` |
 
 Voices, models and licenses: [docs/provider-catalog.md](../../docs/provider-catalog.md).
 
@@ -51,9 +51,9 @@ An agent can say part of a reply in another voice or at another pace (`say { voi
 
 ## Adding one
 
-1. The steps, files and code rules in [vasdk-provider](../vasdk-provider/SKILL.md). Options: `CloudOptions` for a cloud voice, `LocalTtsOptions` for a local one, or a new message if neither fits exactly.
+1. The steps, files and code rules in [vasdk-provider](../vasdk-provider/SKILL.md). Options: a message of its own in `options.proto`, as every voice above has (`CloudOptions` and `LocalTtsOptions` are only still accepted from older configs).
 2. **A cloud voice:** copy `VASDK_3P_IMPL/CartesiappVoiceSynthesis/` (already `va::thirdparty::tts`) and implement `GenericVoiceSynthesisProvider`.
-3. **A local voice:** derive from `QueuedVoiceSynthesisProvider` and implement only `loadEngine()` and `synthesizeOne(text)`: pass audio to `handoffAudio(pcm, sampleRate)` and `return finishHandoff();`. Use `style()` for the voice and pace (a model with no pace of its own: `va::audio::timeStretch` on the whole part, as NeuTTS does), and `onCancel()` / `cancelFlag()` to stop early. An engine that streams on its own thread calls `handoffAudio()` from that thread, as Phonon does, so it keeps the pre-buffer; `Delivery::Direct` and `deliverAudio()` skip the pre-buffer, and with no cushion a slow chunk is heard as a gap. Copy the structure of `VASDK_3P_IMPL/SupertonicTTS/` (model download, test), but write it in `va::thirdparty::tts`, with an options struct and no file-scope `static` tables: Supertonic predates those rules.
+3. **A local voice:** derive from `QueuedVoiceSynthesisProvider` and implement only `loadEngine()` and `synthesizeOne(text)`: pass audio to `handoffAudio(pcm, sampleRate)` and `return finishHandoff();`. Use `style()` for the voice and pace (a model with no pace of its own: `va::audio::timeStretch` on the whole part, as NeuTTS does), and `onCancel()` / `cancelFlag()` to stop early. An engine that streams on its own thread calls `handoffAudio()` from that thread, as Phonon does, so it keeps the pre-buffer; `Delivery::Direct` and `deliverAudio()` skip the pre-buffer, and with no cushion a slow chunk is heard as a gap. Copy the structure of `VASDK_3P_IMPL/SupertonicTTS/` (options struct, model download, test).
 4. Register it with `registry.add<va::audio::GenericVoiceSynthesisProvider, ...>("<id>", ...)`.
 
 ## Tests

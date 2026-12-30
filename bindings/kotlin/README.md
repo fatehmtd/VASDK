@@ -40,6 +40,7 @@ It isn't on Maven Central yet ([what's left](../../docs/releasing.md#python-and-
 cmake -B build -S . -DVASDK_BUILD_TESTS=ON -DVASDK_BUILD_KOTLIN_BINDING=ON && cmake --build build -j
 ctest --test-dir build -R vasdk_kotlin
 # or by hand
+cd bindings/kotlin
 VASDK_LIBRARY=$PWD/../../build/cmake/c_library/libvasdk_c.dylib gradle test
 ```
 

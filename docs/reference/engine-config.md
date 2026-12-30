@@ -80,7 +80,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.HeadAudioOptions` | `headaudio` (`lip_sync`) | `silence_sensitivity`, `gate_open_db`, `gate_close_db`, `minimum_hold_ms`, `ramp_ms`, `strength` ([HeadAudio](../providers/headaudio.md#options)) |
   | `vasdk.providers.LlamaCppOptions` | `llamacpp` (`llm`) | `model_path`, `chat_format`, `context_tokens`, `max_tokens`, sampling (`temperature`, `top_p`, `top_k`, `min_p`, `repetition_penalty`), `threads`, `gpu_layers`, `batch_tokens`, `chunker`, `chunker_min_bytes`, `native_library_dir` (Android), `answer_agent` ([llama.cpp](../providers/llamacpp.md#options)) |
 
-  Each provider's page lists what every field does. The shared messages of configs written before each provider had its own, `CloudOptions` (cloud STT/TTS), `LocalSttOptions` (`whistle`, `moonshine`, `parakeet`) and `LocalTtsOptions` (`supertonic`, `moss`, `phonon`, `pocket`, `neutts`), are still accepted. A config built in code (C++, [C](c-api.md), Python, Kotlin) packs the same messages.
+  Each provider's page lists what every field does. The shared messages of configs written before each provider had its own, `CloudOptions` (cloud STT/TTS), `LocalSttOptions` (`whistle`, `moonshine`, `parakeet`, `cohere-transcribe`) and `LocalTtsOptions` (`supertonic`, `moss`, `phonon`, `pocket`, `neutts`), are still accepted. A config built in code (C++, [C](c-api.md), Python, Kotlin) packs the same messages.
 
   A recognizer's or voice's `language` is the provider's own setting: set it to match the agent's `locale` ([Languages](languages.md)), which the providers don't read.
 

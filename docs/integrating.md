@@ -163,7 +163,7 @@ cmake --install build --prefix /opt/vasdk                                       
 cmake --install build --prefix /opt/vasdk --component vasdk_cpp_development       # the C++ libraries
 ```
 
-`AUTO` uses an installed package wherever there is one; `SYSTEM` never downloads anything. The install adds the C++ headers (`include/VASDK/`, the generated messages in `include/VASDK/proto/`, one folder per provider), the static libraries, and `lib/cmake/VASDK/VASDKCpp.cmake` with `VASDKCppTargets.cmake`:
+`AUTO` uses an installed package wherever there is one; `SYSTEM` never downloads one of these packages. ctrack and the providers' own libraries (ggml, the cloud clients, miniaudio...) are downloaded either way. The install adds the C++ headers (`include/VASDK/`, the generated messages in `include/VASDK/proto/`, one folder per provider), the static libraries, and `lib/cmake/VASDK/VASDKCpp.cmake` with `VASDKCppTargets.cmake`:
 
 ```cmake
 find_package(VASDK REQUIRED COMPONENTS cpp)        # the same toolchain file or CMAKE_PREFIX_PATH as VASDK's build
@@ -201,17 +201,19 @@ Some rules about flavors:
 
 - **Refining a flavor:** the `VASDK_BUILD_<NAME>` switches refine a flavor. For example, `-DVASDK_FLAVOR=default -DVASDK_BUILD_LLAMACPP=ON`.
 - **Changing flavor:** a flavor applies to a fresh build directory, so a new flavor needs a new one.
-- **No flavor:** each switch keeps its own default. On a desktop that is `default` plus NeuTTS, whose license allows commercial use only under 1 million USD of yearly revenue. A project that adds VASDK from source gets it too, unless it sets `VASDK_FLAVOR` or `VASDK_BUILD_NEUTTS OFF`.
+- **No flavor:** each switch keeps its own default. On a desktop that is `default` without the energy VAD and with NeuTTS, whose license allows commercial use only under 1 million USD of yearly revenue. A project that adds VASDK from source gets it too, unless it sets `VASDK_FLAVOR` or `VASDK_BUILD_NEUTTS OFF`.
 - **Phonon and NeuTTS are in `full` only:** Phonon's default checkpoint is CC BY-NC 4.0, and NeuTTS has the limit above ([THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
 
 ## Models
 
-No package ships model files. They range from 2 MB to 1.5 GB and come under their own licenses. The model store fetches them when they're needed ([Models](models.md)):
+No package ships model files. They range from 0.3 MB to 3.1 GB and come under their own licenses. The model store fetches them when they're needed ([Models](models.md)):
 
 ```bash
 vasdk models pull --config engine.txtpb     # what the config's providers load
 vasdk models list                           # every model, its size, license and status
 ```
+
+A config that names NeuTTS, as the sample apps' do, needs its license accepted: accept the terms on its [model page](https://huggingface.co/neuphonic/neutts-mini-1), set `HF_TOKEN` and add `--accept-license`. Without them `pull` still downloads the other models, and exits with an error.
 
 The same from a program: `vasdk_models_pull` in C, `vasdk::Models` in C++, `vasdk.Models` in Python, `Models` in Kotlin. They download into the user's cache (`VASDK_MODELS_DIR` moves it), which is where a session looks when its config sets no `models_dir`. So pulling is the only setup.
 
@@ -225,7 +227,7 @@ The same from a program: `vasdk_models_pull` in C, `vasdk::Models` in C++, `vasd
 | `VASDK_FLAVOR` | empty | `core`, `default` or `full`: see [Flavors](#flavors) |
 | `VASDK_BUILD_C_LIBRARY` | `ON` | The C library, `VASDK::c` |
 | `VASDK_SHARED` | `OFF` | The C++ core as a shared library (needs a shared protobuf). The C library is then not built: the shared core exports the C API itself |
-| `VASDK_DEPENDENCY_SOURCE` | `FETCH` | `FETCH` downloads pinned versions. `SYSTEM` uses `find_package` only (Conan, distro packages) and never downloads. `AUTO` tries `find_package`, then downloads. `find_package(VASDK COMPONENTS cpp)` needs `SYSTEM`, or `AUTO` finding them |
+| `VASDK_DEPENDENCY_SOURCE` | `FETCH` | `FETCH` downloads pinned versions. `SYSTEM` uses `find_package` only (Conan, distro packages) for the [listed packages](building.md#dependencies), never a download. ctrack and the providers' own libraries (ggml, the cloud clients, miniaudio...) are downloaded either way. `AUTO` tries `find_package`, then downloads. `find_package(VASDK COMPONENTS cpp)` needs `SYSTEM`, or `AUTO` finding them |
 | `VASDK_DOWNLOAD_MODELS` | on when top-level | Download models at configure time |
 | `VASDK_DOWNLOAD_MODELS_MAX_MB` | empty | Skip the models larger than this |
 | `VASDK_ENABLE_AVX2` | `ON` | AVX2 and FMA on x86_64 (GCC, Clang). `OFF` also keeps ggml from building for this machine's CPU, on any architecture. The release presets turn it off so the binary runs on any x86_64 CPU; the local LLM is slower for it |
@@ -240,7 +242,7 @@ The presets in [`CMakePresets.json`](../CMakePresets.json) bundle these options:
 | `apps` | The sample apps |
 | `ci` | The `full` flavor, tests, apps and the Python binding |
 | `release`, `release-core`, `release-full` | The packaged C library per flavor |
-| `system-deps` | Every dependency from `find_package` |
+| `system-deps` | The [listed packages](building.md#dependencies) from `find_package` |
 
 ## Versions and compatibility
 

@@ -49,7 +49,7 @@ val (passed, report) = Vasdk.runTestFile(agent, "VASDK_APP/agents/garage-menu/te
 | `Registry` | `step` (params as their bytes) and `stepJson` (as JSON, for a type only the agent's own `.proto` declares), `tool`, `envelope`, `pageType` / `pageTypeJson`, `entityExtractor`, `addLanguage`. |
 | `Turn` | `text`, `lookup`, `say`, `ask`, `goTo`, `setText`, `render`, `replyText`, `flow`, `page`, `apply(StepOutcome)`. |
 | `Agent` | `load(path)`, `parse(text)`, `protoFiles()`, `conversation()`. |
-| `Conversation` | `start`, `say`, `noInput`, `selectChoice`, `fireTrigger`, `checkTriggers`, `deliverQueued`, `send(ConversationInput)`, `setParam`, `lookup`, `snapshot` / `resume`, `setEntityValues`, `setContext`, `replyInterrupted`, `noInputMs`, `nextScheduledTrigger`, `triggerState` / `restoreTriggerState`, `speakers` (the enrolled voice prints, to give back with `addSpeaker`). |
+| `Conversation` | `start`, `say`, `noInput`, `selectChoice`, `fireTrigger`, `checkTriggers`, `deliverQueued`, `send(ConversationInput)`, `setParam`, `lookup`, `snapshot` / `resume`, `setEntityValues`, `setContext`, `replyInterrupted`, `noInputMs`, `nextScheduledTrigger`, `triggerState` / `restoreTriggerState`. |
 | `Vasdk` | `version`, `apiVersion` (the library's `VASDK_C_API_VERSION`), `setLogLevel`, `builtinLanguage`, `runTestFile`, `runTest(FlowTestCase)`. |
 
 Values cross as [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) JSON: tool arguments and results, `lookup`'s values, the context. `jsonOf(value)` turns Kotlin values (maps, lists, strings, numbers) into it.

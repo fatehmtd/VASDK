@@ -2,7 +2,7 @@
 
 *The model store: how a program gets the model files local providers load, and where the build gets them. Header [`VASDK/include/VASDK/ModelStore.h`](../VASDK/include/VASDK/ModelStore.h); manifest [`VASDK_3P_IMPL/models/manifest.json`](../VASDK_3P_IMPL/models/manifest.json), written by [`generate_manifest.py`](../VASDK_3P_IMPL/models/generate_manifest.py); C API in [`vasdk.h`](../VASDK/include/VASDK/c/vasdk.h), "Models".*
 
-Local providers (Silero VAD, Whistle, Pocket TTS, MiniLM...) load model files that no package ships: they weigh 2 MB to 1.5 GB each and come under their own licenses. The model store downloads them when a program needs them, checks each one, and puts it where a session looks.
+Local providers (Silero VAD, Whistle, Pocket TTS, MiniLM...) load model files that no package ships: they weigh 0.3 MB to 3.1 GB each and come under their own licenses. The model store downloads them when a program needs them, checks each one, and puts it where a session looks.
 
 - **One manifest lists every model:** each file's URL, its pinned upstream revision, its size and SHA-256, the license, and the providers that load it. It is built into the library, and the configure-time downloads of a source build read it too ([below](#at-build-time)).
 - **A file lands at `<directory>/<path>`,** the path a provider reads under `models_dir` (`silero_vad.onnx`, `pocket_tts/voices.bin`). A session whose config sets no `models_dir` reads the store's directory, so pulling is the only setup.
@@ -128,7 +128,7 @@ The clips the provider evaluation runs on download the same way, from a manifest
    "files": [{"path": "silero_vad.onnx", "url": "https://...", "sha256": "f6f4407b...", "size": 2204103}]}]}
 ```
 
-- **`providers`:** `<stage>/<provider id>`, the stage as named in the engine config (`vad`, `stt`, `tts`, `turn`, `sentence_encoder`, `entity_model`, `speaker_embedding`, `lip_sync`, `llm`). A provider's first model is its default (`gliner`, not `gliner_multi`).
+- **`providers`:** `<stage>/<provider id>`, the stage as named in the engine config (`vad`, `stt`, `tts`, `turn`, `sentence_encoder`, `entity_model`, `speaker_embedding`, `echo_cancellation`, `lip_sync`, `llm`). A provider's first model is its default (`gliner`, not `gliner_multi`).
 - **`arch`:** a file with this field is for one CPU only (`x86_64`, `arm64`); MiniLM has one per architecture.
 - **`gated`, `requires_acceptance`:** as above.
 - **Variants:** a model that replaces another one writes the same paths (`gliner_multi`, `moonshine_tiny`, `whispercpp_base.en`, `phonon_tts_en`). It is never a provider's default, so `for_config` doesn't pick it; `vasdk models pull <id>` takes it by id.

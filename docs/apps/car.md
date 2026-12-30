@@ -28,7 +28,7 @@
 ## Running it
 
 ```bash
-cmake -B build -S . -DVASDK_BUILD_CAR=ON                                 # the sample apps are off by default
+cmake -B build -S . -DVASDK_BUILD_CAR=ON -DVASDK_BUILD_LIBDATACHANNEL_WEBRTC=ON   # both off by default; the second is for --webrtc
 cmake --build build --config Release --target VASDK_Car
 ./build/VASDK_CAR_APP/Release/VASDK_Car                                  # this machine's mic and speaker
 ./build/VASDK_CAR_APP/Release/VASDK_Car --webrtc --env-file .env.local   # talk from the browser, with an LLM
@@ -291,7 +291,7 @@ car_agentc try  VASDK_CAR_APP/agents/car/agent.txtpb "take me to the airport"   
 | `--config` | `config/engine.txtpb`: Whistle STT (Parakeet, Moonshine as fallbacks), [NeuTTS](../providers/neutts.md) (Pocket), snappy turn-taking that waits out a pause of 0.3 s ([`min_pause_ms`](../reference/engine-config.md#turn-taking): the closed lips in "airport" aren't the end), the LLM profiles. [`config/offline.txtpb`](#with-the-llm-on-board): the LLM on board |
 | `--agent` | `agents/car/agent.txtpb` |
 | `--env-file` | `.env` |
-| `--webrtc` | Off: the local mic and speaker. On: the dashboard's Talk button, over WebRTC |
+| `--webrtc` | Off: the local mic and speaker. On: the dashboard's Talk button, over WebRTC. Only in a build with `-DVASDK_BUILD_LIBDATACHANNEL_WEBRTC=ON` |
 | `--dashboard-port` | `8090`, on 127.0.0.1 only |
 | `--dashboard-dir` | `dashboard/`, read on each request; the panels come from `verticals/` |
 | `--debug` | Off |

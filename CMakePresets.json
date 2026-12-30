@@ -78,7 +78,7 @@
       "name": "system-deps",
       "inherits": "release",
       "displayName": "Release from installed dependencies",
-      "description": "As package managers build it (Conan, distro packages): every dependency from find_package, nothing downloaded",
+      "description": "As package managers build it (Conan, distro packages): the packages docs/building.md lists from find_package; ctrack and the providers' own libraries are still downloaded",
       "cacheVariables": { "VASDK_DEPENDENCY_SOURCE": "SYSTEM" }
     }
   ],

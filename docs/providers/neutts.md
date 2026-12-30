@@ -126,7 +126,7 @@ libneutts is built in a CMake build of its own (`ExternalProject`) as a shared l
 
 | Test | Kind | Needs | Run |
 | --- | --- | --- | --- |
-| `vasdk_neutts_synth` | unit: a sentence at 16 kHz int16 (and `neutts_test.wav`), a cancel that stops the audio, then a reply after it, a part in another voice, a part at speed 1.5, a reply over 30 s said in pieces; Japanese and a voice made from a recording when their downloads are on | the model (Japanese: `neutts_japanese`; cloning: `neutts_voice_encoder`) | `ctest --test-dir build -R vasdk_neutts_synth` |
+| `vasdk_neutts_synth` | model: a sentence at 16 kHz int16 (and `neutts_test.wav`), a cancel that stops the audio, then a reply after it, a part in another voice, a part at speed 1.5, a reply over 30 s said in pieces; Japanese and a voice made from a recording when their downloads are on | the model (Japanese: `neutts_japanese`; cloning: `neutts_voice_encoder`) | `ctest --test-dir build -R vasdk_neutts_synth` |
 | `vasdk_neutts_text_splitter` | unit: where long text is cut (sentences, clauses, spaces, unspaced CJK), within the limit, nothing lost | nothing | `ctest --test-dir build -R vasdk_neutts_text_splitter` |
 | `vasdk_neutts_icu_data` | packaging: the ICU data the Android build uses is what this build made | nothing | `ctest --test-dir build -R vasdk_neutts_icu_data` |
 | `vasdk_time_stretch` | unit: the core pace change keeps the pitch and the level, the length follows the speed | nothing | `ctest --test-dir build -R vasdk_time_stretch` |
