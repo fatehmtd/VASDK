@@ -71,7 +71,7 @@ vasdk_providers_free(providers);
 
 | Function | What it does |
 |---|---|
-| `vasdk_providers_create`, `vasdk_providers_add_all` | The providers a config can name. `vasdk_providers_add_all` is in ProviderCatalog (`VASDK_3P_IMPL`, declared in `ProviderCatalog/ProviderCatalogC.h`): link `vasdk_provider_catalog`, or load the shared `vasdk_providers` library, built beside a shared VASDK for code that loads it at run time (Python). C++ code adds its own through `vasdk_providers_registry` (`VASDK/c/vasdk_cpp.h`). |
+| `vasdk_providers_create`, `vasdk_providers_add_all` | The providers a config can name. `vasdk_providers_add_all` is in ProviderCatalog (`VASDK_3P_IMPL`, declared in `VASDK/c/vasdk_providers.h`): link `vasdk_provider_catalog`, or load the shared `vasdk_providers` library, built beside a shared VASDK for code that loads it at run time (Python). C++ code adds its own through `vasdk_providers_registry` (`VASDK/c/vasdk_cpp.h`). |
 | `vasdk_session_create(config_path, providers, agent, options_json, &error)` | The config file (`${ENV}` expanded) and an agent, or `NULL` for the LLM alone. Options: `id`, `models_dir`, `system_prompt` (`{context}` in it is `vasdk_session_set_context`'s), `format_instruction` (how the LLM's replies are formatted). The config's audio must be 16-bit mono (the default). |
 | `vasdk_session_on_event`, `vasdk_session_on_audio` | Set before `vasdk_session_start`. Events come on the session's event thread (`{"agentReply": {"text": ..., "isFinal": true}}`, `pageChanged`, `agentTurn`, ...), speech on a pipeline thread. |
 | `vasdk_session_push_audio`, `vasdk_session_inject_text`, `vasdk_session_say` | The user's audio, a user turn by text, words the assistant says. Thread-safe. |
@@ -214,7 +214,7 @@ Errors raise `vasdk.VasdkError` with VASDK's message. The garage agent's whole s
 
 **Spoken sessions from Python.** `vasdk.Providers()` adds the providers the C library has built in, and `vasdk.Session(config, providers, agent, ...)` wraps a `vasdk_session`: `on_event` (each `vasdk.Event`), `on_audio`, `tool` (LLM tools in Python), `push_audio`, `send` (a `vasdk.Command`) and its shortcuts (`inject_text`, `fire_trigger`, `set_param`, `select_choice`, `interrupt`), `set_context`, `snapshot`. [VASDK_PYTHON_APP](../apps/python.md) is a kitchen assistant built on it, with its spoken test in `ctest` (`vasdk_python_session`).
 
-**A wheel.** `python bindings/python/bundle.py out/lib` (`out/bin` on Windows), on an install prefix, copies the C library and the libraries beside it into the package, and `pip wheel bindings/python` makes `vasdk-0.1.0-py3-none-<platform>.whl`: any Python 3 on that platform, no `VASDK_LIBRARY` needed once installed ([bindings/python/README.md](../../bindings/python/README.md)).
+**A wheel.** `python bindings/python/bundle.py out/lib` (`out/bin` on Windows), on an install prefix, copies the C library and the libraries beside it into the package, and `pip wheel bindings/python` makes `vasdk-0.1.0-py3-none-<platform>.whl`: Python 3.10 or newer on that platform, no `VASDK_LIBRARY` needed once installed ([bindings/python/README.md](../../bindings/python/README.md)).
 
 ## Stability
 

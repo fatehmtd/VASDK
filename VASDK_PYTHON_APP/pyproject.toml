@@ -10,12 +10,15 @@
 name = "vasdk-kitchen"
 version = "1.0.0"
 description = "A kitchen assistant in Python on VASDK's Python binding"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = ["vasdk"]   # the binding, from bindings/python; it brings protobuf
 
 [project.optional-dependencies]
 voice = ["sounddevice>=0.4"]   # the microphone and speaker; only voice mode needs them
+
+[dependency-groups]
+test = ["pytest"]   # ctest's Python tests: uv sync --group test
 
 [tool.uv]
 package = false

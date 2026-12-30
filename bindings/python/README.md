@@ -175,11 +175,11 @@ session.start(resume=saved)                      # the message, its bytes or its
 
 Values stay Python values: `turn.lookup` and `conversation.lookup` return them, and `set_param`, `fire_trigger` and `set_context` take them (they cross as `google.protobuf.Value` and `Struct`; a whole number comes back as an `int`). Tools and entity extractors take and give dicts, because their data is JSON: the LLM writes a tool's arguments, and as a `Struct` the integer `10` would come back as `10.0`.
 
-The generated code needs the `protobuf` package at the version of VASDK's `protoc` or newer (`protoc --version`: 29.x is `protobuf>=5.29`).
+The generated code needs the `protobuf` package at the version of VASDK's `protoc` or newer (`protoc --version`: 36.2, which the build fetches when no protobuf is installed, is `protobuf>=7.36.2`; an installed 37.0 needs `protobuf>=7.37.0`).
 
 ## A wheel
 
-A wheel carries the C library, `vasdk_c`, for one platform: the C API and every provider built in. It works with any Python 3 there. `vasdk` isn't on PyPI yet ([what's left](../../docs/releasing.md#python-and-kotlin)), so build the wheel yourself:
+A wheel carries the C library, `vasdk_c`, for one platform: the C API and every provider built in. It works with Python 3.10 or newer there. `vasdk` isn't on PyPI yet ([what's left](../../docs/releasing.md#python-and-kotlin)), so build the wheel yourself:
 
 1. Build VASDK, and install it into a folder: that puts what the C library loads beside it.
 
@@ -204,7 +204,7 @@ A wheel carries the C library, `vasdk_c`, for one platform: the C API and every 
    pip install dist/vasdk-*.whl                            # or: uv pip install dist/vasdk-*.whl
    ```
 
-   [`pyproject.toml`](pyproject.toml) holds the metadata and the one dependency, `protobuf>=5.29.5`; `setup.py` only tags the wheel for its platform, since it carries a native library.
+   [`pyproject.toml`](pyproject.toml) holds the metadata and the one dependency, `protobuf>=7.36.2`; `setup.py` only tags the wheel for its platform, since it carries a native library.
 
 To remove the copied libraries from the source tree, run `python bindings/python/bundle.py --clean`.
 

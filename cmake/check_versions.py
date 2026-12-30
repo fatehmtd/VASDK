@@ -61,6 +61,17 @@ def c_api_problems():
             for path, number in numbers.items() if number != numbers[header] or number == "nothing"]
 
 
+def protobuf_problems():
+    """The Python binding needs the runtime of the protoc that generates its messages, or newer."""
+    protoc = re.search(r"VASDK_PROTOBUF_VERSION\s+([\d.]+)\)", (ROOT / "VASDK/cmake/VASDKProtobuf.cmake").read_text(encoding="utf-8"))
+    path = "bindings/python/pyproject.toml"
+    required = re.search(r'"protobuf>=([\d.]+)"', (ROOT / path).read_text(encoding="utf-8"))
+    if protoc and required and required.group(1) == "7." + protoc.group(1):
+        return []
+    return [f"{path} requires protobuf>={required.group(1) if required else '?'}, "
+            f"VASDKProtobuf.cmake fetches protoc {protoc.group(1) if protoc else '?'} (Python's 7.x of the same number)"]
+
+
 PYPROJECT_VERSION = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 
 
@@ -93,6 +104,7 @@ def main(arguments):
             problems.append(f"{path} doesn't read the VERSION file")
     problems += c_api_problems()
     problems += conan_dependency_problems()
+    problems += protobuf_problems()
     for problem in problems:
         print(problem)
     if problems:

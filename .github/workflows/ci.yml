@@ -40,7 +40,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Python packages
-        run: python -m pip install --upgrade protobuf
+        run: python -m pip install --upgrade protobuf pytest
       - name: Linux packages
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
