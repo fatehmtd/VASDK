@@ -20,10 +20,12 @@ It's optional: `-DVASDK_BUILD_KOTLIN_BINDING=ON` (off by default) registers `vas
 ```bash
 cd bindings/kotlin
 VASDK_LIBRARY=$PWD/../../build/cmake/c_library/libvasdk_c.dylib gradle test   # .so on Linux, vasdk_c.dll on Windows
-gradle jar                                                          # build/libs/vasdk-1.0.0.jar
+gradle jar                                                          # build/libs/vasdk-0.1.0.jar
 ```
 
-On Android it's the `:vasdk` AAR ([Android](../apps/android.md#the-kotlin-binding-as-an-aar)). The library is found through `VASDK_LIBRARY` (a path), the `vasdk.library` system property, or `vasdk_c` on the library path, then `VASDK` (Android: `libVASDK.so` in the AAR). The built-in providers come from the C library itself; with a shared VASDK instead, from `VASDK_PROVIDERS_LIBRARY`, the build tree beside VASDK, `vasdk_providers` on the library path, or VASDK itself.
+Java programs use the same classes: there is no separate Java API. On Android it's the `:vasdk` AAR ([Android](../apps/android.md#the-kotlin-binding-as-an-aar)). The library is found through `VASDK_LIBRARY` (a path), the `vasdk.library` system property, or `vasdk_c` on the library path, then `VASDK` (Android: `libVASDK.so` in the AAR). The built-in providers come from the C library itself; with a shared VASDK instead, from `VASDK_PROVIDERS_LIBRARY`, the build tree beside VASDK, `vasdk_providers` on the library path, or VASDK itself.
+
+The first call checks the library's C API version, and throws a `VasdkException` when it isn't the one the binding is written for: use the library and the binding of the same release. Below 1.0 a new minor version may change the Kotlin classes too ([Versions and compatibility](../integrating.md#versions-and-compatibility)).
 
 ## Agents and conversations
 
@@ -47,7 +49,7 @@ val (passed, report) = Vasdk.runTestFile(agent, "VASDK_APP/agents/garage-menu/te
 | `Registry` | `step` (params as their bytes) and `stepJson` (as JSON, for a type only the agent's own `.proto` declares), `tool`, `envelope`, `pageType` / `pageTypeJson`, `entityExtractor`, `addLanguage`. |
 | `Turn` | `text`, `lookup`, `say`, `ask`, `goTo`, `setText`, `render`, `replyText`, `flow`, `page`, `apply(StepOutcome)`. |
 | `Agent` | `load(path)`, `parse(text)`, `protoFiles()`, `conversation()`. |
-| `Conversation` | `start`, `say`, `noInput`, `selectChoice`, `fireTrigger`, `checkTriggers`, `deliverQueued`, `send(ConversationInput)`, `setParam`, `lookup`, `snapshot` / `resume`, `setEntityValues`, `setContext`, `replyInterrupted`, `noInputMs`, `nextScheduledTrigger`, `triggerState` / `restoreTriggerState`, `speakers` (the enrolled voice prints, to give back with `addSpeaker`). |
+| `Conversation` | `start`, `say`, `noInput`, `selectChoice`, `fireTrigger`, `checkTriggers`, `deliverQueued`, `send(ConversationInput)`, `setParam`, `lookup`, `snapshot` / `resume`, `setEntityValues`, `setContext`, `replyInterrupted`, `noInputMs`, `nextScheduledTrigger`, `triggerState` / `restoreTriggerState`. |
 | `Vasdk` | `version`, `apiVersion` (the library's `VASDK_C_API_VERSION`), `setLogLevel`, `builtinLanguage`, `runTestFile`, `runTest(FlowTestCase)`. |
 
 Values cross as [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) JSON: tool arguments and results, `lookup`'s values, the context. `jsonOf(value)` turns Kotlin values (maps, lists, strings, numbers) into it.
@@ -69,7 +71,7 @@ Session("engine.txtpb", providers, agent, options).use { session ->
 }
 ```
 
-The config is a file's path, or an `EngineConfig` built in code (`Session(config, providers, ...)`, `Runtime(config, ...)`), each provider's settings its own message from [options.proto](../../VASDK_3P_IMPL/ProviderCatalog/proto/vasdk/providers/options.proto) packed with `toAny()`: `tts = providerSpec { id = "phonon"; options = phononOptions { temperature = 0.4f }.toAny() }`.
+The config is a file's path, or an `EngineConfig` built in code (`Session(config, providers, ...)`, `Runtime(config, ...)`), each provider's settings its own message from [options.proto](../../VASDK_3P_IMPL/ProviderCatalog/proto/vasdk/providers/options.proto) packed with `toAny()`: `tts = providerSpec { id = "pocket"; options = pocketOptions { temperature = 0.4f }.toAny() }`.
 
 `session.events` is a `SharedFlow<Event>` of the same events, for coroutines. Callbacks run on VASDK's threads: keep them quick, and hop to your own dispatcher before touching UI.
 
@@ -114,4 +116,4 @@ Each session makes its own instance from the factory, with its `Sink` (transcrip
 
 ## Tests
 
-`vasdk_kotlin` ([`bindings/kotlin/src/test/kotlin/com/vasdk/`](../../bindings/kotlin/src/test/kotlin/com/vasdk/)): the garage agent's whole suite through its step, tool and envelope written in Kotlin; a spoken session on providers and processors written in Kotlin, with no models; a runtime with a Kotlin sentence encoder and entity model; a text conversation's controls, a page type's turn, an entity extractor, a language and a test case from memory; the model store against a manifest of its own (`ModelsTest`). On Android the same tests run with `:vasdk:connectedAndroidTest`.
+`vasdk_kotlin` ([`bindings/kotlin/src/test/kotlin/com/vasdk/`](../../bindings/kotlin/src/test/kotlin/com/vasdk/)): the garage agent's whole suite through its step, tool and envelope written in Kotlin; a spoken session on providers and processors written in Kotlin, with no models; a runtime with a Kotlin sentence encoder and entity model; a text conversation's controls, a page type's turn, an entity extractor, a language and a test case from memory; the model store against a manifest of its own, and the C API version check (`ModelsTest`). On Android the same tests run with `:vasdk:connectedAndroidTest`.

@@ -8,7 +8,7 @@ project(vasdk_cpp_consumer LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(VASDK 1.0 REQUIRED COMPONENTS cpp)
+find_package(VASDK ${VASDK_VERSION_WANTED} REQUIRED COMPONENTS cpp)   # empty: any version
 message(STATUS "VASDK ${VASDK_VERSION}: C++ providers '${VASDK_CPP_PROVIDERS}', catalog ${VASDK_CPP_HAS_CATALOG}")
 
 add_executable(vasdk_cpp_consumer main.cpp)

@@ -84,7 +84,7 @@ using Shared = std::shared_ptr<Handle>;
 } // namespace detail
 
 inline std::string version() { return vasdk_version(); }
-/// The library's C API version: lower than VASDK_C_API_VERSION means this header is newer than it
+/// The library's C API version: other than VASDK_C_API_VERSION, it doesn't match this header
 inline int apiVersion() { return vasdk_c_api_version(); }
 
 /// Word and character errors of `hypothesis` against `reference`, as JSON (vasdk_score_transcript)

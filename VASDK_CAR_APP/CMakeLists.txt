@@ -59,7 +59,7 @@ if(VASDK_BUILD_TESTS)
         endif()
     endforeach()
     # A drive by voice with the app's configs, on a simulated speaker, cabin and microphone; in real time, so alone
-    if(TARGET vasdk_whistle_stt AND TARGET vasdk_phonon_tts AND TARGET vasdk_localvqe AND VASDK_BUILD_SILERO_VAD)
+    if(TARGET vasdk_whistle_stt AND TARGET vasdk_neutts AND TARGET vasdk_localvqe AND VASDK_BUILD_SILERO_VAD)
         vasdk_add_gtest(vasdk_car_by_voice LABEL integration RUN_SERIAL TIMEOUT 300
             SOURCES core/car_by_voice_test.cpp
             LIBRARIES car_core vasdk_provider_catalog

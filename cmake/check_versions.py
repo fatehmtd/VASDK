@@ -6,8 +6,9 @@
 
 The CMake projects, the Kotlin binding, the Android build and conanfile.py read VERSION themselves;
 the Python binding's pyproject.toml states it (--set writes both; a release does it with the version
-cmake/next_version.py gives). Also checks
-that conanfile.py requires the dependency versions the CMake build fetches. Standard library only.
+cmake/next_version.py gives). Also checks that the bindings are written for vasdk.h's
+VASDK_C_API_VERSION, and that conanfile.py requires the dependency versions the CMake build fetches.
+Standard library only.
 """
 
 import re
@@ -43,6 +44,34 @@ def conan_dependency_problems():
     return problems
 
 
+# The C API version: vasdk.h's, and what each binding is written for and checks when it loads the library
+C_API_VERSIONS = [
+    ("VASDK/include/VASDK/c/vasdk.h", r"^#define VASDK_C_API_VERSION (\d+)"),
+    ("bindings/python/vasdk/__init__.py", r"^_C_API_VERSION = (\d+)"),
+    ("bindings/kotlin/src/main/kotlin/com/vasdk/Native.kt", r"^internal const val cApiVersion = (\d+)"),
+]
+
+
+def c_api_problems():
+    stated = {path: re.search(pattern, (ROOT / path).read_text(encoding="utf-8"), re.MULTILINE)
+              for path, pattern in C_API_VERSIONS}
+    numbers = {path: match.group(1) if match else "nothing" for path, match in stated.items()}
+    header = C_API_VERSIONS[0][0]
+    return [f"{path} is written for C API version {number}, {header} says {numbers[header]}"
+            for path, number in numbers.items() if number != numbers[header] or number == "nothing"]
+
+
+def protobuf_problems():
+    """The Python binding needs the runtime of the protoc that generates its messages, or newer."""
+    protoc = re.search(r"VASDK_PROTOBUF_VERSION\s+([\d.]+)\)", (ROOT / "VASDK/cmake/VASDKProtobuf.cmake").read_text(encoding="utf-8"))
+    path = "bindings/python/pyproject.toml"
+    required = re.search(r'"protobuf>=([\d.]+)"', (ROOT / path).read_text(encoding="utf-8"))
+    if protoc and required and required.group(1) == "7." + protoc.group(1):
+        return []
+    return [f"{path} requires protobuf>={required.group(1) if required else '?'}, "
+            f"VASDKProtobuf.cmake fetches protoc {protoc.group(1) if protoc else '?'} (Python's 7.x of the same number)"]
+
+
 PYPROJECT_VERSION = re.compile(r'^version\s*=\s*"([^"]+)"', re.MULTILINE)
 
 
@@ -73,7 +102,9 @@ def main(arguments):
                          ("conanfile.py", '"VERSION"')]:
         if needle not in (ROOT / path).read_text(encoding="utf-8"):
             problems.append(f"{path} doesn't read the VERSION file")
+    problems += c_api_problems()
     problems += conan_dependency_problems()
+    problems += protobuf_problems()
     for problem in problems:
         print(problem)
     if problems:

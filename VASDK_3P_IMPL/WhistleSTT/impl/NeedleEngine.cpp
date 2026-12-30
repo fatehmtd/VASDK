@@ -54,6 +54,25 @@ void* findSymbol(void* library, const char* name)
 #endif
 }
 
+// The folder of the library or program this code is linked into: a C library is installed with the
+// engine beside it, where neither dlopen (macOS) nor LoadLibrary looks for a bare name.
+std::filesystem::path ownFolder()
+{
+#ifdef _WIN32
+    HMODULE module = nullptr;
+    std::wstring path(32768, L'\0');   // the longest path Windows has
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(&ownFolder), &module))
+        return {};
+    path.resize(GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size())));
+    return std::filesystem::path(path).parent_path();
+#else
+    Dl_info info{};
+    if (!dladdr(reinterpret_cast<const void*>(&ownFolder), &info) || !info.dli_fname) return {};
+    return std::filesystem::path(info.dli_fname).parent_path();
+#endif
+}
+
 std::string lastLoaderError()
 {
 #ifdef _WIN32
@@ -104,12 +123,14 @@ bool NeedleEngine::bindSymbols(const std::string& modelDir, const std::string& e
     _transcribe = &needle_transcribe;
     return true;
 #else
-    // Explicit path first, then the library next to the model, then the loader's search path.
+    // Explicit path first, then the library next to the model, then next to this library or
+    // program, then the loader's search path.
     std::vector<std::filesystem::path> candidates;
     if (!enginePath.empty()) {
         candidates.emplace_back(enginePath);
     } else {
         candidates.push_back(std::filesystem::path(modelDir) / defaultLibraryName());
+        if (const auto folder = ownFolder(); !folder.empty()) candidates.push_back(folder / defaultLibraryName());
         candidates.emplace_back(defaultLibraryName());
     }
 
@@ -136,8 +157,8 @@ bool NeedleEngine::bindSymbols(const std::string& modelDir, const std::string& e
         return true;
     }
 
-    spdlog::error("[WhistleSTT] Could not load the needle engine ({}). Re-run CMake with "
-                  "VASDK_DOWNLOAD_WHISTLE_STT_MODEL=ON or pass the library path explicitly.",
+    spdlog::error("[WhistleSTT] Could not load the needle engine ({}): put it beside the model or "
+                  "this library, or pass its path (engine_path).",
                   defaultLibraryName());
     return false;
 #endif

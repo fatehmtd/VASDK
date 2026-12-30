@@ -6,6 +6,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <any>
 #include <functional>
 #include <map>
@@ -88,21 +89,25 @@ public:
 
     /**
      * Creates `spec.id` (the first registered provider when empty), then each `spec.fallback`
-     * in order until one starts. `spec.options` apply to `spec.id`; a fallback gets its
-     * `fallback_options` entry, or its defaults.
-     * Returns nullptr with `error` listing why each candidate was skipped. `chosen`: the id that started.
+     * in order until one is created. A spec that names nothing at all (no id, options or
+     * fallback) tries every registered provider, in registration order. `spec.options` apply to
+     * `spec.id`; a fallback gets its `fallback_options` entry, or its defaults.
+     * Returns nullptr with `error` listing why each candidate was skipped. `chosen`: the id created.
+     * `after`: only the candidates after this id, for when it was created but then didn't start
+     * (many load their model only then).
      */
     template <class Interface>
     std::shared_ptr<Interface> create(const vasdk::engine::ProviderSpec& spec, const ProviderContext& context,
-                                      std::string* error = nullptr, std::string* chosen = nullptr) const {
+                                      std::string* error = nullptr, std::string* chosen = nullptr,
+                                      const std::string& after = {}) const {
         const auto* registered = find<Interface>();
-        std::vector<std::string> candidates;
-        if (!spec.id().empty()) candidates.push_back(spec.id());
-        else if (registered && !registered->empty()) candidates.push_back(registered->front().id);
-        candidates.insert(candidates.end(), spec.fallback().begin(), spec.fallback().end());
+        const auto candidates = candidatesFor(spec, ids<Interface>());
+        size_t first = 0;
+        if (!after.empty())
+            first = std::min<size_t>(std::find(candidates.begin(), candidates.end(), after) - candidates.begin() + 1, candidates.size());
 
-        std::string reasons;
-        for (size_t i = 0; i < candidates.size(); ++i) {
+        std::string reasons = after.empty() ? "" : after + ": failed to start";
+        for (size_t i = first; i < candidates.size(); ++i) {
             std::string reason;
             const Entry<Interface>* entry = nullptr;
             if (registered)
@@ -134,6 +139,17 @@ public:
     }
 
 private:
+    /** The ids to try, in order, each once: `after` in create() finds its place by id. */
+    static std::vector<std::string> candidatesFor(const vasdk::engine::ProviderSpec& spec, std::vector<std::string> registered) {
+        if (spec.id().empty() && !spec.has_options() && spec.fallback().empty()) return registered;
+        std::vector<std::string> candidates;
+        if (!spec.id().empty()) candidates.push_back(spec.id());
+        else if (!registered.empty()) candidates.push_back(registered.front());
+        for (const auto& id : spec.fallback())
+            if (std::find(candidates.begin(), candidates.end(), id) == candidates.end()) candidates.push_back(id);
+        return candidates;
+    }
+
     static google::protobuf::Any optionsFor(const vasdk::engine::ProviderSpec& spec, size_t candidate, const std::string& id) {
         if (candidate == 0) return spec.options();
         const auto found = spec.fallback_options().find(id);

@@ -14,9 +14,10 @@
       "name": "dev",
       "inherits": "base",
       "displayName": "Development",
-      "description": "The SDK, the sample apps and the tests, with the models downloaded",
+      "description": "The SDK, the sample apps and the tests, with the models downloaded; Phonon too, the second voice of the spoken tests",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "VASDK_BUILD_PHONON_TTS": "ON",
         "VASDK_BUILD_TESTS": "ON",
         "VASDK_BUILD_APPS": "ON"
       }
@@ -77,7 +78,7 @@
       "name": "system-deps",
       "inherits": "release",
       "displayName": "Release from installed dependencies",
-      "description": "As package managers build it (Conan, distro packages): every dependency from find_package, nothing downloaded",
+      "description": "As package managers build it (Conan, distro packages): the packages docs/building.md lists from find_package; ctrack and the providers' own libraries are still downloaded",
       "cacheVariables": { "VASDK_DEPENDENCY_SOURCE": "SYSTEM" }
     }
   ],

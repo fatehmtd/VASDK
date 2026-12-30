@@ -32,6 +32,9 @@ function(run)
     message(STATUS "${_output}")
 endfunction()
 
+# The version the programs ask find_package() for: this one, whatever a release raised it to
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/../../VERSION _version LIMIT_COUNT 1)
+
 file(REMOVE_RECURSE ${WORK_DIR})
 set(_platform)
 if(PLATFORM)
@@ -55,12 +58,29 @@ if(MODE STREQUAL "install")
         message(FATAL_ERROR "A plain install holds more than VASDK's C library: include/ has '${_includes}', "
                             "lib/cmake/ has '${_packages}', static libraries: '${_static_libraries}'")
     endif()
+    # Whistle loads its engine from beside the C library
+    if(WHISTLE_ENGINE_LIBRARY)
+        get_filename_component(_engine ${WHISTLE_ENGINE_LIBRARY} NAME)
+        if(NOT EXISTS ${_prefix}/lib/${_engine} AND NOT EXISTS ${_prefix}/bin/${_engine})
+            message(FATAL_ERROR "A plain install has no ${_engine}, which Whistle runs on")
+        endif()
+    endif()
     # The installed command runs from the prefix: it finds the library (rpath, or the DLLs beside it)
     find_program(_vasdk_command vasdk PATHS ${_prefix}/bin NO_DEFAULT_PATH)
     if(NOT _vasdk_command)
         message(FATAL_ERROR "A plain install has no bin/vasdk")
     endif()
     run(${_vasdk_command} version)
+    # Below 1.0 a minor release may break the C API, so another 0.x must not pass for this one; from
+    # 1.0 another major must not. 0.0 is older than every release: both rules refuse it
+    set(PACKAGE_FIND_VERSION 0.0)
+    set(PACKAGE_FIND_VERSION_MAJOR 0)
+    set(PACKAGE_FIND_VERSION_MINOR 0)
+    set(PACKAGE_FIND_VERSION_COUNT 2)
+    include(${_prefix}/lib/cmake/VASDK/VASDKConfigVersion.cmake)
+    if(PACKAGE_VERSION_COMPATIBLE)
+        message(FATAL_ERROR "VASDK ${_version} passes for find_package(VASDK 0.0): the C API may differ between them")
+    endif()
     if(PACKAGE STREQUAL "cpp")
         # The C++ libraries on top of the plain install, and their package
         run(${CMAKE_COMMAND} --install ${VASDK_BUILD_DIR} --prefix ${_prefix} --config ${CONFIG}
@@ -104,7 +124,8 @@ else()
     set(_programs vasdk_consumer vasdk_consumer_cpp)   # C, and C++ through vasdk.hpp
     get_filename_component(_source ${CMAKE_CURRENT_LIST_DIR}/c_library ABSOLUTE)
 endif()
-run(${CMAKE_COMMAND} -S ${_source} -B ${WORK_DIR}/consumer -G ${GENERATOR} ${_platform} ${_find} -DCMAKE_BUILD_TYPE=${CONFIG})
+run(${CMAKE_COMMAND} -S ${_source} -B ${WORK_DIR}/consumer -G ${GENERATOR} ${_platform} ${_find}
+    -DCMAKE_BUILD_TYPE=${CONFIG} -DVASDK_VERSION_WANTED=${_version})
 run(${CMAKE_COMMAND} --build ${WORK_DIR}/consumer --config ${CONFIG})
 
 # Windows: vasdk_copy_runtime() put vasdk_c.dll and what it loads beside the program, so no PATH

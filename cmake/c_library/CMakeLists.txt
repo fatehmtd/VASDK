@@ -1,9 +1,9 @@
 # The C library: vasdk_c, VASDK::c (docs/integrating.md). One shared library holding the C API
 # (VASDK/c/vasdk.h) and every provider this build has (VASDK/c/vasdk_providers.h), with their
 # dependencies (protobuf, abseil, spdlog, curl...) linked in and hidden: it exports the vasdk_*
-# functions and nothing else. A stable binary interface across releases of one major version
-# (VASDK_C_API_VERSION), so it is what the bindings load (Python, Kotlin, Android) and what the
-# release archives and the packages ship.
+# functions and nothing else. Its binary interface holds as long as VASDK_C_API_VERSION stays the
+# same (docs/reference/c-api.md, "Stability"), so it is what the bindings load (Python, Kotlin) and
+# what the release archives and the packages ship.
 #
 #   libvasdk_c.so.1 (Linux, Android)   libvasdk_c.1.dylib (macOS)   vasdk_c.dll + vasdk_c.lib (Windows)
 #
@@ -94,6 +94,13 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} "-DVASDK_COPY_FILES=$<TARGET_RUNTIME_DLLS:vasdk_c>;${VASDK_OPENSSL_RUNTIME_FILES}"
                 "-DVASDK_COPY_TO=$<TARGET_FILE_DIR:vasdk_c>"
                 "-DVASDK_COPY_LOCK=${CMAKE_BINARY_DIR}/CMakeFiles/vasdk_copy_runtime.lock" -P "${_vasdk_copy_script}"
+        VERBATIM)
+endif()
+
+# Whistle's engine, loaded at run time, beside the library in the build tree as once installed
+if(WHISTLE_ENGINE_LIBRARY)
+    add_custom_command(TARGET vasdk_c POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${WHISTLE_ENGINE_LIBRARY}" $<TARGET_FILE_DIR:vasdk_c>
         VERBATIM)
 endif()
 

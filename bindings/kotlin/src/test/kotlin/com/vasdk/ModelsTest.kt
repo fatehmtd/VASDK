@@ -1,6 +1,7 @@
 // The model store from Kotlin, through the C API: a manifest of its own with file:// sources (so it
 // runs offline), pulled with progress, stopped and resumed, verified, gated by its license, and the
-// models an engine config's providers load. The port of bindings/python/tests/test_models.py.
+// models an engine config's providers load. And the C API version the binding asks of its library.
+// The port of bindings/python/tests/test_models.py.
 package com.vasdk
 
 import java.io.File
@@ -15,8 +16,14 @@ class ModelsTest {
     private val millionSha256 = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"   // 1,000,000 x 'a'
 
     @Test
+    fun cApiVersionIsChecked() {
+        assertEquals(cApiVersion, Vasdk.apiVersion())
+        val refused = assertFailsWith<VasdkException> { Lib.checkCApi(cApiVersion + 1, "libother.so") }
+        assertTrue("libother.so" in refused.message!!, refused.message)
+    }
+
+    @Test
     fun modelStore() {
-        assertTrue(Vasdk.apiVersion() >= 1)
         val root = Files.createTempDirectory("vasdk_models_test").toFile()
         try {
             val abc = File(root, "abc.txt").apply { writeBytes("abc".toByteArray()) }

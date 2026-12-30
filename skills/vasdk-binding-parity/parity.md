@@ -84,7 +84,7 @@ Rules for a row:
 | `Runtime::activeSessions` | `vasdk_runtime_active_sessions` | `Runtime.active_sessions` | `Runtime.activeSessions` | |
 | `Runtime::idleProviderSets` | `vasdk_runtime_idle_provider_sets` | `Runtime.idle_provider_sets` | `Runtime.idleProviderSets` | |
 | `Runtime::config`, `Runtime::options` | — | — | — | C++ only: what the app passed in |
-| `Runtime::sentenceEncoder`, `Runtime::entityExtractor`, `Runtime::loadFallbacks`, `Runtime::acquire`, `Runtime::release`, `Runtime::configTransport`, `Runtime::createLlm` | — | — | — | C++ only: what a session asks its runtime for; bindings reach them through the engine config (webrtc, audio_input, audio_output, llm) |
+| `Runtime::sentenceEncoder`, `Runtime::entityExtractor`, `Runtime::loadFallbacks`, `Runtime::nextTranscription`, `Runtime::nextSynthesis`, `Runtime::acquire`, `Runtime::release`, `Runtime::configTransport`, `Runtime::createLlm` | — | — | — | C++ only: what a session asks its runtime for; bindings reach them through the engine config (webrtc, audio_input, audio_output, llm) |
 | `ProviderRegistry` | `vasdk_providers_create`, `vasdk_providers_add_all` | `Providers.__init__` | `Providers.addAll` | |
 | `ModelStore::defaultDirectory` | `vasdk_models_default_directory` | `Models.default_directory` | `Models.defaultDirectory` | where sessions look when models_dir is unset |
 | `ModelStore::directory` | `vasdk_models_create`, `vasdk_models_free`, `vasdk_models_directory` | `Models.__init__`, `Models.directory` | `Models`, `Models.directory` | a store over a directory, another manifest, a token, offline |

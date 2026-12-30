@@ -5,7 +5,7 @@
 #   include/VASDK/c/vasdk.hpp                                       the C API in C++, header-only
 #   bin/vasdk                                                       the command: vasdk models pull ...
 #   include/VASDK/version.h                                         VASDK_VERSION_*
-#   lib/ (bin/ on Windows)   vasdk_c, and ONNX Runtime beside it when a provider uses it
+#   lib/ (bin/ on Windows)   vasdk_c, and beside it ONNX Runtime and Whistle's engine when a provider uses them
 #   lib/cmake/VASDK/         find_package(VASDK): the target VASDK::c
 #   lib/pkgconfig/vasdk.pc   pkg-config --cflags --libs vasdk
 #   share/doc/vasdk/         LICENSE, THIRD_PARTY_NOTICES.md
@@ -65,6 +65,15 @@ if(TARGET vasdk_c)
         endif()
         install(FILES ${VASDK_ONNXRUNTIME_RUNTIME_FILES} DESTINATION ${_vasdk_runtime_dir} COMPONENT vasdk_runtime)
     endif()
+    # Whistle's engine, which the provider loads from beside the C library
+    if(WHISTLE_ENGINE_LIBRARY)
+        if(WIN32)
+            set(_vasdk_runtime_dir ${CMAKE_INSTALL_BINDIR})
+        else()
+            set(_vasdk_runtime_dir ${CMAKE_INSTALL_LIBDIR})
+        endif()
+        install(FILES ${WHISTLE_ENGINE_LIBRARY} DESTINATION ${_vasdk_runtime_dir} COMPONENT vasdk_runtime)
+    endif()
     # libneutts (NeuTTS), likewise beside it, and its text front-end's data (the provider's data_dir)
     if(TARGET neutts_runtime)
         if(WIN32)
@@ -77,7 +86,7 @@ if(TARGET vasdk_c)
             DESTINATION ${CMAKE_INSTALL_DATADIR} COMPONENT vasdk_runtime)
     endif()
     # Windows: every DLL it imports that the build knows of (OpenSSL, an installed protobuf, curl, abseil
-    # from a package manager...), beside it in bin/. Elsewhere those are system libraries, or linked in when
+    # from a package manager...), beside it in bin/. Elsewhere those are system libraries (Linux's OpenSSL), or linked in when
     # fetched (VASDK_DEPENDENCY_SOURCE FETCH, what the release archives use). A package manager
     # turns this off: it ships those DLLs in their own packages.
     option(VASDK_INSTALL_RUNTIME_DEPENDENCIES "Windows: install the DLLs vasdk_c imports beside it" ON)
@@ -295,11 +304,16 @@ if(TARGET vasdk_c OR VASDK_CPP_PACKAGE)
     configure_package_config_file(${VASDK_ROOT_DIR}/cmake/VASDKConfig.cmake.in
         ${VASDK_ROOT_BINARY_DIR}/VASDKConfig.cmake
         INSTALL_DESTINATION ${VASDK_INSTALL_CMAKEDIR})
-    # A new minor release keeps the C API's binary interface, so any 1.x satisfies find_package(VASDK 1.2).
+    # From 1.0 a new minor release keeps the C API's binary interface, so any later 1.x satisfies
+    # find_package(VASDK 1.2). Below 1.0 a minor release may break it, so 0.1 accepts 0.1.x only.
     # The C++ API makes no such promise: build it from the same source as the program.
+    set(_vasdk_compatibility SameMajorVersion)
+    if(PROJECT_VERSION_MAJOR EQUAL 0)
+        set(_vasdk_compatibility SameMinorVersion)
+    endif()
     write_basic_package_version_file(${VASDK_ROOT_BINARY_DIR}/VASDKConfigVersion.cmake
         VERSION ${PROJECT_VERSION}
-        COMPATIBILITY SameMajorVersion)
+        COMPATIBILITY ${_vasdk_compatibility})
     # With the C library's development files, or with the C++ libraries when there is no C library (VASDK_SHARED)
     set(_vasdk_config_component vasdk_development)
     set(_vasdk_config_exclude "")

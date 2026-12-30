@@ -36,13 +36,19 @@ class SimulatedRoom : public va::audio::GenericAudioSink, public va::audio::Gene
 public:
     static constexpr int sampleRate = 16000;
     static constexpr size_t blockSamples = sampleRate / 100;   // the devices' block, 10 ms
+    static constexpr size_t frameSamples = sampleRate / 10;    // the pipeline's frame, 100 ms
 
     ~SimulatedRoom() override { stop(); }
 
     void userSays(const std::vector<short>& pcm) {
         std::lock_guard<std::mutex> lock(_mutex);
+        if (userStartsAtMs >= 0)   // silence up to that place in a frame
+            _user.insert(_user.end(), (frameSamples + userStartsAtMs * sampleRate / 1000 - _recorded % frameSamples) % frameSamples, short{0});
         _user.insert(_user.end(), pcm.begin(), pcm.end());
     }
+    /// Where in the microphone's 100 ms frame the user starts to speak, in steps of 10 ms: it decides which
+    /// short silences fill a frame and count as a pause. -1: wherever it falls. Set before userSays().
+    int userStartsAtMs = -1;
     /// It spoke after `since`, and has been silent for `time`.
     bool assistantDone(std::chrono::steady_clock::time_point since, std::chrono::milliseconds time) {
         std::lock_guard<std::mutex> lock(_mutex);
@@ -142,6 +148,7 @@ private:
                     if (_answerStarted <= _userStopped && _user.empty()) _answerStarted = _lastPlayed;
                 }
                 if (_reference) _reference(reinterpret_cast<const char*>(block.data()), block.size() * sizeof(short));
+                _recorded += blockSamples;
                 for (size_t i = 0; i < blockSamples; ++i, ++at) {
                     played[at % played.size()] = block[i];
                     float heard = 0;
@@ -162,6 +169,7 @@ private:
 
     mutable std::mutex _mutex;   // guards what follows, up to the thread
     std::deque<short> _toPlay, _user, _captured;
+    size_t _recorded = 0;   // samples the microphone has taken since the start
     ReferenceCallback _reference;
     std::chrono::steady_clock::time_point _lastPlayed{}, _userStopped{}, _answerStarted{};
     va::audio::PlaybackHoldEnvelope _hold;

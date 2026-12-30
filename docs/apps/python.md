@@ -30,7 +30,7 @@ The Python packages are listed twice, once for each tool: [`pyproject.toml`](../
 | Package | Needed for | License |
 | --- | --- | --- |
 | `vasdk` (`bindings/python`) | everything | Apache 2.0 |
-| `protobuf` >= 5.29.5 | everything: VASDK's messages | BSD 3-Clause |
+| `protobuf` >= 7.36.2 | everything: VASDK's messages | BSD 3-Clause |
 | `sounddevice` >= 0.4 (PortAudio) | voice mode: the microphone and speaker | MIT |
 
 ```bash
@@ -78,7 +78,7 @@ Things to try:
 | Flag | |
 | --- | --- |
 | `--text`, `--type`, `--demo` | The mode; none: voice |
-| `--config` | `config/engine.txtpb`: Silero VAD, Whistle STT, Phonon voice, the LLM and its profiles. `config/offline.txtpb`: the LLM on this machine |
+| `--config` | `config/engine.txtpb`: Silero VAD, Whistle STT, the [NeuTTS](../providers/neutts.md) voice (PocketTTS without its model), the LLM and its profiles. `config/offline.txtpb`: the LLM on this machine |
 | `--env-file` | The `KEY=VALUE` file the config's `${...}` read |
 | `--models` | The speech models folder |
 | `--list-file` | Keep the shopping list in a JSON file |
@@ -167,10 +167,10 @@ kitchen: A cup of flour is about 127 grams.
 
 ## Testing
 
-The Python binding is optional: its tests and this app's are registered only with `-DVASDK_BUILD_PYTHON_BINDING=ON` (off by default). `ctest` then runs them with the interpreter CMake found. If that interpreter has no `protobuf`, configure warns and the tests fail. Give CMake the app's environment instead:
+The Python binding is optional: its tests and this app's are registered only with `-DVASDK_BUILD_PYTHON_BINDING=ON` (off by default). `ctest` then runs them with the interpreter CMake found. If that interpreter has no `protobuf`, configure warns and the tests fail; if it has no `pytest`, configure warns and leaves the pytest ones out. Give CMake the app's environment, with its `test` group (pip: `pip install pytest`), instead:
 
 ```bash
-uv sync --project VASDK_PYTHON_APP
+uv sync --project VASDK_PYTHON_APP --group test
 cmake -B build -S . -DVASDK_BUILD_PYTHON_BINDING=ON -DPython3_EXECUTABLE=$PWD/VASDK_PYTHON_APP/.venv/bin/python   # Windows: .venv/Scripts/python.exe
 ```
 

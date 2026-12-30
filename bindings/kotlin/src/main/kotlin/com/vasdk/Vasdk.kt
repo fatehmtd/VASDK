@@ -42,7 +42,10 @@ class VasdkException(message: String) : RuntimeException(message)
 object Vasdk {
     fun version(): String = Lib.vasdk.vasdk_version()
 
-    /** The library's C API version (VASDK_C_API_VERSION). */
+    /**
+     * The library's C API version (VASDK_C_API_VERSION). The first call into a library with another
+     * one than this binding is written for throws a VasdkException.
+     */
     fun apiVersion(): Int = Lib.vasdk.vasdk_c_api_version()
 
     /**

@@ -84,7 +84,7 @@ public:
         /// What every stage hears: audioDsp's output, written in step with ringBuffer (which the
         /// transport fills); echoCancelledRingBuffer itself without an audioDsp.
         std::shared_ptr<AudioRingBuffer> processedRingBuffer;
-        std::string sttId, ttsId;                             ///< the ids that started
+        std::string sttId, ttsId;                             ///< the ids of stt and tts
         /// The STT and TTS `fallback` providers after the ones that started, for when the network
         /// drops (loadFallbacks); null until loaded, or without one. Kept with the set once loaded.
         std::shared_ptr<audio::GenericTranscriptionProvider> sttFallback;
@@ -137,6 +137,12 @@ public:
      * models does. False, with `error` set, when neither has one that starts.
      */
     bool loadFallbacks(ProviderSet& providers, std::string* error = nullptr) const;
+    /**
+     * For Session: the set's recognizer or voice didn't start, so the config's next one takes its
+     * place in the set (ProviderRegistry::create, `after`). Null when none is left.
+     */
+    std::shared_ptr<audio::GenericTranscriptionProvider> nextTranscription(ProviderSet& providers) const;
+    std::shared_ptr<audio::GenericVoiceSynthesisProvider> nextSynthesis(ProviderSet& providers) const;
     /** For Session: a set to use until release(). */
     std::shared_ptr<ProviderSet> acquire(std::string* error);
     void release(std::shared_ptr<ProviderSet> providers);
@@ -144,6 +150,8 @@ public:
 private:
     Runtime(vasdk::engine::EngineConfig config, ProviderRegistry registry, Options options);
     std::shared_ptr<ProviderSet> createProviderSet(std::string* error) const;
+    ProviderContext inputContext(const ProviderSet& providers) const;
+    ProviderContext outputContext(const ProviderSet& providers) const;
 
     vasdk::engine::EngineConfig _config;
     ProviderRegistry _registry;

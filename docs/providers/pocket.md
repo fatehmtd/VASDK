@@ -50,7 +50,7 @@ On an x86_64 CPU without VNNI, the int8 models run in ONNX Runtime's slower, exa
 
 | Files | Source | License | Fetched by |
 | --- | --- | --- | --- |
-| *.onnx, tokenizer.model, voices.bin | [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts) | CC BY 4.0 | `VASDK_3P_IMPL/cmake/DownloadPocketTTSModels.cmake` |
+| *.onnx, tokenizer.model, voices.bin | [KevinAHM/pocket-tts-web](https://huggingface.co/spaces/KevinAHM/pocket-tts-web), converted from [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts) | CC BY 4.0 | `VASDK_3P_IMPL/cmake/DownloadPocketTTSModels.cmake` |
 
 Tokenizer: [google/sentencepiece](https://github.com/google/sentencepiece), Apache 2.0.
 
@@ -65,7 +65,7 @@ providers {
   tts {
     id: "pocket"
     options { [type.googleapis.com/vasdk.providers.PocketOptions] { voice: "jean" } }
-    fallback: "phonon"
+    fallback: "neutts"
   }
 }
 ```

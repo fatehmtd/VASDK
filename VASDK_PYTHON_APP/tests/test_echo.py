@@ -80,7 +80,7 @@ class Room:
 @pytest.fixture
 def models():
     folder = Path(os.environ.get("VASDK_TEST_MODELS_DIR", APP.parent / "build" / "VASDK_3P_IMPL" / "models"))
-    for needed in ("silero_vad.onnx", "whistle", "phonon_tts/model.q8.gguf", "localvqe.gguf"):
+    for needed in ("silero_vad.onnx", "whistle", "neutts_mini/neutts-backbone-q8_0.gguf", "localvqe.gguf"):
         if not (folder / needed).exists():
             pytest.skip(f"missing {folder / needed}")
     return folder

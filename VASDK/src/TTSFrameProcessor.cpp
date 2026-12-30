@@ -71,7 +71,15 @@ namespace va {
             }
             if (!_holdReleaseThread.joinable())
                 _holdReleaseThread = std::thread(&TTSFrameProcessor::holdReleaseLoop, this);
-            return _synthesisProvider->startVoiceSynthesisProvider();
+            while (!_synthesisProvider->startVoiceSynthesisProvider()) {
+                auto next = _nextProvider ? _nextProvider() : nullptr;
+                if (!next) return false;
+                spdlog::warn("[TTSFrameProcessor] {} failed to start; trying {}", getProviderName(), next->getName());
+                next->setVoiceSynthesisResultListener(this);
+                std::lock_guard<std::mutex> lock(_providerMutex);
+                _synthesisProvider = std::move(next);
+            }
+            return true;
         }
 
         void TTSFrameProcessor::stop() {

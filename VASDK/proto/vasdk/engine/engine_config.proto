@@ -9,7 +9,8 @@ import "google/protobuf/any.proto";
 
 // One provider choice. `id` names an entry in the ProviderRegistry ("parakeet", "soniox", ...).
 message ProviderSpec {
-  string id = 1;                       // empty: the first provider built into this binary
+  string id = 1;                       // empty: the first provider built into this binary; when nothing else
+                                       // is set here either, the next ones built if that one fails to start
   google.protobuf.Any options = 2;     // the provider's own options message, e.g. vasdk.providers.CloudOptions
   repeated string fallback = 3;        // ids tried in order when `id` is not built in or fails to start,
                                        // and switched to when the network drops (Session::setNetworkAvailable)

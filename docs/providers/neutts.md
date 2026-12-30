@@ -1,8 +1,8 @@
 # NeuTTS Mini 1
 
-*Text-to-speech provider, config id `neutts`, target `vasdk_neutts`, build flag `-DVASDK_BUILD_NEUTTS=ON`. Source: [`VASDK_3P_IMPL/NeuTTS/`](../../VASDK_3P_IMPL/NeuTTS/). Interface: [`GenericVoiceSynthesisProvider.h`](../../VASDK/include/VASDK/GenericVoiceSynthesisProvider.h).*
+*Text-to-speech provider, config id `neutts`, target `vasdk_neutts`, build flag `-DVASDK_BUILD_NEUTTS=ON` (on by default without a flavor). Source: [`VASDK_3P_IMPL/NeuTTS/`](../../VASDK_3P_IMPL/NeuTTS/). Interface: [`GenericVoiceSynthesisProvider.h`](../../VASDK/include/VASDK/GenericVoiceSynthesisProvider.h).*
 
-Neuphonic's NeuTTS Mini 1: a 37M-parameter GGUF speech model and a 10.7M-parameter decoder, run on CPU by Neuphonic's own ggml runtime (libneutts), streaming 24 kHz speech in nine languages with 22 stock voices. It is small (80 MB with the voices) and quick: first audio after about 0.05 s and a real-time factor of 0.04 on an Apple M-series CPU. libneutts spells numbers, dates, prices and symbols out by itself. Pick it for a small, fast multilingual voice. Check its license first: **commercial use is licensed only under 1 million USD of yearly revenue** (below).
+Neuphonic's NeuTTS Mini 1: a 37M-parameter GGUF speech model and a 10.7M-parameter decoder, run on CPU by Neuphonic's own ggml runtime (libneutts), streaming 24 kHz speech in nine languages with 22 stock voices. It is small (80 MB with the voices) and quick: first audio after about 0.05 s and a real-time factor of 0.04 on an Apple M-series CPU. libneutts spells numbers, dates, prices and symbols out by itself. It is the default voice of a source build and of the sample apps; without its gated model, their fallback, PocketTTS, speaks. Check its license first: **commercial use is licensed only under 1 million USD of yearly revenue** (below).
 
 ## Platforms
 
@@ -10,7 +10,8 @@ Neuphonic's NeuTTS Mini 1: a 37M-parameter GGUF speech model and a 10.7M-paramet
 | --- | --- | --- | --- |
 | yes | yes (x86-64 needs AVX2, FMA and F16C) | yes, with clang-cl | yes (Chinese needs one more file) |
 
-- **Windows:** libneutts builds only with clang-cl. With a Visual Studio generator the build asks for the ClangCL toolset (Visual Studio's "C++ Clang tools" component); with another generator it looks for `clang-cl`, and without it CMake prints `NeuTTS: not supported on Windows without clang-cl: ...` and turns the provider off.
+- **Windows:** libneutts builds only with clang-cl. With a Visual Studio generator the build uses the ClangCL toolset (Visual Studio's "C++ Clang tools" component); with another generator it looks for `clang-cl`. Without it, CMake prints `NeuTTS: not supported on Windows without clang-cl: ...` and turns the provider off.
+- **x86-64:** on a CPU without AVX2 and FMA, libneutts refuses to open the model: the provider doesn't start, and the spec's `fallback` speaks.
 - **Android:** `arm64-v8a` (a CPU with the dot product and half precision, as VASDK's other ggml engines there) and `x86_64` (AVX2). `libneutts.so` is packed into the APK. Push or download the model folder (manifest id `neutts_mini`) to the phone; its word lists stand in for `data_dir`.
   - **Chinese on Android** also needs `zh_g2p.bin` (14 MB) in the model folder: copy it from a desktop build's `neutts-runtime/share/neutts-data`. It isn't in the download, because upstream publishes it only compressed. Without it the Chinese voices don't open, and the spec's `fallback` takes over.
   - **ICU's data.** libneutts's build makes it with a program that has to run on the building machine, which a cross-build can't do. The Android build uses [`icu/icudt78l.tar.xz`](../../VASDK_3P_IMPL/NeuTTS/icu/), the same file made by a desktop build (`vasdk_neutts_icu_data` checks that they match). After a libneutts update that changes it, run `cmake -E tar cJf <repository>/VASDK_3P_IMPL/NeuTTS/icu/icudt78l.tar.xz icudt78l.dat` in `<build>/VASDK_3P_IMPL/NeuTTS/neutts-external/src/neutts_external-build/icu`.
@@ -71,7 +72,7 @@ options { [type.googleapis.com/vasdk.providers.NeuttsOptions] {
 
 Library: [neuphonic/neutts](https://github.com/neuphonic/neutts) `runtime/` (commit `4041ce56`), NeuTTS Open License 1.1, built with ggml (MIT) and ICU (Unicode license) inside it.
 
-**The NeuTTS Open License 1.1 is not an open-source license.** It grants use, change and redistribution, and it licenses **commercial use only to a licensee whose yearly revenue is under 1 million USD**. Its "Output" includes the audio. Redistributing it means shipping the license with it. A non-profit may use it for non-commercial work or research. The model files include parts of Qwen3-TTS (Apache 2.0). Read [the license](https://github.com/neuphonic/neutts/blob/main/LICENSE) before you ship it. For that reason the manifest marks the model `requires_acceptance`, and the provider is in the `full` flavor only, never `default`.
+**The NeuTTS Open License 1.1 is not an open-source license.** It grants use, change and redistribution, and it licenses **commercial use only to a licensee whose yearly revenue is under 1 million USD**. Its "Output" includes the audio. Redistributing it means shipping the license with it. A non-profit may use it for non-commercial work or research. The model files include parts of Qwen3-TTS (Apache 2.0). Read [the license](https://github.com/neuphonic/neutts/blob/main/LICENSE) before you ship it. For that reason the manifest marks the model `requires_acceptance`, and of the [flavors](../integrating.md#flavors) only `full` has the provider. A source build without a flavor has it too: `-DVASDK_BUILD_NEUTTS=OFF` or `-DVASDK_FLAVOR=default` leaves it out.
 
 **Telemetry.** libneutts built from source counts its use for a daily report to Neuphonic. VASDK builds it with the report compiled out (`NEUTTS_TELEMETRY_DEFAULT=-1`, no URL) and also opens every model with `telemetry = 0`, so nothing is sent.
 
@@ -125,7 +126,7 @@ libneutts is built in a CMake build of its own (`ExternalProject`) as a shared l
 
 | Test | Kind | Needs | Run |
 | --- | --- | --- | --- |
-| `vasdk_neutts_synth` | unit: a sentence at 16 kHz int16 (and `neutts_test.wav`), a cancel that stops the audio, then a reply after it, a part in another voice, a part at speed 1.5, a reply over 30 s said in pieces; Japanese and a voice made from a recording when their downloads are on | the model (Japanese: `neutts_japanese`; cloning: `neutts_voice_encoder`) | `ctest --test-dir build -R vasdk_neutts_synth` |
+| `vasdk_neutts_synth` | model: a sentence at 16 kHz int16 (and `neutts_test.wav`), a cancel that stops the audio, then a reply after it, a part in another voice, a part at speed 1.5, a reply over 30 s said in pieces; Japanese and a voice made from a recording when their downloads are on | the model (Japanese: `neutts_japanese`; cloning: `neutts_voice_encoder`) | `ctest --test-dir build -R vasdk_neutts_synth` |
 | `vasdk_neutts_text_splitter` | unit: where long text is cut (sentences, clauses, spaces, unspaced CJK), within the limit, nothing lost | nothing | `ctest --test-dir build -R vasdk_neutts_text_splitter` |
 | `vasdk_neutts_icu_data` | packaging: the ICU data the Android build uses is what this build made | nothing | `ctest --test-dir build -R vasdk_neutts_icu_data` |
 | `vasdk_time_stretch` | unit: the core pace change keeps the pitch and the level, the length follows the speed | nothing | `ctest --test-dir build -R vasdk_time_stretch` |

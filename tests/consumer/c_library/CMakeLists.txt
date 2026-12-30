@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(vasdk_consumer LANGUAGES C CXX)
 
-find_package(VASDK 1.0 REQUIRED COMPONENTS c)
+find_package(VASDK ${VASDK_VERSION_WANTED} REQUIRED COMPONENTS c)   # empty: any version
 
 add_executable(vasdk_consumer main.c)
 target_link_libraries(vasdk_consumer PRIVATE VASDK::c)

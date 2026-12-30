@@ -53,9 +53,9 @@ option(VASDK_BUILD_GRADIUMPP_TTS "Build GradiumPP voice synthesis provider" OFF)
 option(VASDK_BUILD_SONIOXPP_TTS "Build SonioxPP voice synthesis provider" OFF)
 option(VASDK_BUILD_SUPERTONIC_TTS "Build Supertonic TTS provider" OFF)
 option(VASDK_BUILD_POCKET_TTS "Build Pocket TTS provider (flow-matching ONNX TTS at 24 kHz)" ON)
-option(VASDK_BUILD_PHONON_TTS "Build Phonon TTS provider (flow-matching GGUF TTS at 24 kHz on ggml)" ON)
+option(VASDK_BUILD_PHONON_TTS "Build Phonon TTS provider (flow-matching GGUF TTS at 24 kHz on ggml)" OFF)
 option(VASDK_BUILD_MOSS_TTS "Build MOSS-TTS-Nano provider (multilingual autoregressive ONNX TTS at 48 kHz, ~710 MB models)" OFF)
-option(VASDK_BUILD_NEUTTS "Build NeuTTS Mini 1 provider (Neuphonic's GGUF TTS at 24 kHz on its own ggml runtime, nine languages)" OFF)
+option(VASDK_BUILD_NEUTTS "Build NeuTTS Mini 1 provider (Neuphonic's GGUF TTS at 24 kHz on its own ggml runtime, nine languages)" ON)
 
 # Echo cancellation
 if(ANDROID)   # its devices cancel echo themselves (AAudio's voice-communication mode)
@@ -120,10 +120,16 @@ if(ANDROID AND VASDK_BUILD_FFMPEG_AUDIO)
     message(WARNING "FFmpegAudio: not supported on Android: the build doesn't fetch FFmpeg for the NDK; turning VASDK_BUILD_FFMPEG_AUDIO off")
     set(VASDK_BUILD_FFMPEG_AUDIO OFF CACHE BOOL "Build FFmpeg audio file provider" FORCE)
 endif()
-if(MSVC AND VASDK_BUILD_NEUTTS AND NOT CMAKE_GENERATOR MATCHES "Visual Studio")
-    # libneutts builds only with clang-cl; a Visual Studio generator gets it as the ClangCL toolset
-    find_program(VASDK_CLANG_CL clang-cl)
-    if(NOT VASDK_CLANG_CL)
+if(MSVC AND VASDK_BUILD_NEUTTS)
+    # libneutts builds only with clang-cl; a Visual Studio generator gets it as the ClangCL toolset,
+    # which its "C++ Clang tools" component installs
+    if(CMAKE_GENERATOR MATCHES "Visual Studio")
+        file(GLOB _vasdk_clang_cl "${CMAKE_GENERATOR_INSTANCE}/MSBuild/Microsoft/VC/*/Platforms/*/PlatformToolsets/ClangCL")
+    else()
+        find_program(VASDK_CLANG_CL clang-cl)
+        set(_vasdk_clang_cl ${VASDK_CLANG_CL})
+    endif()
+    if(NOT _vasdk_clang_cl)
         message(WARNING "NeuTTS: not supported on Windows without clang-cl: libneutts builds only with it (Visual Studio's C++ Clang tools); turning VASDK_BUILD_NEUTTS off")
         set(VASDK_BUILD_NEUTTS OFF CACHE BOOL "Build NeuTTS Mini 1 provider" FORCE)
     endif()
@@ -284,6 +290,13 @@ if(VASDK_BUILD_GLADIAPP)
     fetchcontent_makeavailable(gladiapp)
 endif()
 
+# libwebsockets, once, before the cloud clients that would otherwise bring their own on mbedTLS
+if(VASDK_BUILD_DEEPGRAMPP_STT OR VASDK_BUILD_DEEPGRAMPP_TTS OR VASDK_BUILD_SONIOXPP_STT OR VASDK_BUILD_SONIOXPP_TTS
+   OR VASDK_BUILD_CARTESIAPP_STT OR VASDK_BUILD_CARTESIAPP_TTS OR VASDK_BUILD_FISHAUDIOPP_STT OR VASDK_BUILD_FISHAUDIOPP_TTS
+   OR VASDK_BUILD_GRADIUMPP_STT OR VASDK_BUILD_GRADIUMPP_TTS OR VASDK_BUILD_GLADIAPP)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FetchLibwebsockets.cmake)
+endif()
+
 # deepgrampp (Deepgram STT/TTS WebSocket client)
 if(VASDK_BUILD_DEEPGRAMPP_STT OR VASDK_BUILD_DEEPGRAMPP_TTS)
     set(DEEPGRAMPP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -346,9 +359,9 @@ endif()
 # gradiumpp (Gradium STT/TTS REST + WebSocket client)
 # NOTE: placed after cartesiapp/sonioxpp/fishaudiopp on purpose. GradiumPP's own
 # CMakeLists.txt unconditionally fetches curl/libwebsockets/spdlog/nlohmann_json
-# under the same FetchContent names those libraries use; when one of them runs
-# first, GradiumPP's fetch calls become no-ops that reuse the already-populated
-# (mbedTLS-backed) targets instead of building a second, OpenSSL-backed copy.
+# under the same FetchContent names those libraries use; when one of them (or
+# FetchLibwebsockets.cmake) runs first, GradiumPP's fetch calls become no-ops
+# that reuse the already-populated targets instead of building a second copy.
 if(VASDK_BUILD_GRADIUMPP_STT OR VASDK_BUILD_GRADIUMPP_TTS)
     set(GRADIUM_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     fetchcontent_declare(
@@ -645,10 +658,10 @@ if(VASDK_BUILD_LLAMACPP)
     add_subdirectory(LlamaCpp)
 endif()
 
-# SonioxPP's libwebsockets runs on mbedTLS with an OpenSSL-compatible wrapper (X509_new, SSL_CTX_new,
-# ...); linked beside libdatachannel, which uses OpenSSL, those names take over some of its calls
+# Where SonioxPP's libwebsockets isn't the one of FetchLibwebsockets.cmake, it runs on mbedTLS with an
+# OpenSSL-compatible wrapper (X509_new, SSL_CTX_new, ...); linked beside libdatachannel, which uses OpenSSL, those names take over some of its calls
 # and its DTLS handshake crashes. Pick one per build until SonioxPP stops exporting them.
-if(TARGET vasdk_libdatachannel_webrtc AND (TARGET vasdk_sonioxpp_stt OR TARGET vasdk_sonioxpp_tts))
+if(NOT VASDK_LIBWEBSOCKETS_ON_OPENSSL AND TARGET vasdk_libdatachannel_webrtc AND (TARGET vasdk_sonioxpp_stt OR TARGET vasdk_sonioxpp_tts))
     message(WARNING "LibDataChannelWebRtc: not usable beside SonioxPP: its libwebsockets exports OpenSSL's "
                     "X509/SSL names, which break libdatachannel's DTLS. Turn off VASDK_BUILD_SONIOXPP_STT/TTS "
                     "or VASDK_BUILD_LIBDATACHANNEL_WEBRTC.")

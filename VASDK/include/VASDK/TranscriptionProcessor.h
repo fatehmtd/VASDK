@@ -42,6 +42,11 @@ public:
      * network drops, and back. Thread-safe.
      */
     void replaceProvider(std::shared_ptr<audio::GenericTranscriptionProvider> provider);
+    /**
+     * Asked by initialize() and start() when the provider fails (its model or key is missing):
+     * another one to try, or null for none, which fails the start. Set before initialize().
+     */
+    void setNextProvider(std::function<std::shared_ptr<audio::GenericTranscriptionProvider>()> next) { _nextProvider = std::move(next); }
     /** Called, on the provider's thread, when the provider reports an error (a lost connection). */
     void setOnProviderError(std::function<void(const std::string& error)> callback) { _onProviderError = std::move(callback); }
     bool initialize() override;
@@ -138,6 +143,9 @@ private:
     std::shared_ptr<audio::GenericTranscriptionProvider> _transcriptionProvider;   // written under _providerMutex, on the pipeline thread
     mutable std::mutex _providerMutex;
     std::shared_ptr<audio::GenericTranscriptionProvider> _replacement;              // under _providerMutex
+    bool initializeProvider();
+    bool useNextProvider();   // false: none left that initializes
+    std::function<std::shared_ptr<audio::GenericTranscriptionProvider>()> _nextProvider;
     std::function<void(const std::string&)> _onProviderError;
     bool _collectingAudio{false};
     std::atomic<bool> _privateAnswer{false};   // the next answer is to a private question: its transcriptions are sensitive

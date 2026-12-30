@@ -113,7 +113,7 @@ message WhistleOptions {
   optional int32 idle_timeout_ms = 2;         // silence that ends the utterance without an end-of-speech; unset: 550
   optional int32 partial_interval_ms = 3;     // time between partials; unset: 250
   string language = 4;                        // en, de, fr, es, it, nl, pl, or auto; unset: WHISTLE_LANGUAGE, then auto
-  string engine_path = 5;                     // the engine library (desktop); unset: next to the model, then the system's search path
+  string engine_path = 5;                     // the engine library (desktop); unset: next to the model, then next to the C library, then the system's search path
   repeated string keywords = 6;               // names and jargon to favour
   optional bool word_timestamps = 7;          // word timings, which the confidence is averaged from; unset: true
   optional int32 min_new_samples_for_partial = 8;  // new audio before another partial; unset: a quarter second

@@ -59,11 +59,11 @@ session.set_context({"kitchen": {...}})  # $context.kitchen, and {context} in th
 The config can also be built in code, each provider's settings its own message (`vasdk.providers.options_pb2`):
 
 ```python
-from vasdk.providers.options_pb2 import PhononOptions
+from vasdk.providers.options_pb2 import PocketOptions
 
 config = vasdk.EngineConfig()
-config.providers.vad.id, config.providers.stt.id, config.providers.tts.id = "silero", "whistle", "phonon"
-config.providers.tts.options.Pack(PhononOptions(voice="Zoey", temperature=0.4))
+config.providers.vad.id, config.providers.stt.id, config.providers.tts.id = "silero", "whistle", "pocket"
+config.providers.tts.options.Pack(PocketOptions(temperature=0.4))
 session = vasdk.Session(config, providers, agent, models_dir="models")   # vasdk.Runtime(config, ...) too
 ```
 
@@ -130,7 +130,11 @@ session = vasdk.Session("engine.txtpb", providers, agent)   # no models_dir: the
 | `Models.pull(model_id, accept_license=False, progress=None)` | Downloads what is missing, resuming; `progress` returning `False` stops it. `accept_license` for a non-commercial or custom license |
 | `Models.verify`, `Models.remove`, `Models.status`, `Models.default_directory()` | |
 
-`vasdk.api_version()` gives the library's `VASDK_C_API_VERSION`. Test: [`tests/test_models.py`](tests/test_models.py) (`vasdk_python_models`).
+Test: [`tests/test_models.py`](tests/test_models.py) (`vasdk_python_models`).
+
+## Versions
+
+`vasdk.version()` gives the library's release, `vasdk.api_version()` its C API version (`VASDK_C_API_VERSION`). `import vasdk` compares the second with the one the binding is written for, and raises `VasdkError` when they differ: use the library and the binding of the same release. Below 1.0 a new minor version (0.2) may change this Python API, a patch (0.1.1) doesn't ([Versions and compatibility](../../docs/integrating.md#versions-and-compatibility)).
 
 ## Messages
 
@@ -171,30 +175,36 @@ session.start(resume=saved)                      # the message, its bytes or its
 
 Values stay Python values: `turn.lookup` and `conversation.lookup` return them, and `set_param`, `fire_trigger` and `set_context` take them (they cross as `google.protobuf.Value` and `Struct`; a whole number comes back as an `int`). Tools and entity extractors take and give dicts, because their data is JSON: the LLM writes a tool's arguments, and as a `Struct` the integer `10` would come back as `10.0`.
 
-The generated code needs the `protobuf` package at the version of VASDK's `protoc` or newer (`protoc --version`: 29.x is `protobuf>=5.29`).
+The generated code needs the `protobuf` package at the version of VASDK's `protoc` or newer (`protoc --version`: 36.2, which the build fetches when no protobuf is installed, is `protobuf>=7.36.2`; an installed 37.0 needs `protobuf>=7.37.0`).
 
 ## A wheel
 
-A wheel carries the C library, `vasdk_c`, for one platform: the C API and every provider built in. It works with any Python 3 there.
+A wheel carries the C library, `vasdk_c`, for one platform: the C API and every provider built in. It works with Python 3.10 or newer there. `vasdk` isn't on PyPI yet ([what's left](../../docs/releasing.md#python-and-kotlin)), so build the wheel yourself:
 
-1. Build VASDK. Every build makes the C library (`build/cmake/c_library/`).
+1. Build VASDK, and install it into a folder: that puts what the C library loads beside it.
+
+   ```sh
+   cmake --install build --prefix out
+   ```
+
 2. Bundle the library and the libraries beside it into the package:
 
    ```sh
-   python bindings/python/bundle.py build/cmake/c_library/Release    # the folder with vasdk_c.dll or libvasdk_c.so
+   export VASDK_PYTHON_PROTOS=$PWD/build/bindings/python/vasdk    # the generated messages, which an install leaves out
+   python bindings/python/bundle.py out/lib                       # Windows: out/bin
    ```
 
-   This copies the C library and what it loads: ONNX Runtime, and, on Windows, any installed DLL it imports (protobuf, abseil, curl when they come from a package manager). It copies the generated messages too (`engine/`, `flow/`, `goal/`, `nlu/`, `providers/`), and the wheel depends on `protobuf`. The models stay outside the wheel (`Session(models_dir=...)`).
+   This copies the C library and what it loads: ONNX Runtime, Whistle's engine, and, on Windows, any installed DLL it imports (protobuf, abseil, curl when they come from a package manager). It copies the generated messages too (`engine/`, `flow/`, `goal/`, `nlu/`, `providers/`), and the wheel depends on `protobuf`. The models stay outside the wheel (`Session(models_dir=...)`).
 
 3. Build and install the wheel, with uv or pip:
 
    ```sh
-   uv build bindings/python --out-dir dist                 # dist/vasdk-1.0.0-py3-none-<platform>.whl and the sdist
+   uv build bindings/python --out-dir dist                 # dist/vasdk-0.1.0-py3-none-<platform>.whl and the sdist
    pip wheel bindings/python -w dist                       # the same wheel, with pip
    pip install dist/vasdk-*.whl                            # or: uv pip install dist/vasdk-*.whl
    ```
 
-   [`pyproject.toml`](pyproject.toml) holds the metadata and the one dependency, `protobuf>=5.29.5`; `setup.py` only tags the wheel for its platform, since it carries a native library.
+   [`pyproject.toml`](pyproject.toml) holds the metadata and the one dependency, `protobuf>=7.36.2`; `setup.py` only tags the wheel for its platform, since it carries a native library.
 
 To remove the copied libraries from the source tree, run `python bindings/python/bundle.py --clean`.
 

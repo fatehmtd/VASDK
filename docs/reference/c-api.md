@@ -71,7 +71,7 @@ vasdk_providers_free(providers);
 
 | Function | What it does |
 |---|---|
-| `vasdk_providers_create`, `vasdk_providers_add_all` | The providers a config can name. `vasdk_providers_add_all` is in ProviderCatalog (`VASDK_3P_IMPL`, declared in `ProviderCatalog/ProviderCatalogC.h`): link `vasdk_provider_catalog`, or load the shared `vasdk_providers` library, built beside a shared VASDK for code that loads it at run time (Python). C++ code adds its own through `vasdk_providers_registry` (`VASDK/c/vasdk_cpp.h`). |
+| `vasdk_providers_create`, `vasdk_providers_add_all` | The providers a config can name. `vasdk_providers_add_all` is in ProviderCatalog (`VASDK_3P_IMPL`, declared in `VASDK/c/vasdk_providers.h`): link `vasdk_provider_catalog`, or load the shared `vasdk_providers` library, built beside a shared VASDK for code that loads it at run time (Python). C++ code adds its own through `vasdk_providers_registry` (`VASDK/c/vasdk_cpp.h`). |
 | `vasdk_session_create(config_path, providers, agent, options_json, &error)` | The config file (`${ENV}` expanded) and an agent, or `NULL` for the LLM alone. Options: `id`, `models_dir`, `system_prompt` (`{context}` in it is `vasdk_session_set_context`'s), `format_instruction` (how the LLM's replies are formatted). The config's audio must be 16-bit mono (the default). |
 | `vasdk_session_on_event`, `vasdk_session_on_audio` | Set before `vasdk_session_start`. Events come on the session's event thread (`{"agentReply": {"text": ..., "isFinal": true}}`, `pageChanged`, `agentTurn`, ...), speech on a pipeline thread. |
 | `vasdk_session_push_audio`, `vasdk_session_inject_text`, `vasdk_session_say` | The user's audio, a user turn by text, words the assistant says. Thread-safe. |
@@ -98,7 +98,7 @@ Everything a C++ `Session` does, a C session does too ([binding parity](../../sk
 | Queries | `vasdk_session_describe`, `_using_fallbacks`, `_next_scheduled_trigger_ms` (for an alarm that wakes the app), `_trigger_state` and `_restore_trigger_state`, `_speakers_message` (the enrolled voice prints, a `vasdk.engine.VoicePrints`, to keep and give back with `add_speaker`). |
 | Context | `vasdk_session_set_context` (state the app pushes) and `vasdk_session_on_context` (a callback asked each time the agent or the LLM reads it; its keys win). |
 | Processors | `vasdk_session_add_audio_processor` at `VASDK_SLOT_AFTER_INPUT` (the microphone's audio, to read) or `VASDK_SLOT_BEFORE_OUTPUT` (the reply's audio, changed in place); `vasdk_session_add_text_processor` at `VASDK_SLOT_AFTER_TRANSCRIPTION` or `VASDK_SLOT_BEFORE_SYNTHESIS` (set new text, or `""` to drop it). Before `vasdk_session_start`. |
-| Runtime | `vasdk_runtime_create(config, providers, models_dir, max_sessions)` (or `vasdk_runtime_create_config` with a config built in code), then `vasdk_runtime_session_create` per conversation: models load once per session running at the same time, as a call center needs. `vasdk_runtime_active_sessions`, `_idle_provider_sets`. |
+| Runtime | `vasdk_runtime_create(config, providers, models_dir, max_sessions)` (or `vasdk_runtime_create_config` with a config built in code), then `vasdk_runtime_session_create` per conversation: models load once per session running at the same time, as a call center needs. `vasdk_runtime_active_sessions`, `_idle_provider_sets`. `vasdk_runtime_free`, after every session made from it is freed. |
 | Device audio | No call: `providers { audio_input { id: "miniaudio" } audio_output { id: "miniaudio" } }` in the engine config ([`aaudio`](../providers/aaudio.md) on Android) and the session opens the microphone and speaker itself. |
 
 ## Providers written in the app
@@ -214,15 +214,18 @@ Errors raise `vasdk.VasdkError` with VASDK's message. The garage agent's whole s
 
 **Spoken sessions from Python.** `vasdk.Providers()` adds the providers the C library has built in, and `vasdk.Session(config, providers, agent, ...)` wraps a `vasdk_session`: `on_event` (each `vasdk.Event`), `on_audio`, `tool` (LLM tools in Python), `push_audio`, `send` (a `vasdk.Command`) and its shortcuts (`inject_text`, `fire_trigger`, `set_param`, `select_choice`, `interrupt`), `set_context`, `snapshot`. [VASDK_PYTHON_APP](../apps/python.md) is a kitchen assistant built on it, with its spoken test in `ctest` (`vasdk_python_session`).
 
-**A wheel.** `python bindings/python/bundle.py build/cmake/c_library/Release` copies the C library and the libraries beside it into the package, and `pip wheel bindings/python` makes `vasdk-1.0.0-py3-none-<platform>.whl`: any Python 3 on that platform, no `VASDK_LIBRARY` needed once installed ([bindings/python/README.md](../../bindings/python/README.md)).
+**A wheel.** `python bindings/python/bundle.py out/lib` (`out/bin` on Windows), on an install prefix, copies the C library and the libraries beside it into the package, and `pip wheel bindings/python` makes `vasdk-0.1.0-py3-none-<platform>.whl`: Python 3.10 or newer on that platform, no `VASDK_LIBRARY` needed once installed ([bindings/python/README.md](../../bindings/python/README.md)).
 
 ## Stability
 
-The C API is VASDK's stable binary interface, the one the C library exports and every binding and package is built on:
+The C API is the binary interface the C library exports, and what the Python and Kotlin bindings and the packages are built on. Its rules differ before and after 1.0:
 
-- **Within a major version it only grows.** A release adds functions, enum values and fields at the end of a struct a caller doesn't allocate. It never changes or removes a function, and never changes a type's layout. A program built against 1.2 runs with any later 1.x library.
-- **`VASDK_C_API_VERSION`** in `vasdk.h` counts the breaking changes, and is the library's soname: `libvasdk_c.so.1`, `libvasdk_c.1.dylib`. It rises only with a new major version. `vasdk_c_api_version()` gives the loaded library's, for a program that loads it at run time; `vasdk_version()` gives the release (`VASDK_VERSION_STRING` in `<VASDK/version.h>` at compile time).
-- **Only `vasdk_*` is exported.** `VASDK_C_API` (`vasdk_c_export.h`) marks the functions. On Linux and Android a linker version script hides everything else, and on macOS an exported symbols list does. On Windows only marked functions are exported. The static libraries inside (protobuf, abseil, spdlog, the providers) stay private, so they never clash with another copy in the program.
+- **Below 1.0, a minor release may break it.** 0.2.0 may change or remove a function of 0.1.0; 0.1.1 may not. A program built against 0.1.0 runs with any 0.1.x library.
+- **From 1.0, only a major release may.** A program built against 1.2 runs with any later 1.x library.
+- **A release that doesn't break it only adds:** functions, enum values, and fields at the end of a struct a caller doesn't allocate.
+- **`VASDK_C_API_VERSION`** in `vasdk.h` counts the breaking changes to the C API, and is the library's soname: `libvasdk_c.so.1`, `libvasdk_c.1.dylib`. It rises with a release that breaks the C API and with no other, so it doesn't follow the major version: 0.1.0 has C API version 1.
+- **At run time:** `vasdk_c_api_version()` gives the loaded library's number, for a program that loads it at run time; `vasdk_version()` gives the release (`VASDK_VERSION_STRING` in `<VASDK/version.h>` at compile time). The Python and Kotlin bindings compare the number when they load the library, and refuse another one.
+- **Only `vasdk_*` is exported.** `VASDK_C_API` (`vasdk_c_export.h`) marks the functions. On Linux a linker version script hides everything else, and on macOS an exported symbols list does. On Windows only marked functions are exported. The static libraries inside (protobuf, abseil, spdlog, the providers) stay private, so they never clash with another copy in the program.
 - **`vasdk_cpp.h` is not part of it.** It hands out C++ types and holds only for code built from the same source.
 
-To add to the C API: add a function, never change one; give it `VASDK_C_API`; and bring the bindings level ([vasdk-bindings](../../skills/vasdk-bindings/SKILL.md)).
+A change that can't avoid a break is marked `feat!:` and raises the number ([Releasing, The version](../releasing.md#the-version)). To add to the C API: add a function rather than change one; give it `VASDK_C_API`; and bring the bindings level ([vasdk-bindings](../../skills/vasdk-bindings/SKILL.md)).

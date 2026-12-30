@@ -46,27 +46,30 @@ The project is young and moving fast, with no tagged releases yet; see [what's m
 
 ## Use it in your project
 
-VASDK ships as a C library, `vasdk_c`. It is one shared library with the stable [C API](docs/reference/c-api.md) and the providers built in, and exports nothing else. The full C++ API comes from source, or from an install built against installed dependencies (`find_package(VASDK COMPONENTS cpp)`). [Using VASDK in your project](docs/integrating.md) covers each path: targets, flavors, options and packages.
+VASDK ships as a C library, `vasdk_c`. It is one shared library with the [C API](docs/reference/c-api.md) and the providers built in, and exports nothing else ([what a new version may change](docs/reference/c-api.md#stability)). The full C++ API comes from source, or from an install built against installed dependencies (`find_package(VASDK COMPONENTS cpp)`). [Using VASDK in your project](docs/integrating.md) covers each path: targets, flavors, options and packages.
 
 ```cmake
 # From source: the C++ API (VASDK::VASDK, VASDK::providers) or the C library (VASDK::c)
 include(FetchContent)
 FetchContent_Declare(VASDK GIT_REPOSITORY https://github.com/fatehmtd/VASDK.git GIT_TAG master)
+set(VASDK_FLAVOR default)   # permissive licenses only; without it, NeuTTS and its license too
 FetchContent_MakeAvailable(VASDK)
 target_link_libraries(my_app PRIVATE VASDK::VASDK VASDK::providers)
 
 # Installed (cmake --install, a release archive): the C library
-find_package(VASDK 1.0 REQUIRED)
+find_package(VASDK REQUIRED)
 target_link_libraries(my_app PRIVATE VASDK::c)
 ```
 
-pkg-config (`pkg-config --cflags --libs vasdk`) works too, and C++ programs on the prebuilt library use the header-only `<VASDK/c/vasdk.hpp>`. Conan builds it with [the recipe in the repository](docs/integrating.md#conan). Release archives, Homebrew, PyPI and Maven Central (`com.vasdk`) are on the way ([Packages](docs/integrating.md#packages)).
+pkg-config (`pkg-config --cflags --libs vasdk`) works too, and C++ programs on the prebuilt library use the header-only `<VASDK/c/vasdk.hpp>`. Conan builds it with [the recipe in the repository](docs/integrating.md#conan). From 0.1.0, the first release, each one ships the C library as archives per platform and flavor on [GitHub](https://github.com/fatehmtd/VASDK/releases) ([Release archives](docs/integrating.md#release-archives)); Homebrew, PyPI and Maven Central (`com.vasdk`) are on the way ([Packages](docs/integrating.md#packages)).
 
 No package ships model files. The `vasdk` command installed with the library downloads them, checks their SHA-256 and puts them where sessions look ([Models](docs/models.md)):
 
 ```bash
 vasdk models pull --config engine.txtpb     # what the config's providers load
 ```
+
+A config that names NeuTTS, as the sample apps' do, needs its license accepted: accept the terms on its [model page](https://huggingface.co/neuphonic/neutts-mini-1), set `HF_TOKEN` and add `--accept-license`. Without them `pull` still downloads the other models, and exits with an error.
 
 ## Quick start
 
@@ -79,7 +82,7 @@ cmake -B build -S . -DVASDK_BUILD_APPS=ON      # the SDK alone without the flag;
 cmake --build build --config Release
 ```
 
-Phonon, the default voice, is gated on HuggingFace: before you configure, export `HF_TOKEN` after accepting the [model terms](https://huggingface.co/gradium/phonon-40m-multilingual), or pass `-DPHONON_TTS_MODEL=phonon_tts_en` for the public English-only model.
+[NeuTTS](docs/providers/neutts.md), the default voice, is gated on Hugging Face: before you configure, accept the [model's terms](https://huggingface.co/neuphonic/neutts-mini-1) and export `HF_TOKEN`. Without it, [PocketTTS](docs/providers/pocket.md) speaks instead. **NeuTTS's license allows commercial use only under 1 million USD of yearly revenue**, its audio included. To build without it, pass `-DVASDK_BUILD_NEUTTS=OFF`.
 
 Then give it an LLM to talk to and run it:
 
@@ -121,7 +124,7 @@ flowchart LR
         Turn["Turn detection<br/><i>turn-1-mini, SmartTurn v3</i>"]
         STT["STT processor<br/><i>Whistle · Parakeet · Cohere Transcribe<br/>Moonshine · Whisper.cpp · Gradium · Deepgram</i>"]
         LLM["LLM + Tool dispatch<br/><i>llama.cpp · OpenAI · Anthropic</i>"]
-        TTS["TTS processor<br/><i>PocketTTS · Phonon · MOSS-TTS-Nano<br/>Gradium · Deepgram</i>"]
+        TTS["TTS processor<br/><i>NeuTTS · PocketTTS · Phonon<br/>Gradium · Deepgram</i>"]
         TOut["Transport output<br/>speaker/ws/file"]
 
         TIn -->|AudioFrame| VAD
@@ -166,7 +169,7 @@ Swapping a provider never touches processor or pipeline code. Read the reference
 | File / batch audio | [FFmpeg-backed file transport](docs/providers/ffmpeg.md) (not on Android) | - |
 | WebRTC (browser calls) | [libdatachannel + Opus](docs/providers/webrtc.md) | - |
 
-On by default: MiniAudio, Silero VAD, turn-1-mini, SmartTurn v3, pyannote, LipSyncNet, HeadAudio, MiniLM, Whistle, PocketTTS, Phonon, LocalVQE (not on Android), RNNoise and VizAnim. Each name links to the provider's own page. The [provider catalog](docs/provider-catalog.md) covers how apps pick between them, each provider's options and models, and every source and license. To write one, follow the [provider checklist](docs/reference/providers.md#writing-a-new-provider-the-checklist).
+On by default: MiniAudio, Silero VAD, turn-1-mini, SmartTurn v3, pyannote, LipSyncNet, HeadAudio, MiniLM, Whistle, NeuTTS, PocketTTS, LocalVQE (not on Android), RNNoise and VizAnim. Each name links to the provider's own page. The [provider catalog](docs/provider-catalog.md) covers how apps pick between them, each provider's options and models, and every source and license. To write one, follow the [provider checklist](docs/reference/providers.md#writing-a-new-provider-the-checklist).
 
 ## Documentation
 
@@ -179,4 +182,4 @@ On by default: MiniAudio, Silero VAD, turn-1-mini, SmartTurn v3, pyannote, LipSy
 
 Apache License 2.0. See [LICENSE](LICENSE).
 
-The model weights the build downloads (and the two bundled in the Android app) carry their own upstream licenses, ranging from MIT to CC BY 4.0 to OpenRAIL. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every model, its source, and its license.
+The model weights the build downloads (and the three bundled in the Android app) carry their own upstream licenses. Some limit what you may do: NeuTTS, the default voice, allows commercial use only under 1 million USD of yearly revenue, and Phonon's default models none. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists every model, its source, and its license.

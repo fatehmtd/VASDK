@@ -14,8 +14,8 @@ providers {
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
 
   # Local: pocket, phonon, moss, supertonic, neutts. Cloud: gradium, soniox, deepgram, cartesia, fishaudio.
-  # neutts (VASDK_BUILD_NEUTTS, its own license: docs/providers/neutts.md); voice: NEUTTS_VOICE (default amelia, English).
-  tts { id: "neutts" fallback: ["phonon", "pocket"] }
+  # neutts has its own license (docs/providers/neutts.md); voice: NEUTTS_VOICE (default amelia, English).
+  tts { id: "neutts" fallback: ["pocket", "phonon"] }
   # Open speakers: LocalVQE takes the assistant's own voice out of the microphone.
   # ECHO_CANCELLATION=none turns it off, for headphones; a browser (--webrtc-port) cancels its own echo.
   echo_cancellation { id: "${ECHO_CANCELLATION:-localvqe}" }
@@ -25,7 +25,8 @@ providers {
   # and what finds entities: gliner (VASDK_BUILD_GLINER_NER), tagger (needs minilm) or llm.
   # sentence_encoder { id: "minilm" }
   # entity_model { id: "gliner" }
-  # End-of-turn model: turn-1-mini (English), or smartturn-v3 (any language). Without one, the VAD's silence ends the turn.
+  # End-of-turn model: turn-1-mini (English) unless another is named: smartturn-v3 for other languages.
+  # A build with neither leaves the end of the turn to the VAD's silence.
   # turn { id: "turn-1-mini" }
 
   # A cloud provider with its key from the environment:

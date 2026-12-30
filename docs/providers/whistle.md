@@ -17,7 +17,7 @@ In C++, `va::thirdparty::stt::WhistleTranscriptionOptions` (in [`WhistleTranscri
 | Field | Default | Meaning |
 | --- | --- | --- |
 | `modelPath` | `""` | Directory holding whistle.cact, or the path of a .cact file (e.g. a fine-tuned build from `needle whistle build`). DownloadWhistleSTT.cmake fills the directory. |
-| `enginePath` | `""` | Explicit path of the engine library (desktop only). Empty: next to the model, then the system search path. |
+| `enginePath` | `""` | Explicit path of the engine library (desktop only). Empty: next to the model, then next to the library or program VASDK is linked into, then the system search path. |
 | `idleTimeoutMs` | `550` | Silence after the last audio that ends the utterance when no end of speech arrives. |
 | `partialIntervalMs` | `250` | Time between two partial results. |
 | `minNewSamplesForPartial` | `4000` | New audio needed before another partial, in samples (4000: 250 ms at 16 kHz). |
@@ -47,7 +47,7 @@ The engine holds one speech model per process and isn't thread-safe, so every in
 | Files | Source | License | Fetched by |
 | --- | --- | --- | --- |
 | whistle.cact | [Cactus-Compute/whistle](https://huggingface.co/Cactus-Compute/whistle) | Apache 2.0 | `VASDK_3P_IMPL/cmake/DownloadWhistleSTT.cmake` |
-| libneedle3 (engine) | [Cactus-Compute/needle3](https://huggingface.co/Cactus-Compute/needle3), prebuilt, no source | Apache 2.0 | same |
+| libneedle3 (engine) | [Cactus-Compute/needle3](https://huggingface.co/Cactus-Compute/needle3), prebuilt, no source | Apache 2.0 | same, also with the model downloads off; on desktop it is installed beside the C library |
 
 All of them are listed in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md) and in [Providers, sources and licenses](../provider-catalog.md#sources-and-licenses). An app that ships this provider ships these licenses with it ([vasdk-app](../../skills/vasdk-app/SKILL.md#licenses-ship-with-the-app)).
 

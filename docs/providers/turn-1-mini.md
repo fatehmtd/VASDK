@@ -10,7 +10,7 @@ p99lab's turn-1-mini: a 5.4M-parameter streaming end-of-turn model that hears th
 | --- | --- | --- | --- |
 | yes | yes | yes | yes |
 
-It needs only ONNX Runtime. Like SmartTurn, it is built when its switch or the [flavor](../integrating.md#flavors) says so (`default` and `full`, not `core`). Its model downloads only when it is built and `VASDK_DOWNLOAD_MODELS` is on, and it loads only when an engine config asks for it. The Android app bundles it in `res/raw` and extracts it only when **Settings → End of turn** selects it.
+It needs only ONNX Runtime. Like SmartTurn, it is built when its switch or the [flavor](../integrating.md#flavors) says so (`default` and `full`, not `core`). Its model downloads only when it is built and `VASDK_DOWNLOAD_MODELS` is on, and it loads when an engine config names it, or names no turn model. The Android app bundles it in `res/raw` and extracts it only when **Settings → End of turn** selects it.
 
 ## Options
 

@@ -367,6 +367,7 @@ void Session::State::Builder::createTranscription() {
     _state->transcription->setStreamingMode(config().turn_taking().streaming_transcription());
     _state->transcription->setAudioDumpDirectory(config().diagnostics().stt_audio_dir());
     _state->transcription->setRingBuffer(_state->ringBuffer);
+    _state->transcription->setNextProvider([lease = &_state->lease] { return lease->runtime->nextTranscription(*lease->providers); });
 }
 
 void Session::State::Builder::createSpeakerIdentification() {
@@ -448,6 +449,7 @@ void Session::State::Builder::createTurnAssembler() {
 
 void Session::State::Builder::createSynthesis() {
     _state->synthesis = std::make_shared<pipeline::TTSFrameProcessor>(providers().tts);
+    _state->synthesis->setNextProvider([lease = &_state->lease] { return lease->runtime->nextSynthesis(*lease->providers); });
     if (_options.agent) _state->synthesis->setLanguage(_options.agent->languages().all().front());   // dates and numbers said in it
     _state->synthesis->setPlaybackFlush([transport = _options.transport] { transport->flushOutputAudio(); });
     _state->synthesis->setPlaybackHold(

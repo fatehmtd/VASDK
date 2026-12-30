@@ -247,6 +247,10 @@ if(VASDK_BUILD_TESTS)
         vasdk_label_tests(packaging vasdk_skills)
         add_test(NAME vasdk_skills_self_test COMMAND ${Python3_EXECUTABLE} ${VASDK_ROOT_DIR}/skills/check_skills.py --self-test)
         vasdk_label_tests(packaging vasdk_skills_self_test)
+        add_test(NAME vasdk_docs COMMAND ${Python3_EXECUTABLE} ${VASDK_ROOT_DIR}/docs/check_docs.py)
+        vasdk_label_tests(packaging vasdk_docs)
+        add_test(NAME vasdk_docs_self_test COMMAND ${Python3_EXECUTABLE} ${VASDK_ROOT_DIR}/docs/check_docs.py --self-test)
+        vasdk_label_tests(packaging vasdk_docs_self_test)
         add_test(NAME vasdk_thirdparty_rules COMMAND ${Python3_EXECUTABLE} ${VASDK_ROOT_DIR}/VASDK_3P_IMPL/check_rules.py)
         vasdk_label_tests(packaging vasdk_thirdparty_rules)
         add_test(NAME vasdk_thirdparty_rules_self_test COMMAND ${Python3_EXECUTABLE} ${VASDK_ROOT_DIR}/VASDK_3P_IMPL/check_rules.py --self-test)
@@ -277,8 +281,11 @@ if(VASDK_BUILD_TESTS)
             if(_vasdk_root_pytest EQUAL 0)
                 vasdk_add_pytest(vasdk_python_barge_in LABEL binding FILE ${VASDK_ROOT_DIR}/bindings/python/tests/test_barge_in.py
                                  ENVIRONMENT "${VASDK_PYTHON_TEST_ENVIRONMENT}")
+                # HTTPS and wss in the C library, where every provider's TLS is linked together
+                vasdk_add_pytest(vasdk_python_https LABEL binding FILE ${VASDK_ROOT_DIR}/bindings/python/tests/test_https.py
+                                 ENVIRONMENT "${VASDK_PYTHON_TEST_ENVIRONMENT}")
             else()
-                message(WARNING "${Python3_EXECUTABLE} has no pytest: vasdk_python_barge_in is not registered. "
+                message(WARNING "${Python3_EXECUTABLE} has no pytest: vasdk_python_barge_in and vasdk_python_https are not registered. "
                                 "Run `pip install pytest` (docs/testing.md)")
             endif()
         endif()
@@ -333,7 +340,7 @@ if(VASDK_BUILD_TESTS AND VASDK_INSTALL AND TARGET vasdk_c)
         add_test(NAME vasdk_consumer_${_mode}
                  COMMAND ${CMAKE_COMMAND} -DMODE=${_mode} -DVASDK_BUILD_DIR=${VASDK_ROOT_BINARY_DIR} -DCONFIG=$<CONFIG>
                          "-DGENERATOR=${CMAKE_GENERATOR}" "-DPLATFORM=${CMAKE_GENERATOR_PLATFORM}"
-                         -DWORK_DIR=${VASDK_ROOT_BINARY_DIR}/consumer_${_mode}
+                         -DWORK_DIR=${VASDK_ROOT_BINARY_DIR}/consumer_${_mode} "-DWHISTLE_ENGINE_LIBRARY=${WHISTLE_ENGINE_LIBRARY}"
                          -P ${VASDK_ROOT_DIR}/tests/consumer/run_consumer_test.cmake)
         vasdk_label_tests(packaging vasdk_consumer_${_mode})
         set_tests_properties(vasdk_consumer_${_mode} PROPERTIES TIMEOUT 600 RESOURCE_LOCK vasdk_consumer)

@@ -4,7 +4,7 @@
 
 The provider tests check that a model loads and answers. The evaluation checks how well it answers, on recordings of people reading, and keeps each provider at least as good as it was:
 
-- **A pinned evaluation set:** 133 clips (about 37 MB) cut from LibriSpeech and FLEURS, both CC BY 4.0, with what each says, who says it, and where the speech is. It downloads like a model, with each file's SHA-256 checked.
+- **A pinned evaluation set:** 133 clips (about 37 MB) cut from LibriSpeech and FLEURS, both CC BY 4.0, with what each says, who says it, and where the speech is. It downloads like a model, with each file's SHA-256 checked. The [lip sync set](#the-lip-sync-set) (about 19 MB) comes with it.
 - **One harness:** `vasdk_provider_eval` creates each provider through the catalog by id, as a session does, and feeds it the way the pipeline does: 16 kHz 16-bit mono in 100 ms frames.
 - **A gate:** each provider's ctest runs the smoke tier and fails when a score is worse than its baseline in [`baselines.txtpb`](../VASDK_3P_IMPL/Evaluation/baselines.txtpb) by more than its margin. A provider that isn't built, a model that's missing or a set that isn't downloaded skips the test (77).
 - **A report:** `--report <dir>` writes `report.md`, `report.json` and the synthesized speech, to compare providers or to read what each one got wrong.
@@ -36,7 +36,7 @@ ctest --test-dir build/dev -L eval --output-on-failure     # every local provide
     --models build/dev/VASDK_3P_IMPL/models --report eval-report
 ```
 
-Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_MOONSHINE=ON -DVASDK_BUILD_SUPERTONIC=ON -DVASDK_BUILD_MOSS_TTS=ON -DVASDK_BUILD_NEUTTS=ON`.
+Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_MOONSHINE_STT=ON -DVASDK_BUILD_SUPERTONIC_TTS=ON -DVASDK_BUILD_MOSS_TTS=ON -DVASDK_BUILD_PHONON_TTS=ON`.
 
 | Option | Default | What |
 | --- | --- | --- |
@@ -132,11 +132,11 @@ The full tier on Windows x64, every local provider built (`-DVASDK_BUILD_PARAKEE
 | --- | --- | --- |
 | STT | parakeet | WER 3.0% English, 7.1% French one-shot; 3.3% and 8.8% streaming; 28x faster than real time |
 | STT | cohere-transcribe | WER 2.4% English, 4.9% French one-shot; 2.4% and 4.7% streaming; about 50x faster than real time on the GPU (measured on macOS arm64) |
-| STT | moonshine | WER 3.9% English (one-shot and streaming); English only |
+| STT | moonshine | WER 3.9% English one-shot, 3.8% streaming; English only |
 | STT | whistle | WER 7.4% English, 20.6% French one-shot; 7.2% and 22.5% streaming |
-| TTS | moss, phonon, pocket, supertonic | Parakeet mishears 0.5% (MOSS) and 1.2% (the others) of the words; no silent, clipped or badly paced clip. First audio after 0.11 s (Phonon), 0.21 s (MOSS), 0.27 s (Pocket), 1.26 s (Supertonic, which synthesizes a sentence whole) |
+| TTS | moss, neutts, phonon, pocket, supertonic | Parakeet mishears 0.5% (MOSS) and 1.2% (the others; NeuTTS measured on macOS arm64) of the words; no silent, clipped or badly paced clip. First audio after 0.11 s (Phonon), 0.21 s (MOSS), 0.27 s (Pocket), 1.26 s (Supertonic, which synthesizes a sentence whole) |
 | VAD | silero | v6.3: F1 90.9% (precision 92.7%, recall 89.2%), no noise taken for speech, onset 31 ms late |
-| Turn | turn-1-mini | 85% of finished sentences end the turn at the pause, a median 0.10 s after the speech; 10% of sentences stopped mid-phrase end it before the VAD would, 5% within half a second ([its page](providers/turn-1-mini.md#evaluation): accuracy 87.5% against SmartTurn's 62.5%) |
+| Turn | turn-1-mini | 70% of finished sentences end the turn at the pause, a median 0.29 s after the speech; no sentence stopped mid-phrase ends it before the VAD would ([its page](providers/turn-1-mini.md#evaluation): accuracy 85% against SmartTurn's 62.5%) |
 | Turn | smartturn-v3 | Every finished sentence ends the turn, a median 80 ms after the speech; 75% of sentences stopped mid-phrase end it too before the VAD would, 30% within half a second |
 | Speaker | pyannote | EER 0% on 10 LibriSpeech speakers; at the processor's threshold of 0.3, 97.6% of different-speaker pairs are told apart |
 | Denoise | rnnoise | 24 dB off noise alone, but recognition does worse on what it leaves: Parakeet's WER 10.1% → 32.3% at 10 dB SNR, 26.7% → 48.1% at 5 dB, 3.0% → 4.1% on clean speech (Whistle's likewise) |

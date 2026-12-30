@@ -28,9 +28,10 @@
 
 #include "vasdk_c_export.h"
 
-/* The C API's binary interface: a release raises it only when a function changes or goes away,
- * which never happens within a major version (docs/reference/c-api.md, "Stability"). The C
- * library's soname is this number: libvasdk_c.so.1. */
+/* The C API's binary interface: raised by a release in which a function changes or goes away, and
+ * only then. Below 1.0 that takes a new minor version, from 1.0 a new major one
+ * (docs/reference/c-api.md, "Stability"). The C library's soname is this number: libvasdk_c.so.1.
+ * The bindings state the one they are written for: cmake/check_versions.py keeps them equal. */
 #define VASDK_C_API_VERSION 1
 
 #ifdef __cplusplus
@@ -55,8 +56,8 @@ typedef void (*vasdk_message_fn)(const void* data, size_t length, void* user);
 /* Frees the text and the messages VASDK returned. */
 VASDK_C_API void vasdk_free(void* text);
 VASDK_C_API const char* vasdk_version(void);
-/* The library's VASDK_C_API_VERSION: a program built against a header with a higher one needs a
- * newer library (compare it at start-up when the library is loaded at run time). */
+/* The library's VASDK_C_API_VERSION. A program that loads the library at run time compares it, before
+ * any other call, with the one it was built against: a different one is an incompatible library. */
 VASDK_C_API int vasdk_c_api_version(void);
 /* How much VASDK logs, to the console: "trace", "debug", "info" (the default), "warn", "error" or "off".
  * 0 for a level it doesn't know. */

@@ -1,5 +1,5 @@
 """The wheel holds a native library (VASDK, loaded with ctypes) but no Python extension: it's
-for one platform, and any Python 3 on it. Metadata is in pyproject.toml."""
+for one platform, and any Python 3.10 or newer on it. Metadata is in pyproject.toml."""
 
 from setuptools import setup
 from setuptools.command.bdist_wheel import bdist_wheel

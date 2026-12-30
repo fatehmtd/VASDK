@@ -16,8 +16,8 @@ struct WhistleTranscriptionOptions {
     /** Directory holding whistle.cact, or the path of a .cact file (e.g. a fine-tuned build from
      *  `needle whistle build`). DownloadWhistleSTT.cmake fills the directory. */
     std::string modelPath;
-    /** Explicit path of the engine library (desktop only). Empty: next to the model, then the
-     *  system search path. */
+    /** Explicit path of the engine library (desktop only). Empty: next to the model, then next to
+     *  the library or program VASDK is linked into, then the system search path. */
     std::string enginePath;
     /** Silence after the last audio that ends the utterance when no end of speech arrives. */
     int idleTimeoutMs = 550;
@@ -43,8 +43,8 @@ struct WhistleTranscriptionOptions {
  * for the final result at end of speech.
  *
  * Whistle runs on Cactus's prebuilt needle engine. On desktop the engine is a shared
- * library (libneedle3.dll / .so / .dylib) loaded at runtime from the model directory,
- * which DownloadWhistleSTT.cmake fills; on Android it is linked statically.
+ * library (libneedle3.dll / .so / .dylib) loaded at runtime from the model directory, which
+ * DownloadWhistleSTT.cmake fills, or from beside the C library, where it is installed; on Android it is linked statically.
  *
  * The engine holds one speech model per process and is not thread-safe: all instances
  * share it and their inference calls are serialised.

@@ -8,7 +8,7 @@
 providers {
   vad { id: "silero" }
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
-  tts { id: "phonon" fallback: ["pocket"] }
+  tts { id: "neutts" fallback: ["pocket"] }   # its own license: docs/providers/neutts.md
   # LFM2.5 1.2B is for trying it out: it makes facts up, and may say it did something without calling the tool.
   # Commands the rules know don't reach it. For real drivers, name a larger GGUF with model_path.
   llm {
@@ -21,6 +21,7 @@ providers {
 echo_cancellation { mute_first_ms: 3500 }
 turn_taking {
   preset: SNAPPY                      # short commands: answer as soon as the driver stops
+  min_pause_ms: 300                   # the closed lips in "airport" aren't the end; they can fill two 100 ms frames
   backchannel { pending_playback: DUCK commit_after_ms: 300 }
 }
 activation {
