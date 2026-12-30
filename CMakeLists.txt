@@ -281,8 +281,11 @@ if(VASDK_BUILD_TESTS)
             if(_vasdk_root_pytest EQUAL 0)
                 vasdk_add_pytest(vasdk_python_barge_in LABEL binding FILE ${VASDK_ROOT_DIR}/bindings/python/tests/test_barge_in.py
                                  ENVIRONMENT "${VASDK_PYTHON_TEST_ENVIRONMENT}")
+                # HTTPS and wss in the C library, where every provider's TLS is linked together
+                vasdk_add_pytest(vasdk_python_https LABEL binding FILE ${VASDK_ROOT_DIR}/bindings/python/tests/test_https.py
+                                 ENVIRONMENT "${VASDK_PYTHON_TEST_ENVIRONMENT}")
             else()
-                message(WARNING "${Python3_EXECUTABLE} has no pytest: vasdk_python_barge_in is not registered. "
+                message(WARNING "${Python3_EXECUTABLE} has no pytest: vasdk_python_barge_in and vasdk_python_https are not registered. "
                                 "Run `pip install pytest` (docs/testing.md)")
             endif()
         endif()

@@ -227,8 +227,10 @@ if(VASDK_METRICS_PROMETHEUS OR VASDK_ENABLE_WEBSOCKET_SERVER)
     # whose DLLs vasdk_c then imports. FindOpenSSL's targets don't name them, so they are found beside
     # its headers, then copied and installed beside vasdk_c (cmake/c_library, cmake/VASDKInstall.cmake).
     set(VASDK_OPENSSL_RUNTIME_FILES "" CACHE INTERNAL "")
+    set(VASDK_HTTPLIB_ON_OPENSSL OFF CACHE INTERNAL "")   # read by VASDK_3P_IMPL/cmake/FetchLibwebsockets.cmake
     get_target_property(_vasdk_httplib_links httplib::httplib INTERFACE_LINK_LIBRARIES)
     if(WIN32 AND _vasdk_httplib_links MATCHES "BOOL:(TRUE|ON|1)>:OpenSSL::SSL|(^|;)OpenSSL::SSL(;|$)")
+        set(VASDK_HTTPLIB_ON_OPENSSL ON CACHE INTERNAL "")
         get_filename_component(_vasdk_openssl_root "${OPENSSL_INCLUDE_DIR}" DIRECTORY)
         file(GLOB _vasdk_openssl_dlls "${_vasdk_openssl_root}/bin/libssl*.dll" "${_vasdk_openssl_root}/bin/libcrypto*.dll")
         if(_vasdk_openssl_dlls)

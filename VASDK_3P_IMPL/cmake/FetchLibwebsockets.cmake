@@ -1,15 +1,15 @@
-# libwebsockets, once, for the cloud clients on macOS and Linux, on the OpenSSL that curl and
-# cpp-httplib use there. The clients would build it on mbedTLS, with a wrapper that defines OpenSSL's own
-# function names (SSL_CTX_new, X509_free...): linked into one library, curl then calls the wrapper with
-# OpenSSL's objects and every HTTPS request crashes. They use the target `websockets` when it exists.
+# libwebsockets, once, for the cloud clients on desktop, on the OpenSSL that cpp-httplib uses there, and
+# curl too but on Windows (Schannel). The clients would build it on mbedTLS, with a wrapper that defines
+# OpenSSL's own function names (SSL_CTX_new, X509_free...): linked into one library, one of the two then
+# calls the other's functions with its own objects, and crashes. They use the target `websockets` when it exists.
 #
-# The clients' own mbedTLS build stands without OpenSSL, on Android (curl is on mbedTLS too) and on
-# Windows (curl is on Schannel, and most clients on WinHTTP).
+# The clients' own mbedTLS build stands on Android (curl is on mbedTLS too), and where nothing else in
+# the library uses OpenSSL: without one, or on Windows when cpp-httplib doesn't use it.
 #
 # Sets VASDK_LIBWEBSOCKETS_ON_OPENSSL when it built it.
 
 set(VASDK_LIBWEBSOCKETS_ON_OPENSSL OFF)
-if(WIN32 OR ANDROID OR TARGET websockets)
+if(ANDROID OR TARGET websockets OR (WIN32 AND NOT VASDK_HTTPLIB_ON_OPENSSL))
     return()
 endif()
 find_package(OpenSSL QUIET)
@@ -45,4 +45,6 @@ set(VASDK_LIBWEBSOCKETS_ON_OPENSSL ON)
 if(APPLE)
     # It loads the default above as a folder; macOS has one file
     target_compile_definitions(websockets PRIVATE SSL_CTX_load_verify_dir=SSL_CTX_load_verify_file)
+elseif(MSVC)
+    target_compile_options(websockets PRIVATE /WX-)   # it makes warnings errors, OpenSSL 3's deprecations among them
 endif()
