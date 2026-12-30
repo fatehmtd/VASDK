@@ -1,7 +1,7 @@
 /*
  * VASDK's C API: agents, conversations with them, and steps, tools and envelopes written in C
  * (or any language that calls C: Python, Rust, Go, Swift). Data crosses as protos
- * (vasdk/flow/*.proto, vasdk/engine/*.proto), never as C++ types. The *_message functions (and
+ * (the .proto files of vasdk/flow and vasdk/engine), never as C++ types. The *_message functions (and
  * vasdk_conversation_send, vasdk_session_send) take and give a proto in the vasdk_format asked
  * for: binary for a language with protobuf. The others, for C, take and give JSON. Tools and
  * entity extractors take and give JSON either way: an LLM writes their arguments.
