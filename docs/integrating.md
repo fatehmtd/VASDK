@@ -339,5 +339,5 @@ vasdk_copy_runtime(app)   # Windows: vasdk_c.dll and ONNX Runtime beside app
 | Windows x64 (MSVC) | Built by CI and the [release archives](#release-archives) | `vasdk_c.dll` exports only `VASDK_C_API` functions |
 | Linux x64, arm64 | Built by CI and the [release archives](#release-archives) | Linker version script: only `vasdk_*` exported. What the archives need is [above](#release-archives) |
 | macOS arm64, x64 | arm64 built by CI, both by the [release archives](#release-archives) | Exported symbols list: only `_vasdk_*` |
-| Android arm64-v8a, x86_64 | Through Gradle ([Android](apps/android.md)) | The AAR's `libVASDK.so`; moving it to `vasdk_c` comes with the Maven publication |
+| Android arm64-v8a, x86_64 | Through Gradle ([Android](apps/android.md)); arm64-v8a built by CI | The AAR's `libVASDK.so`; moving it to `vasdk_c` comes with the Maven publication |
 | iOS | Not supported | Needs an iOS build of the providers' dependencies (ONNX Runtime's iOS package) |

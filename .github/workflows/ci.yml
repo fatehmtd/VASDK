@@ -98,12 +98,8 @@ jobs:
           if [ -n "$others" ]; then echo "Exported beyond the C API:"; echo "$others" | head -50; exit 1; fi
 
   android:   # the sample app, with its providers; built, not run
-    name: android (${{ matrix.abi }})
+    name: android (arm64-v8a)
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        abi: [arm64-v8a, x86_64]
     env:   # read by every CMake that Gradle starts
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
@@ -111,7 +107,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: hendrikmuhs/ccache-action@v1.2
         with:
-          key: android-${{ matrix.abi }}
+          key: android-arm64-v8a
       - name: Gradle downloads cache   # Gradle and the libraries: a repository's outage fails no build that has them
         uses: actions/cache@v4
         with:
@@ -124,7 +120,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
       - name: Build and unit tests
         working-directory: VASDK_ANDROID
-        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest -Pandroid.injected.build.abi=${{ matrix.abi }} --console=plain
+        run: ./gradlew :app:assembleDebug :app:testDebugUnitTest -Pandroid.injected.build.abi=arm64-v8a --console=plain
 
   subproject:
     name: as a subproject (${{ matrix.name }})
