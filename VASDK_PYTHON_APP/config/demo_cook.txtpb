@@ -6,5 +6,9 @@
 providers {
   vad { id: "silero" }
   stt { id: "whistle" fallback: ["parakeet", "moonshine"] }
-  tts { id: "pocket" }
+  # Whistle hears PocketTTS's default voice say "Set a timer" as "said a timer"
+  tts {
+    id: "neutts" fallback: ["pocket"]
+    options { [type.googleapis.com/vasdk.providers.NeuttsOptions] { voice: "oscar" seed: 0 } }   # the same audio each time
+  }
 }
