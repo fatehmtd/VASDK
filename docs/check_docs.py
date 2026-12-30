@@ -40,7 +40,7 @@ PROTO_FIELD = re.compile(r"^\s*(?:repeated |optional )?(?:map<[^>]+>|[\w.]+) ([a
 NAMES = {
     "MINIAUDIO": "MiniAudio", "SILERO_VAD": "Silero VAD", "ENERGY_ZCR_VAD": "energy/ZCR VAD", "TURN1MINI": "turn-1-mini",
     "SMART_TURN_V3": "SmartTurn v3", "PYANNOTE_SPEAKER": "pyannote", "LIPSYNC_NET": "LipSyncNet", "HEADAUDIO": "HeadAudio",
-    "MINILM_NLU": "MiniLM", "WHISTLE_STT": "Whistle", "POCKET_TTS": "PocketTTS", "NEUTTS": "NeuTTS", "PHONON_TTS": "Phonon",
+    "MINILM_NLU": "MiniLM", "WHISTLE_STT": "Whistle", "TINYASR": "tinyasr", "POCKET_TTS": "PocketTTS", "NEUTTS": "NeuTTS", "PHONON_TTS": "Phonon",
     "LOCALVQE": "LocalVQE", "RNNOISE": "RNNoise", "VIZANIM": "VizAnim", "LLAMACPP": "llama.cpp", "WHISPERCPP": "whisper.cpp",
     "PARAKEET": "Parakeet", "COHERE_TRANSCRIBE": "Cohere Transcribe", "MOONSHINE_STT": "Moonshine",
     "SUPERTONIC_TTS": "Supertonic", "MOSS_TTS": "MOSS-TTS", "GLINER_NER": "GLiNER", "DEEPGRAMPP_STT": "Deepgram",

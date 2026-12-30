@@ -88,6 +88,8 @@ Models(directory = context.filesDir.resolve("models").path).use { models ->
 | `verify` | Hashes every file again |
 | `remove` | Deletes the model's files |
 
+**tinyasr's languages** come in 38 packs, one model each: `tinyasr` (English, Spanish, Italian, Portuguese) and `tinyasr_<pack>`, such as `tinyasr_fr_de` or `tinyasr_ja` ([the list](providers/tinyasr.md#languages-and-packs)). Their files have different names and sit side by side in `tinyasr/`. `for_config` gives `tinyasr` whatever the config's `language`, so pull another language's pack by id.
+
 ## Licenses and gated models
 
 Each model keeps its own license (the [model summary](../THIRD_PARTY_NOTICES.md#model-summary)). The store refuses two kinds of model until the caller says so:
@@ -112,6 +114,7 @@ A source build that is the top-level project downloads its enabled providers' mo
 - **Same files, same checks:** a file downloads to `<file>.part` and is renamed only once its SHA-256 matches. A file already on disk stays when its size matches and, under 32 MB, its SHA-256 too.
 - **Short outages:** a download that fails is tried again after 5 and 15 seconds. Then it warns, or stops the configure where the build needs the file.
 - **Variants share paths:** switching `-DVASDK_GLINER_MODEL=multi`, `-DMOONSHINE_MODEL_ARCH=tiny`, `-DWHISPERCPP_MODEL=ggml-base.en.bin` or `-DPHONON_TTS_MODEL=phonon_tts_en` replaces the files of the previous choice.
+- **tinyasr's packs don't share paths:** `-DTINYASR_MODELS="en-es-it-pt;fr-de"` downloads each one listed, and a pack taken off the list stays on disk.
 - **Gated and licensed models:** the token comes from `HF_TOKEN` or `hf auth login`. A model whose license needs reading first prints that license when it downloads; enabling its provider in the build is the acceptance.
 - **Another manifest:** `-DVASDK_MODEL_MANIFEST=<file>`, as `--manifest` at run time.
 

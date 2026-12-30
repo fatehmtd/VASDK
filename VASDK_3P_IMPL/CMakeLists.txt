@@ -43,6 +43,7 @@ option(VASDK_BUILD_COHERE_TRANSCRIBE "Build Cohere Transcribe STT provider (14 l
 option(VASDK_BUILD_MOONSHINE_STT "Build Moonshine STT provider" OFF)
 option(VASDK_BUILD_WHISPERCPP "Build WhisperCpp transcription provider" OFF)
 option(VASDK_BUILD_WHISTLE_STT "Build Whistle STT provider (Cactus Compute, prebuilt needle engine)" ON)
+option(VASDK_BUILD_TINYASR "Build tinyasr STT provider (73 languages in packs of 30 to 40 MB; tinyasrpp, on the CPU)" ON)
 option(VASDK_BUILD_VOZ_STT "Build Voz STT provider (Desert Ant Labs; needs a platform recognizer wrapping their SDK)" OFF)
 
 # Voice Synthesis
@@ -102,7 +103,7 @@ set(_vasdk_fetch_models ON)
 if(DEFINED VASDK_DOWNLOAD_MODELS AND NOT VASDK_DOWNLOAD_MODELS)
     set(_vasdk_fetch_models OFF)
     foreach(_switch COHERE_TRANSCRIBE_MODEL LLAMACPP_MODEL MOONSHINE_MODEL MOSS_TTS_MODELS NEUTTS_MODELS PARAKEET_MODEL PHONON_TTS_MODEL
-                    POCKET_TTS_MODELS SUPERTONIC_MODELS WHISPERCPP_MODEL WHISTLE_STT_MODEL SMARTTURN_V3_MODEL TURN1MINI_MODEL
+                    POCKET_TTS_MODELS SUPERTONIC_MODELS WHISPERCPP_MODEL WHISTLE_STT_MODEL SMARTTURN_V3_MODEL TINYASR_MODEL TURN1MINI_MODEL
                     LIPSYNC_NET_MODEL LOCALVQE_MODEL)
         set(VASDK_DOWNLOAD_${_switch} OFF)
     endforeach()
@@ -200,6 +201,10 @@ endif()
 
 if(VASDK_BUILD_WHISTLE_STT)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadWhistleSTT.cmake)
+endif()
+
+if(VASDK_BUILD_TINYASR AND NOT ANDROID)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/DownloadTinyAsrModel.cmake)
 endif()
 
 if(VASDK_BUILD_MINILM_NLU AND NOT ANDROID)
@@ -441,6 +446,20 @@ if(VASDK_BUILD_LLAMACPP OR VASDK_BUILD_COHERE_TRANSCRIBE)
     set(BUILD_SHARED_LIBS ${_vasdk_saved_shared_libs})
 endif()
 
+# tinyasrpp (tinyasr's speech recognition). Static, so that it links into the provider library.
+if(VASDK_BUILD_TINYASR)
+    set(_vasdk_saved_shared_libs ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+    fetchcontent_declare(
+        tinyasrpp
+        GIT_REPOSITORY https://github.com/fatehmtd/tiny-asr-pp.git
+        GIT_TAG        9319cb61aef26159d7e74121009676e2dc6252d5   # after v0.1.0: loads the .gz packs
+        ${VASDK_FETCH_EXCLUDE}   # its own install rules stay out of VASDK's
+    )
+    fetchcontent_makeavailable(tinyasrpp)
+    set(BUILD_SHARED_LIBS ${_vasdk_saved_shared_libs})
+endif()
+
 # whisper.cpp (local Whisper STT)
 # Pin to a specific release for reproducible builds; update as needed.
 # Force static so whisper is linked into vasdk_whispercpp rather than
@@ -572,6 +591,10 @@ endif()
 
 if(VASDK_BUILD_WHISTLE_STT)
     add_subdirectory(WhistleSTT)
+endif()
+
+if(VASDK_BUILD_TINYASR)
+    add_subdirectory(TinyASR)
 endif()
 
 if(VASDK_BUILD_VOZ_STT)

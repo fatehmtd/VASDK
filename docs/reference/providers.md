@@ -33,7 +33,7 @@ flowchart LR
     end
     subgraph Impls["implementations (VASDK_3P_IMPL - pick per build)"]
         I1["Silero · Energy+ZCR"]
-        I2["Parakeet · Cohere Transcribe · Moonshine · Whisper.cpp · Gladia · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
+        I2["Whistle · tinyasr · Parakeet · Cohere Transcribe · Moonshine · Whisper.cpp · Gladia · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
         I3["Supertonic · PocketTTS · Phonon · MOSS-TTS-Nano · NeuTTS · Soniox · Deepgram · Cartesia · Fish Audio · Gradium"]
         I9["LocalVQE"]
         I4["RNNoise"]
@@ -121,8 +121,8 @@ Return one `VADResult` per detected speech region (empty vector = silence). All 
 
 | Mode | Method | Fits |
 | --- | --- | --- |
-| Streaming | `writeAudioData(data, size)` - buffer continuously, emit partials/finals via listener | Cloud STT (Gladia, Soniox, Deepgram, Cartesia, Gradium), local streaming models (Moonshine), models with internal endpointing |
-| Batch | `writeFullAudioData(data, size)` - one complete VAD-segmented utterance in, one `TranscriptionResult` back | Local encoder-decoder models (Parakeet, Cohere Transcribe, Whisper; Moonshine supports both modes), REST-only cloud STT (Fish Audio) |
+| Streaming | `writeAudioData(data, size)` - buffer continuously, emit partials/finals via listener | Cloud STT (Gladia, Soniox, Deepgram, Cartesia, Gradium), local streaming models (Moonshine, tinyasr), models with internal endpointing |
+| Batch | `writeFullAudioData(data, size)` - one complete VAD-segmented utterance in, one `TranscriptionResult` back | Local encoder-decoder models (Parakeet, Cohere Transcribe, Whisper; Moonshine and tinyasr support both modes), REST-only cloud STT (Fish Audio) |
 
 `writeFullAudioData` **throws by default** - a provider that doesn't override it is streaming-only, and `TranscriptionFrameProcessor` must run with `setStreamingMode(true)`.
 

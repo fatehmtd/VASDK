@@ -1,6 +1,6 @@
 ---
 name: vasdk-stt
-description: Speech-to-text in VASDK - choosing and configuring an STT provider (Whistle, Parakeet, Cohere Transcribe, Moonshine, Deepgram, Soniox, Cartesia, Gradium, Fish Audio, Gladia, Voz), streaming versus batch transcription, and implementing a new GenericTranscriptionProvider. Use when working on transcription, partial results, recognition accuracy, or adding an STT backend.
+description: Speech-to-text in VASDK - choosing and configuring an STT provider (Whistle, tinyasr, Parakeet, Cohere Transcribe, Moonshine, Deepgram, Soniox, Cartesia, Gradium, Fish Audio, Gladia, Voz), streaming versus batch transcription, and implementing a new GenericTranscriptionProvider. Use when working on transcription, partial results, recognition accuracy, or adding an STT backend.
 ---
 
 # Speech-to-text
@@ -27,6 +27,7 @@ description: Speech-to-text in VASDK - choosing and configuring an STT provider 
 | `moonshine` | `VASDK_3P_IMPL/MoonshineSTT/` | local ONNX, streaming and batch | `LocalSttOptions` |
 | `parakeet` | `VASDK_3P_IMPL/Parakeet/` | local ONNX, batch | `LocalSttOptions` |
 | `cohere-transcribe` | `VASDK_3P_IMPL/CohereTranscribe/` | local GGUF on llama.cpp, batch; 14 languages | `CohereTranscribeOptions` |
+| `tinyasr` | `VASDK_3P_IMPL/TinyASR/` | local, on by default, streaming and batch; 73 languages in packs; favours the words the agent expects | `TinyAsrOptions` |
 | (code only) | `VASDK_3P_IMPL/WhisperCpp/` | local GGUF (WIP) | `WhisperCppTranscriptionOptions` |
 | (Android) | `VASDK_3P_IMPL/VozSTT/` | on-device, through JNI | Android app |
 
@@ -49,7 +50,7 @@ A recognizer's `language` must match the agent's `locale` ([languages](../../doc
 - **Two feeding modes.** Streaming: `writeAudioData()` with partials and finals through the listener. Batch: `writeFullAudioData()` gets one VAD-cut utterance. `writeFullAudioData()` throws by default, so a streaming-only provider needs the processor in streaming mode.
 - **`commitEndOfSpeech()`**: finalize now when the VAD says the utterance ended; don't wait for an idle timeout.
 - **`clearAudioBuffer()`** on barge-in: drop audio in progress, which may hold the assistant's own voice.
-- **`setContextHints(phrases)`**: the words the agent expects next. Use them if the engine can bias towards them, as Whistle does.
+- **`setContextHints(phrases)`**: the words the agent expects next. Use them if the engine can bias towards them, as Whistle and tinyasr do.
 - `languageTags` in the result, ordered by first appearance; several tags mean code-switching.
 - Listener calls come from your thread; never block inside them. Never log transcripts at `info` (`VASDK/include/VASDK/Masking.h`).
 - Cloud: honour `ca_bundle_path` (Android can't read the system store); report a dropped connection as an error, so the fallback takes over.

@@ -19,6 +19,7 @@
 - [Moonshine STT](moonshine.md): id `moonshine`
 - [Parakeet STT](parakeet.md): id `parakeet`
 - [Cohere Transcribe STT](cohere-transcribe.md): id `cohere-transcribe`
+- [tinyasr STT](tinyasr.md): id `tinyasr`
 - [Whisper.cpp STT (WIP)](whispercpp.md)
 - [Voz STT (Android)](voz.md)
 

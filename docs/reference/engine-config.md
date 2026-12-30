@@ -39,7 +39,7 @@ Inside quoted strings, `${NAME}` is replaced with the environment variable `NAME
 
 Each `ProviderSpec` has:
 
-- `id`: which provider to create. When empty, the first one built into the binary is used, in this order. VAD: `silero`. STT: `gradium`, `soniox`, `deepgram`, `cartesia`, `fishaudio`, `gladia`, `whistle`, `moonshine`, `parakeet`, `cohere-transcribe`. TTS: `gradium`, `soniox`, `neutts`, `supertonic`, `deepgram`, `cartesia`, `fishaudio`, `moss`, `phonon`, `pocket`. Turn: `turn-1-mini`, `smartturn-v3`; with no turn model built in, the VAD's silence ends the turn. A spec left empty altogether (no `options` or `fallback` either) goes on to the next ones in the list when that one can't be created, and for STT and TTS also when it doesn't start (its model or key is missing), each with a warning in the log.
+- `id`: which provider to create. When empty, the first one built into the binary is used, in this order. VAD: `silero`. STT: `gradium`, `soniox`, `deepgram`, `cartesia`, `fishaudio`, `gladia`, `whistle`, `moonshine`, `parakeet`, `cohere-transcribe`, `tinyasr`. TTS: `gradium`, `soniox`, `neutts`, `supertonic`, `deepgram`, `cartesia`, `fishaudio`, `moss`, `phonon`, `pocket`. Turn: `turn-1-mini`, `smartturn-v3`; with no turn model built in, the VAD's silence ends the turn. A spec left empty altogether (no `options` or `fallback` either) goes on to the next ones in the list when that one can't be created, and for STT and TTS also when it doesn't start (its model or key is missing), each with a warning in the log.
 - `options`: the provider's own options message, written with the `Any` syntax `[type.googleapis.com/<message>] { ... }`. Every field is optional. Unset fields fall back to the provider's environment variable (`SONIOX_API_KEY`, `PHONON_TTS_VOICE`, …), then to its default.
 
   | Message | Providers | Fields |
@@ -55,6 +55,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.MoonshineOptions` | `moonshine` | `model_dir`, `idle_timeout_ms`, `partial_interval_ms` |
   | `vasdk.providers.ParakeetOptions` | `parakeet` | `model_dir`, timings, and the decoder's tuning ([Parakeet](../providers/parakeet.md#options)) |
   | `vasdk.providers.CohereTranscribeOptions` | `cohere-transcribe` | `model_dir`, `language`, `transcript_mode`, timings, `threads`, `gpu_layers` and limits ([Cohere Transcribe](../providers/cohere-transcribe.md#options)) |
+  | `vasdk.providers.TinyAsrOptions` | `tinyasr` | `model_dir`, `language`, `keywords`, `keyword_score`, `beam`, `threads`, `low_cpu`, `silence_padding_ms`, `second_pass_max_audio_ms`, `idle_timeout_ms` ([tinyasr](../providers/tinyasr.md#options)) |
   | `vasdk.providers.VozOptions` | `voz` (the Android app's) | `idle_timeout_ms`, `partial_interval_ms`, `min_new_samples_for_partial`, `min_new_samples_for_final` |
   | `vasdk.providers.GradiumTtsOptions` | `gradium` (TTS) | `api_key`, `voice_id`, `model` |
   | `vasdk.providers.SonioxTtsOptions` | `soniox` (TTS) | `api_key`, `voice`, `ca_bundle_path`, `language` |
@@ -80,7 +81,7 @@ Each `ProviderSpec` has:
   | `vasdk.providers.HeadAudioOptions` | `headaudio` (`lip_sync`) | `silence_sensitivity`, `gate_open_db`, `gate_close_db`, `minimum_hold_ms`, `ramp_ms`, `strength` ([HeadAudio](../providers/headaudio.md#options)) |
   | `vasdk.providers.LlamaCppOptions` | `llamacpp` (`llm`) | `model_path`, `chat_format`, `context_tokens`, `max_tokens`, sampling (`temperature`, `top_p`, `top_k`, `min_p`, `repetition_penalty`), `threads`, `gpu_layers`, `batch_tokens`, `chunker`, `chunker_min_bytes`, `native_library_dir` (Android), `answer_agent` ([llama.cpp](../providers/llamacpp.md#options)) |
 
-  Each provider's page lists what every field does. The shared messages of configs written before each provider had its own, `CloudOptions` (cloud STT/TTS), `LocalSttOptions` (`whistle`, `moonshine`, `parakeet`, `cohere-transcribe`) and `LocalTtsOptions` (`supertonic`, `moss`, `phonon`, `pocket`, `neutts`), are still accepted. A config built in code (C++, [C](c-api.md), Python, Kotlin) packs the same messages.
+  Each provider's page lists what every field does. The shared messages of configs written before each provider had its own, `CloudOptions` (cloud STT/TTS), `LocalSttOptions` (`whistle`, `moonshine`, `parakeet`, `cohere-transcribe`, `tinyasr`) and `LocalTtsOptions` (`supertonic`, `moss`, `phonon`, `pocket`, `neutts`), are still accepted. A config built in code (C++, [C](c-api.md), Python, Kotlin) packs the same messages.
 
   A recognizer's or voice's `language` is the provider's own setting: set it to match the agent's `locale` ([Languages](languages.md)), which the providers don't read.
 

@@ -20,6 +20,7 @@ set(VASDK_NESTED_LICENSES_sentencepiece third_party/absl/LICENSE third_party/dar
     third_party/esaxx/LICENSE third_party/protobuf-lite/LICENSE)
 set(VASDK_NESTED_LICENSES_llamacpp vendor/hash/rotate-bits/LICENSE.md vendor/hash/sha256/LICENSE
     vendor/hash/xxhash/LICENSE vendor/wuffs/LICENSE)
+set(VASDK_NESTED_LICENSES_tinyasrpp third_party/miniz/LICENSE)
 set(VASDK_NESTED_LICENSES_libdatachannel deps/libjuice/LICENSE deps/libsrtp/LICENSE deps/usrsctp/LICENSE.md deps/plog/LICENSE)
 
 # vasdk_gather_licenses(<library> <its folder, or empty> [<nested license file>...])

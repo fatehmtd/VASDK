@@ -137,6 +137,12 @@ int main() {
     cohereTranscribe.set_language("ar");
     cohereTranscribe.set_transcript_mode(providers::CohereTranscribeOptions::CLEAN);
     cohereTranscribe.set_gpu_layers(0);
+    providers::TinyAsrOptions tinyAsr;
+    tinyAsr.set_language("en-GB");
+    tinyAsr.add_keywords("VASDK");
+    tinyAsr.set_keyword_score(1.0f);
+    tinyAsr.set_low_cpu(true);
+    tinyAsr.set_silence_padding_ms(200);
     providers::LocalSttOptions localSttShared;
     localSttShared.set_idle_timeout_ms(600);
 
@@ -151,6 +157,7 @@ int main() {
         {"moonshine", packed(moonshine), packed(localSttShared), "vasdk.providers.MoonshineOptions"},
         {"parakeet", packed(parakeet), packed(localSttShared), "vasdk.providers.ParakeetOptions"},
         {"cohere-transcribe", packed(cohereTranscribe), packed(localSttShared), "vasdk.providers.CohereTranscribeOptions"},
+        {"tinyasr", packed(tinyAsr), packed(localSttShared), "vasdk.providers.TinyAsrOptions"},
     });
 
     providers::GradiumTtsOptions gradiumTts;
