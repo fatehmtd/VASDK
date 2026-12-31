@@ -67,8 +67,10 @@ set(_vasdk_eval_runs
     "stt|parakeet|vasdk_parakeet|--mode|streaming"
     "stt|cohere-transcribe|vasdk_cohere_transcribe|--mode|oneshot"
     "stt|cohere-transcribe|vasdk_cohere_transcribe|--mode|streaming"
-    "stt|tinyasr|vasdk_tinyasr|--mode|oneshot"
-    "stt|tinyasr|vasdk_tinyasr|--mode|streaming"
+    "stt|tinyasr|vasdk_tinyasr|--mode|oneshot|--language|en-US"
+    "stt|tinyasr|vasdk_tinyasr|--mode|streaming|--language|en-US"
+    "stt|tinyasr|vasdk_tinyasr|--mode|oneshot|--language|fr-FR"     # skipped without the fr-de pack (TINYASR_MODELS)
+    "stt|tinyasr|vasdk_tinyasr|--mode|streaming|--language|fr-FR"
     "tts|pocket|vasdk_pocket_tts|"
     "tts|phonon|vasdk_phonon_tts|"
     "tts|supertonic|vasdk_supertonic_tts|"
@@ -94,8 +96,11 @@ foreach(_run IN LISTS _vasdk_eval_runs)
     set(_name "vasdk_eval_${_stage}_${_provider}")
     if(_count GREATER 3)
         list(SUBLIST _fields 3 -1 _extra)
-        list(GET _extra -1 _mode)
-        string(APPEND _name "_${_mode}")
+        foreach(_value IN LISTS _extra)
+            if(NOT _value MATCHES "^--")
+                string(APPEND _name "_${_value}")
+            endif()
+        endforeach()
     endif()
     string(REPLACE "-" "_" _name "${_name}")
     if(NOT TARGET ${_target})

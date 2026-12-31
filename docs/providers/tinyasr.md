@@ -9,7 +9,7 @@ A session uses it when its config names it: with no config, Whistle comes first.
 Its limits:
 
 - **One language per session, and no detection.** Set `language`: the default is English.
-- **Low confidence on short answers.** A correct "Yes" or "Cancel" often scores under 0.6, the score below which a one or two word answer over the assistant counts as a back-channel. [Lower that threshold](#short-answers-and-interruptions).
+- **Its confidence says little about short answers.** A correct "Yes" or "Cancel" often scores under 0.6, and a misheard word scores as high. So nearly any word over the assistant that isn't a back-channel phrase [interrupts it](#short-answers-and-interruptions).
 - **Arabic needs a sensitive voice detector.** Its authors use Silero thresholds of 0.10 to start and 0.06 to stop. In VASDK, lower Silero's [`threshold`](silero.md#options). Not measured here.
 - **Only English and French were measured in VASDK.** Try the others on your own speech before you rely on them.
 
@@ -84,7 +84,7 @@ Without a source build, pull packs by id: `tinyasr` for the default one, `tinyas
 vasdk models pull tinyasr tinyasr_fr_de
 ```
 
-`vasdk models pull --config` always takes the default pack, whatever `language` says.
+`vasdk models pull --config engine.txtpb` takes the pack for the `language` in the config's options, the first one that has it, else for `TINYASR_LANGUAGE` in the environment, or the default pack when neither is set. The command doesn't read a `.env` file: export the variable, or set the language in the config.
 
 Downloaded packs sit side by side in one folder, and `language` finds the right one by its file name: `fr` is in `fr-de.tzf.gz`. When several packs have the language, the first by name is used; to choose another, make `model_dir` the path of its file. When none has it, the provider doesn't start, and the `fallback` takes over.
 
@@ -143,13 +143,22 @@ auto provider = std::make_shared<va::thirdparty::stt::TinyAsrTranscriptionProvid
 
 ### Short answers and interruptions
 
-Over the assistant's voice, a final of one or two words below `min_interrupt_confidence` (0.6) is taken for a back-channel, and the assistant carries on. Of tinyasr's correct short answers, 77% score below that, so a one-word interruption is often ignored. Lower the threshold when you use it:
+Over the assistant's voice, a final of one or two words that scores too low is taken for a back-channel, and the assistant carries on. For most recognizers too low is under 0.6. tinyasr brings its own threshold, 0.2 (`minInterruptConfidence()`), because its correct short answers score low. The config's value wins over it:
 
 ```textproto
 turn_taking {
-  backchannel { min_interrupt_confidence: 0.2 }
+  backchannel { min_interrupt_confidence: 0.6 }   # fewer false interruptions, and most one-word answers ignored
 }
 ```
+
+Its score doesn't tell a right answer from a wrong one, so 0.2 lets nearly everything through. Measured in one-shot mode on 18 answers and 10 back-channels ("yeah", "mm-hmm") in four macOS voices, each alone and with another voice behind it at 10 and 0 dB:
+
+| Finals of one or two words | Score 0.6 or more | Score 0.2 or more |
+| --- | --- | --- |
+| Answers heard right | 53 of 138 | 138 of 138 |
+| Back-channels heard wrong ("God did." for "got it") | 9 of 23 | 23 of 23 |
+
+A back-channel heard wrong can then interrupt the assistant, unless what was heard is a back-channel phrase too. If that happens often, let a model decide with [`barge_in_decision: MODEL_WHEN_RULES_UNSURE`](../reference/engine-config.md#turn-taking).
 
 Measured on 18 short answers ("yes", "cancel", times, names) in four synthesized voices, through whole sessions:
 
@@ -190,6 +199,6 @@ flowchart LR
 | `vasdk_tinyasr` | unit: a known utterance in one call and streamed, one final for several sentences, a word said alone, a cleared buffer, silence, hints, finding the pack, refused languages and audio | the model and the evaluation set's clips; finding the pack needs neither | `ctest --test-dir build -R vasdk_tinyasr` |
 | `vasdk_provider_options` | unit: every config field reaches the provider | nothing | `ctest --test-dir build -R vasdk_provider_options` |
 | `vasdk_offline_conversation` | integration: its `TinyAsr` case, a spoken booking | the models | `ctest --test-dir build -R "vasdk_offline_conversation.*TinyAsr"` |
-| `vasdk_eval_stt_tinyasr_oneshot`, `vasdk_eval_stt_tinyasr_streaming` | evaluation: English speech against what was said ([Evaluation](../evaluation.md)): WER 6.1% one-shot, 6.0% streaming. French isn't gated, because the default pack doesn't have it: measured by hand with `fr-de`, 8.8% and 8.4% | the evaluation set (skipped without) | `ctest --test-dir build -L eval` |
+| `vasdk_eval_stt_tinyasr_<mode>_<language>`: `oneshot` or `streaming`, `en_US` or `fr_FR` | evaluation: speech against what was said ([Evaluation](../evaluation.md)): WER 6.1% one-shot and 6.0% streaming in English, 8.8% and 8.4% in French | the evaluation set, and for French the `fr-de` pack (skipped without) | `ctest --test-dir build -L eval` |
 
 A test that needs a model reports "skipped" without it.

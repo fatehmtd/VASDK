@@ -36,6 +36,8 @@ ctest --test-dir build/dev -L eval --output-on-failure     # every local provide
     --models build/dev/VASDK_3P_IMPL/models --report eval-report
 ```
 
+tinyasr is told one language at a time, so each has its own test (`vasdk_eval_stt_tinyasr_oneshot_fr_FR`). The French ones need the `fr-de` pack, `-DTINYASR_MODELS="en-es-it-pt;fr-de"`, which the `ci` preset sets, and are skipped without it.
+
 Turn on the providers that are off by default to measure them too: `-DVASDK_BUILD_PARAKEET=ON -DVASDK_BUILD_COHERE_TRANSCRIBE=ON -DVASDK_BUILD_MOONSHINE_STT=ON -DVASDK_BUILD_SUPERTONIC_TTS=ON -DVASDK_BUILD_MOSS_TTS=ON -DVASDK_BUILD_PHONON_TTS=ON`.
 
 | Option | Default | What |
@@ -43,6 +45,7 @@ Turn on the providers that are off by default to measure them too: `-DVASDK_BUIL
 | `<stage>` | | `stt`, `tts`, `vad`, `turn`, `speaker`, `denoise`, `echo`, `lipsync` or `all` |
 | `--provider <id>` | every local one built | One provider of the stage, by its catalog id |
 | `--mode` | `both` | STT: `oneshot`, `streaming` or `both` |
+| `--language <code>` | every one the provider knows | STT: only the clips in this language, `en-US` or `fr-FR` |
 | `--tier` | `full` | `smoke` (43 clips, what ctest runs) or `full` (all 133) |
 | `--models <dir>` | `VASDK_MODELS_DIR`, else the model store's | The models folder |
 | `--data <dir>` | | The set: the folder of `references.txtpb` |
@@ -134,7 +137,7 @@ The full tier on Windows x64, every local provider built (`-DVASDK_BUILD_PARAKEE
 | STT | cohere-transcribe | WER 2.4% English, 4.9% French one-shot; 2.4% and 4.7% streaming; about 50x faster than real time on the GPU (measured on macOS arm64) |
 | STT | moonshine | WER 3.9% English one-shot, 3.8% streaming; English only |
 | STT | whistle | WER 7.4% English, 20.6% French one-shot; 7.2% and 22.5% streaming |
-| STT | tinyasr | WER 6.1% English, 8.8% French one-shot; 6.0% and 8.4% streaming; about 50x faster than real time one-shot, on one CPU thread (measured on macOS arm64; French by hand with the `fr-de` pack, not gated) |
+| STT | tinyasr | WER 6.1% English, 8.8% French one-shot; 6.0% and 8.4% streaming; about 50x faster than real time one-shot, on one CPU thread (measured on macOS arm64; French with the `fr-de` pack) |
 | TTS | moss, neutts, phonon, pocket, supertonic | Parakeet mishears 0.5% (MOSS) and 1.2% (the others; NeuTTS measured on macOS arm64) of the words; no silent, clipped or badly paced clip. First audio after 0.11 s (Phonon), 0.21 s (MOSS), 0.27 s (Pocket), 1.26 s (Supertonic, which synthesizes a sentence whole) |
 | VAD | silero | v6.3: F1 90.9% (precision 92.7%, recall 89.2%), no noise taken for speech, onset 31 ms late |
 | Turn | turn-1-mini | 70% of finished sentences end the turn at the pause, a median 0.29 s after the speech; no sentence stopped mid-phrase ends it before the VAD would ([its page](providers/turn-1-mini.md#evaluation): accuracy 85% against SmartTurn's 62.5%) |
@@ -171,7 +174,7 @@ baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "en-US" m
 - `vasdk_eval_metrics` (`Evaluation/tests/eval_metrics_test.cpp`): detection on a grid with a collar, delays, the equal error rate, mixing at a SNR, mouth shapes and closures, and the baseline check, on made-up numbers.
 - `vasdk_transcript_score` and `vasdk_wav_file` (`VASDK/tests/`): normalization, word and character edits, the corpus total; WAV files in and out.
 - `vasdk_c`, `vasdk_python_score` and the Kotlin `ScoreTest`: the score through the C API and the bindings.
-- `vasdk_eval_<stage>_<provider>[_<mode>]` (label `eval`): each local provider built, on the smoke tier, against its baselines.
+- `vasdk_eval_<stage>_<provider>[_<mode>][_<language>]` (label `eval`): each local provider built, on the smoke tier, against its baselines.
 
 ## Platforms
 

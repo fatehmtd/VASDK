@@ -7,6 +7,7 @@
 
 #include <VASDK/GenericTranscriptionProvider.h>
 #include <VASDK/metrics/TranscriptScore.h>
+#include <vasdk/providers/options.pb.h>
 
 #include <condition_variable>
 #include <cstdio>
@@ -21,13 +22,14 @@ namespace {
 struct Languages {
     const char* provider;
     const char* codes[2];
+    bool oneAtATime = false;   // it is told the language, and knows only that one until it's created again
 };
 constexpr Languages sttLanguages[] = {
     {"whistle", {"en-US", "fr-FR"}},
     {"parakeet", {"en-US", "fr-FR"}},
     {"cohere-transcribe", {"en-US", "fr-FR"}},
     {"moonshine", {"en-US", nullptr}},
-    {"tinyasr", {"en-US", nullptr}},   // one language each, and the default pack has no French
+    {"tinyasr", {"en-US", "fr-FR"}, true},
 };
 
 bool speaks(const std::string& provider, const std::string& language) {
@@ -38,6 +40,12 @@ bool speaks(const std::string& provider, const std::string& language) {
         return false;
     }
     return language == "en-US";   // a recognizer this table doesn't list: English
+}
+
+bool oneLanguageAtATime(const std::string& provider) {
+    for (const auto& entry : sttLanguages)
+        if (provider == entry.provider) return entry.oneAtATime;
+    return false;
 }
 
 // What a streaming recognizer says, with when
@@ -126,18 +134,20 @@ std::string streamClip(va::audio::GenericTranscriptionProvider& recognizer, List
     return listener.heard();
 }
 
-} // namespace
-
-StageResult evaluateStt(const StageContext& stage, const std::string& provider, const std::string& mode, Report& report) {
-    if (!isBuilt<va::audio::GenericTranscriptionProvider>(*stage.registry, provider)) return {false, "stt " + provider + " isn't built"};
-    std::vector<std::string> languages;
-    for (const auto& language : stage.data->languages(vasdk::eval::SPEECH, stage.tier))
-        if (speaks(provider, language)) languages.push_back(language);
-    if (languages.empty()) return {false, "no speech clips in a language " + provider + " knows"};
-
+/** Measures `languages` with one recognizer, told `configured` when it needs a language. */
+StageResult evaluateLanguages(const StageContext& stage, const std::string& provider, const std::string& mode,
+                              const std::vector<std::string>& languages, const std::string& configured, Report& report) {
     std::string reason;
-    auto recognizer = createProvider<va::audio::GenericTranscriptionProvider>(stage, provider, &reason);
-    if (!recognizer || !recognizer->initializeTranscriptionProvider()) return {false, "stt " + provider + " doesn't start: " + reason};
+    vasdk::engine::ProviderSpec spec;
+    spec.set_id(provider);
+    if (!configured.empty()) {
+        vasdk::providers::LocalSttOptions options;
+        options.set_language(configured);
+        spec.mutable_options()->PackFrom(options);
+    }
+    auto recognizer = stage.registry->create<va::audio::GenericTranscriptionProvider>(spec, stage.context, &reason);
+    if (!recognizer || !recognizer->initializeTranscriptionProvider())
+        return {false, "stt " + provider + (configured.empty() ? "" : " in " + configured) + " doesn't start: " + reason};
     recognizer->setAudioConfiguration(stage.context.audio);
     Listener listener;
     recognizer->setTranscriptionResultListener(&listener);
@@ -197,6 +207,26 @@ StageResult evaluateStt(const StageContext& stage, const std::string& provider, 
     recognizer->stopTranscriptionProvider();
     recognizer->releaseTranscriptionProvider();
     return {true, {}};
+}
+
+} // namespace
+
+StageResult evaluateStt(const StageContext& stage, const std::string& provider, const std::string& mode, Report& report) {
+    if (!isBuilt<va::audio::GenericTranscriptionProvider>(*stage.registry, provider)) return {false, "stt " + provider + " isn't built"};
+    std::vector<std::string> languages;
+    for (const auto& language : stage.data->languages(vasdk::eval::SPEECH, stage.tier))
+        if (speaks(provider, language) && (stage.language.empty() || stage.language == language)) languages.push_back(language);
+    if (languages.empty()) return {false, "no speech clips in a language " + provider + " knows"};
+    if (!oneLanguageAtATime(provider)) return evaluateLanguages(stage, provider, mode, languages, {}, report);
+
+    StageResult all;
+    for (const auto& language : languages) {   // a language whose model isn't here is left out, and said
+        const auto result = evaluateLanguages(stage, provider, mode, {language}, language, report);
+        if (result.ran) all.ran = true;
+        else if (languages.size() > 1) std::printf("skipped: %s\n", result.reason.c_str());
+        if (!result.ran) all.reason = result.reason;
+    }
+    return all;
 }
 
 } // namespace va::thirdparty::evaluation
