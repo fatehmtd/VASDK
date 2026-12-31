@@ -27,6 +27,7 @@ constexpr Languages sttLanguages[] = {
     {"parakeet", {"en-US", "fr-FR"}},
     {"cohere-transcribe", {"en-US", "fr-FR"}},
     {"moonshine", {"en-US", nullptr}},
+    {"tinyasr", {"en-US", nullptr}},   // one language each, and the default pack has no French
 };
 
 bool speaks(const std::string& provider, const std::string& language) {

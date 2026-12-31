@@ -164,6 +164,20 @@ message CohereTranscribeOptions {
   optional int32 max_tokens = 11;                  // the longest text for one stretch of audio (30 to 35 s); unset: 400
 }
 
+// tinyasr.
+message TinyAsrOptions {
+  string model_dir = 1;                // folder of packs (.tzf.gz, .tzf), or the path of one; unset: <models_dir>/tinyasr
+  optional int32 idle_timeout_ms = 2;  // silence that finalizes without end-of-speech; unset: 550
+  string language = 4;                 // the language spoken (docs/providers/tinyasr.md lists them); unset: TINYASR_LANGUAGE, then en
+  repeated string keywords = 5;        // names and jargon to favour
+  optional float keyword_score = 6;    // how strongly keywords and the agent's hints are favoured; 0: the library's 1.3; unset: 0
+  optional int32 beam = 7;             // hypotheses kept; 0: the library's 4; 1: fastest, ignores keywords; unset: 0
+  optional int32 threads = 8;          // CPU threads; unset: 1
+  optional bool low_cpu = 9;           // decodes partials less often, for a slow device; unset: false
+  optional int32 silence_padding_ms = 10;  // silence put around each utterance, for words said alone; unset: 500
+  optional int32 second_pass_max_audio_ms = 11;  // one-shot: audio up to this long in which nothing was heard is tried again, live; 0: never; unset: 3000
+}
+
 // voz (the Android app's own STT, VASDK_ANDROID). Its recognizer is the app's; these are its timings.
 message VozOptions {
   optional int32 idle_timeout_ms = 2;              // silence that finalizes without end-of-speech; unset: 500

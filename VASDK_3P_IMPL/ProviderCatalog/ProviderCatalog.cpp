@@ -66,6 +66,9 @@
 #ifdef VASDK_HAS_COHERE_TRANSCRIBE
 #include "CohereTranscribe/CohereTranscribeProvider.h"
 #endif
+#ifdef VASDK_HAS_TINYASR
+#include "TinyASR/TinyAsrTranscriptionProvider.h"
+#endif
 #ifdef VASDK_HAS_GRADIUMPP_TTS
 #include "GradiumppVoiceSynthesis/GradiumppVoiceSynthesisProvider.h"
 #endif
@@ -401,6 +404,30 @@ void registerStt([[maybe_unused]] engine::ProviderRegistry& registry) {
         [](const LocalSttOptions& shared) {
             auto own = localSttFrom<providers::CohereTranscribeOptions>(shared);
             own.set_language(shared.language());
+            return own;
+        });
+#endif
+#ifdef VASDK_HAS_TINYASR
+    registry.add<Stt, providers::TinyAsrOptions, LocalSttOptions>("tinyasr",
+        [](const providers::TinyAsrOptions& options, const ProviderContext& context) -> std::shared_ptr<Stt> {
+            stt::TinyAsrOptions tinyasr;
+            tinyasr.modelDir = modelDir(options.model_dir(), context, "tinyasr");
+            tinyasr.language = orEnvironment(options.language(), "TINYASR_LANGUAGE", tinyasr.language.c_str());
+            if (options.has_beam()) tinyasr.beam = options.beam();
+            if (options.has_threads()) tinyasr.threads = options.threads();
+            if (options.has_low_cpu()) tinyasr.lowCpu = options.low_cpu();
+            tinyasr.keywords.assign(options.keywords().begin(), options.keywords().end());
+            if (options.has_keyword_score()) tinyasr.keywordScore = options.keyword_score();
+            if (options.has_silence_padding_ms()) tinyasr.silencePaddingMs = std::max(0, options.silence_padding_ms());
+            if (options.has_second_pass_max_audio_ms()) tinyasr.secondPassMaxAudioMs = options.second_pass_max_audio_ms();
+            if (options.has_idle_timeout_ms()) tinyasr.idleTimeoutMs = options.idle_timeout_ms();
+            return configured(std::make_shared<stt::TinyAsrTranscriptionProvider>(tinyasr), context);
+        },
+        [](const LocalSttOptions& shared) {   // it has no partial interval: the library decides when to decode
+            providers::TinyAsrOptions own;
+            own.set_model_dir(shared.model_dir());
+            own.set_language(shared.language());
+            if (shared.idle_timeout_ms()) own.set_idle_timeout_ms(shared.idle_timeout_ms());
             return own;
         });
 #endif

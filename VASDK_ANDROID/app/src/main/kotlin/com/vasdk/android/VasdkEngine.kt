@@ -36,6 +36,7 @@ import vasdk.providers.smartTurnOptions
 import vasdk.providers.turn1MiniOptions
 import vasdk.providers.sonioxSttOptions
 import vasdk.providers.sonioxTtsOptions
+import vasdk.providers.tinyAsrOptions
 import vasdk.providers.whistleOptions
 import com.google.protobuf.MessageLite
 import com.google.protobuf.Any as ProtobufAny
@@ -84,7 +85,8 @@ enum class SttProvider(val id: String, val label: String) {
     GRADIUM("gradium", "Gradium (cloud)"),
     WHISTLE("whistle", "Whistle (on-device)"),
     VOZ("voz", "Voz by Desert Ant Labs (on-device)"),
-    COHERE_TRANSCRIBE("cohere-transcribe", "Cohere Transcribe (on-device, ~470 MB)")
+    COHERE_TRANSCRIBE("cohere-transcribe", "Cohere Transcribe (on-device, ~470 MB)"),
+    TINYASR("tinyasr", "tinyasr (on-device, English, 32 MB)")
 }
 
 /** On-device vs cloud TTS provider choice, exposed via the Settings UI. */
@@ -355,6 +357,15 @@ class VasdkEngine private constructor(
                 )
             )
         }
+        if (sttProvider == SttProvider.TINYASR) {
+            modelRequests.add(
+                ModelDownloadRequest(
+                    targetDir = File(contextWrapper.cacheDir, "tinyasr"),
+                    baseUrl = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models",
+                    files = listOf("en-es-it-pt.tzf.gz")
+                )
+            )
+        }
         if (ttsProvider == TtsProvider.PHONON) {
             // phonon-31m-en: the public (non-gated) English checkpoint, Apache 2.0.
             modelRequests.add(
@@ -529,6 +540,7 @@ class VasdkEngine private constructor(
                     SttProvider.WHISTLE -> "whistle"
                     SttProvider.VOZ -> "voz"
                     SttProvider.COHERE_TRANSCRIBE -> "cohere_transcribe"
+                    SttProvider.TINYASR -> "tinyasr"
                     else -> "parakeet"
                 })
             if (sttProvider == SttProvider.VOZ) VozRecognizer.open(contextWrapper, sttModelDir) else VozRecognizer.close()
@@ -591,6 +603,7 @@ class VasdkEngine private constructor(
             SttProvider.WHISTLE -> whistleOptions { modelDir = sttModelDir; idleTimeoutMs = 550; partialIntervalMs = 250 }.toAny()
             SttProvider.VOZ -> null
             SttProvider.COHERE_TRANSCRIBE -> cohereTranscribeOptions { modelDir = sttModelDir }.toAny()
+            SttProvider.TINYASR -> tinyAsrOptions { modelDir = sttModelDir }.toAny()
             SttProvider.SONIOX -> sonioxSttOptions { apiKey = BuildConfig.SONIOX_API_KEY; this.caBundlePath = caBundlePath }.toAny()
             SttProvider.DEEPGRAM -> deepgramSttOptions { apiKey = BuildConfig.DEEPGRAM_API_KEY; this.caBundlePath = caBundlePath }.toAny()
             SttProvider.GLADIA -> gladiaOptions { apiKey = BuildConfig.GLADIA_API_KEY; this.caBundlePath = caBundlePath }.toAny()

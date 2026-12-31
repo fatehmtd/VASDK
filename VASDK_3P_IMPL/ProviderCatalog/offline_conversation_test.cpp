@@ -242,7 +242,8 @@ TEST_P(OfflineConversationTest, BooksAServiceBySpeaking) {
     if (!built<va::audio::GenericVoiceSynthesisProvider>(variant.tts)) GTEST_SKIP() << "no " << variant.tts << " voice in this binary";
     const std::string turnModel = variant.turn == "turn-1-mini" ? "turn_1_mini.onnx" : variant.turn == "smartturn-v3" ? "smart_turn_v3.onnx" : "";
     const std::string sttModel = stt == "whistle" ? "whistle/whistle.cact"
-        : stt == "cohere-transcribe" ? "cohere_transcribe/mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf" : stt + "/vocab.txt";
+        : stt == "cohere-transcribe" ? "cohere_transcribe/mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf"
+        : stt == "tinyasr" ? "tinyasr/en-es-it-pt.tzf.gz" : stt + "/vocab.txt";
     const std::string ttsModel = variant.tts == "neutts" ? "neutts_mini/neutts-backbone-q8_0.gguf" : "pocket_tts/voices.bin";
     for (const std::string& needed : {std::string("silero_vad.onnx"), sttModel, ttsModel,
                                       std::string("phonon_tts/model.q8.gguf"), turnModel})
@@ -310,7 +311,8 @@ std::string variantName(const testing::TestParamInfo<Variant>& info) { return in
 
 INSTANTIATE_TEST_SUITE_P(Variants, OfflineConversationTest,
                          testing::Values(Variant{"VadSilence", "", ""}, Variant{"Turn1Mini", "", "turn-1-mini"},
-                                         Variant{"Parakeet", "parakeet", ""}, Variant{"CohereTranscribe", "cohere-transcribe", ""}, Variant{"NeuTTS", "", "", "neutts"}),
+                                         Variant{"Parakeet", "parakeet", ""}, Variant{"CohereTranscribe", "cohere-transcribe", ""},
+                                         Variant{"TinyAsr", "tinyasr", ""}, Variant{"NeuTTS", "", "", "neutts"}),
                          variantName);
 
 } // namespace

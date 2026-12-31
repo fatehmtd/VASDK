@@ -9,7 +9,7 @@ namespace thirdparty {
 /**
  * Registers every VAD, STT and TTS provider built into this binary under its config id
  * (VAD: silero; STT: gradium, soniox, deepgram, cartesia, fishaudio, gladia, whistle, moonshine,
- * parakeet, cohere-transcribe; TTS: gradium, soniox, supertonic, deepgram, cartesia, fishaudio, moss, phonon,
+ * parakeet, cohere-transcribe, tinyasr; TTS: gradium, soniox, supertonic, deepgram, cartesia, fishaudio, moss, phonon,
  * pocket, neutts; turn: turn-1-mini, smartturn-v3; lip sync: headaudio, lipsync-net; echo cancellation: localvqe). Registration order is the default preference: a spec with an empty id gets the
  * first one built in. Options messages are in proto/vasdk/providers/options.proto.
  */

@@ -134,6 +134,7 @@ The full tier on Windows x64, every local provider built (`-DVASDK_BUILD_PARAKEE
 | STT | cohere-transcribe | WER 2.4% English, 4.9% French one-shot; 2.4% and 4.7% streaming; about 50x faster than real time on the GPU (measured on macOS arm64) |
 | STT | moonshine | WER 3.9% English one-shot, 3.8% streaming; English only |
 | STT | whistle | WER 7.4% English, 20.6% French one-shot; 7.2% and 22.5% streaming |
+| STT | tinyasr | WER 6.1% English, 8.8% French one-shot; 6.0% and 8.4% streaming; about 50x faster than real time one-shot, on one CPU thread (measured on macOS arm64; French by hand with the `fr-de` pack, not gated) |
 | TTS | moss, neutts, phonon, pocket, supertonic | Parakeet mishears 0.5% (MOSS) and 1.2% (the others; NeuTTS measured on macOS arm64) of the words; no silent, clipped or badly paced clip. First audio after 0.11 s (Phonon), 0.21 s (MOSS), 0.27 s (Pocket), 1.26 s (Supertonic, which synthesizes a sentence whole) |
 | VAD | silero | v6.3: F1 90.9% (precision 92.7%, recall 89.2%), no noise taken for speech, onset 31 ms late |
 | Turn | turn-1-mini | 70% of finished sentences end the turn at the pause, a median 0.29 s after the speech; no sentence stopped mid-phrase ends it before the VAD would ([its page](providers/turn-1-mini.md#evaluation): accuracy 85% against SmartTurn's 62.5%) |

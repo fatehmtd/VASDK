@@ -23,7 +23,7 @@ struct LocalIds {
     const char* ids[5];
 };
 constexpr LocalIds localProviderIds[] = {
-    {"stt", {"whistle", "moonshine", "parakeet", "cohere-transcribe"}},
+    {"stt", {"whistle", "moonshine", "parakeet", "cohere-transcribe", "tinyasr"}},
     {"tts", {"pocket", "phonon", "supertonic", "moss", "neutts"}},
     {"vad", {"silero", nullptr, nullptr, nullptr}},
     {"turn", {"turn-1-mini", "smartturn-v3", nullptr, nullptr}},

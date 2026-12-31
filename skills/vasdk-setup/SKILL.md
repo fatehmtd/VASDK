@@ -21,7 +21,7 @@ A new app or a change to an existing one, by asking. The user answers questions;
 
 **1. Language, first.** Ask the agent's `locale` and any other `languages` its users speak. It decides what later steps offer:
 - VASDK ships one language pack, `VASDK/languages/en-US.txtpb`. Another language needs a pack in the agent's `language_files`: offer to start one from it ([languages](../../docs/reference/languages.md), [worked example](../../docs/examples/languages.md)).
-- Step 5 offers only the STT and TTS whose doc page lists the language, and sets their `language` option (Whistle's `LocalSttOptions`, Phonon's and Supertonic's `LocalTtsOptions`). The recognizer's language must match the locale ([vasdk-stt](../vasdk-stt/SKILL.md)).
+- Step 5 offers only the STT and TTS whose doc page lists the language, and sets their `language` option (Whistle's `LocalSttOptions`, tinyasr's `TinyAsrOptions`, Phonon's and Supertonic's `LocalTtsOptions`). tinyasr covers 73 languages: for any but its default pack's, also have the build download the [pack](../../docs/providers/tinyasr.md#choosing-packs) (`-DTINYASR_MODELS=`). The recognizer's language must match the locale ([vasdk-stt](../vasdk-stt/SKILL.md)).
 - MiniLM and the `tagger` entity model are English only; otherwise recommend `gliner` built with `-DVASDK_GLINER_MODEL=multi`, or the `llm` entity model.
 
 **2. Shape and name.** From [vasdk-app](../vasdk-app/SKILL.md#pick-the-smallest-shape-that-does-the-job): an agent in an existing app, a car vertical, or a new app (desktop C++ or Android). Then the platforms it must run on.

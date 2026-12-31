@@ -24,6 +24,10 @@ baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "en-US
 baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "en-US" metric: "wer" value: 0.0455 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "fr-FR" metric: "cer" value: 0.038 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "fr-FR" metric: "wer" value: 0.0841 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "tinyasr" mode: "oneshot" language: "en-US" metric: "cer" value: 0.023 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "tinyasr" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0653 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "tinyasr" mode: "streaming" language: "en-US" metric: "cer" value: 0.0225 margin: 0.03 tier: SMOKE }
+baselines { stage: "stt" provider: "tinyasr" mode: "streaming" language: "en-US" metric: "wer" value: 0.0597 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "en-US" metric: "cer" value: 0.0256 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0568 margin: 0.03 tier: SMOKE }
 baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "fr-FR" metric: "cer" value: 0.0823 margin: 0.03 tier: SMOKE }
@@ -120,6 +124,10 @@ baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "en-US
 baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "en-US" metric: "wer" value: 0.0333 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "fr-FR" metric: "cer" value: 0.0485 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "parakeet" mode: "streaming" language: "fr-FR" metric: "wer" value: 0.0878 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "tinyasr" mode: "oneshot" language: "en-US" metric: "cer" value: 0.023 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "tinyasr" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0608 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "tinyasr" mode: "streaming" language: "en-US" metric: "cer" value: 0.0228 margin: 0.03 tier: FULL }
+baselines { stage: "stt" provider: "tinyasr" mode: "streaming" language: "en-US" metric: "wer" value: 0.06 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "en-US" metric: "cer" value: 0.0303 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "en-US" metric: "wer" value: 0.0742 margin: 0.03 tier: FULL }
 baselines { stage: "stt" provider: "whistle" mode: "oneshot" language: "fr-FR" metric: "cer" value: 0.0973 margin: 0.03 tier: FULL }

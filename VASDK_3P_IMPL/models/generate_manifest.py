@@ -131,6 +131,7 @@ def main():
     neutts = "0d00c58515ae2063ef41a9781a64005a0bab6ed0"
     neutts_voices = "4041ce56190932e061ba9103e3175ddc9f29e868"   # github.com/neuphonic/neutts, the runtime's commit too
     whistle = "741118687e1f008f06d1351a402a731274789790"
+    tinyasr = "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239"
     cohere_transcribe = "b136349f147af4160b079e667e00601eda37a4a8"
     gliner_small = "8142fb00740ccea973e64b1272949ff48653df5e"
     gliner_multi = "6ddaeb9413b0e71ad8457da1aab378a165b24058"
@@ -143,6 +144,47 @@ def main():
     neutts_text_url = f"https://raw.githubusercontent.com/neuphonic/neutts/{neutts_voices}/runtime/src/runtime/text/resources"
     supertonic_voices = [f"voice_styles/{gender}{number}.json" for gender in "MF" for number in range(1, 6)]
     moonshine_graphs = ("frontend.ort", "encoder.ort", "adapter.ort", "cross_kv.ort", "decoder_kv.ort", "streaming_config.json")
+    # tinyasr's packs, by file name (TINYASR_MODELS); the first is the default one
+    tinyasr_packs = {
+        "en-es-it-pt": "English, Spanish, Italian, Portuguese",
+        "am": "Amharic",
+        "ar": "Arabic and its regional variants",
+        "be": "Belarusian",
+        "bg-sr-hr-bs-sl-mk": "Bulgarian, Serbian, Croatian, Bosnian, Slovenian, Macedonian",
+        "bn": "Bengali",
+        "el": "Greek",
+        "en-fa": "English, Persian",
+        "en-km": "English, Khmer",
+        "en-ru-uk": "English, Russian, Ukrainian",
+        "fa": "Persian",
+        "fr-de": "French, German",
+        "gu-bn-pa-si-or-as": "Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese",
+        "he": "Hebrew",
+        "hi-mr-ur": "Hindi, Marathi, Urdu",
+        "hu-fi-et": "Hungarian, Finnish, Estonian",
+        "id-ms": "Indonesian, Malay",
+        "ja": "Japanese",
+        "ka-hy": "Georgian, Armenian",
+        "kk-ky": "Kazakh, Kyrgyz",
+        "ko": "Korean",
+        "ku": "Kurdish (Kurmanji, Sorani)",
+        "lt-lv": "Lithuanian, Latvian",
+        "mn": "Mongolian",
+        "my": "Burmese",
+        "nl-sv-no-da-is-af": "Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans",
+        "pl-cs-sk": "Polish, Czech, Slovak",
+        "ro-sq": "Romanian, Albanian",
+        "ta-te-kn-ml": "Tamil, Telugu, Kannada, Malayalam",
+        "tg": "Tajik",
+        "th-lo": "Thai, Lao",
+        "tk": "Turkmen",
+        "tr-az": "Turkish, Azerbaijani",
+        "tt-ba": "Tatar, Bashkir",
+        "uz": "Uzbek, English",
+        "vi": "Vietnamese",
+        "yue": "Cantonese",
+        "zh": "Chinese (simplified, traditional)",
+    }
     # whisper.cpp checkpoints the build offers (WHISPERCPP_MODEL); medium is the default one
     whisper_sizes = ["tiny.en", "tiny", "base.en", "base", "small.en", "small", "medium.en", "large-v3"]
 
@@ -225,6 +267,11 @@ def main():
                        [(name, f"cohere_transcribe/{name}") for name in
                         ("cohere-transcribe-2.0-nano-Q8_0.gguf", "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf")]),
               revision=cohere_transcribe),
+        *[model("tinyasr" if pack == "en-es-it-pt" else "tinyasr_" + pack.replace("-", "_"),
+                f"tinyasr {pack}, speech-to-text: {languages}", ["stt/tinyasr"] if pack == "en-es-it-pt" else [],
+                "Apache-2.0", f"{HF}/TelegramMessenger/TinyASR",
+                hf_files("TelegramMessenger/TinyASR", tinyasr, [(f"models/{pack}.tzf.gz", f"tinyasr/{pack}.tzf.gz")]), revision=tinyasr)
+          for pack, languages in tinyasr_packs.items()],
         model("whispercpp", "Whisper medium (GGML), speech-to-text for whisper.cpp", [], "MIT", f"{HF}/ggerganov/whisper.cpp",
               hf_files("ggerganov/whisper.cpp", whisper, [("ggml-medium.bin", "whispercpp/ggml-medium.bin")]), revision=whisper),
         *[model(f"whispercpp_{size}", f"Whisper {size} (GGML), speech-to-text for whisper.cpp", [], "MIT",
