@@ -453,7 +453,7 @@ if(VASDK_BUILD_TINYASR)
     fetchcontent_declare(
         tinyasrpp
         GIT_REPOSITORY https://github.com/fatehmtd/tiny-asr-pp.git
-        GIT_TAG        9319cb61aef26159d7e74121009676e2dc6252d5   # after v0.1.0: loads the .gz packs
+        GIT_TAG        7a7d3702f94aa05af305cd87e59df9b56bf35bc3   # v0.1.1
         ${VASDK_FETCH_EXCLUDE}   # its own install rules stay out of VASDK's
     )
     fetchcontent_makeavailable(tinyasrpp)
