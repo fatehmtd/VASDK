@@ -9,6 +9,16 @@
 
 namespace va {
 namespace nlu {
+namespace {
+
+/** The reply's confidence, 0 to 1: small models quote the number now and then ("0.95"). 0 without one. */
+float confidenceIn(const nlohmann::json& answer) {
+    auto confidence = answer.value("confidence", nlohmann::json());
+    if (confidence.is_string()) confidence = nlohmann::json::parse(confidence.get<std::string>(), nullptr, false);
+    return confidence.is_number() ? std::clamp(confidence.get<float>(), 0.0f, 1.0f) : 0.0f;
+}
+
+} // namespace
 
 LlmNluProvider::LlmNluProvider(std::shared_ptr<const llm::Completion> completion,
                                const google::protobuf::RepeatedPtrField<vasdk::flow::Intent>& intents, int timeLimitMs)
@@ -36,11 +46,12 @@ NluResult LlmNluProvider::understand(const NluRequest& request) const {
     }
     if (names.empty()) return result;
 
+    // Not "<0 to 1>": a small model copies the 0, and its right answer is dropped.
     const std::string instructions =
         "You find what a user of a voice assistant means. The intents, with example phrasings "
         "(@name stands for a value of that kind):\n" + listing +
         "Reply with only a JSON object: {\"intent\": \"<one of the intent names, or none>\", "
-        "\"confidence\": <0 to 1>}. Say none when the words mean none of them.";
+        "\"confidence\": <how sure you are, from 0.0 to 1.0>}. Say none when the words mean none of them.";
     const auto reply = _completion->completeWithin({{llm::MessageRole::SYSTEM, instructions, 0},
                                                     {llm::MessageRole::USER, request.text, 0}}, _timeLimitMs);
     if (!reply) {
@@ -50,10 +61,11 @@ NluResult LlmNluProvider::understand(const NluRequest& request) const {
     try {
         const auto answer = nlohmann::json::parse(llm::jsonObjectIn(*reply));
         const auto intent = answer.value("intent", std::string());
-        const float confidence = std::clamp(answer.value("confidence", 0.0f), 0.0f, 1.0f);
-        if (std::find(names.begin(), names.end(), intent) != names.end() && confidence > 0)
-            result.intents.push_back({intent, confidence, confidence});
-        else if (intent == "none")
+        const float confidence = confidenceIn(answer);
+        if (std::find(names.begin(), names.end(), intent) != names.end()) {
+            if (confidence > 0) result.intents.push_back({intent, confidence, confidence});
+            else spdlog::info("[LlmNlu] ignored \"{}\": no confidence in it", intent);
+        } else if (intent == "none")
             result.noneMeant = true;
         else if (!intent.empty())
             spdlog::info("[LlmNlu] ignored \"{}\": not an intent of the agent", intent);

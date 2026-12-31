@@ -35,6 +35,7 @@ int main(int argc, char** argv) {
     config.model = argv[1];
     config.maxTokens = 120;
     config.nCtx = 2048;
+    config.temperature = 0;   // the same answer every run
     auto llm = std::make_shared<va::thirdparty::llm::LlamaCppCompletion>(config);
     check(llm->loaded(), std::string("the model loads: ") + argv[1]);
     if (!llm->loaded()) return 1;
