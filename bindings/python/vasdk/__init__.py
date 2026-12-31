@@ -1277,7 +1277,8 @@ class Models:
 
     def list(self):
         """Every model of this machine: dicts with id, description, providers, languages (those it
-        serves; empty: not chosen by language), license, license_url, revision, gated, requires_acceptance, size, status ("present", "partial", "missing") and files."""
+        serves; empty: not chosen by language), license, license_url, revision, gated,
+        requires_acceptance, size, status ("present", "partial", "missing") and files."""
         return json.loads(_take(_models_list(self._handle)))
 
     def for_config(self, config_path):
