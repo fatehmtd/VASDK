@@ -84,6 +84,7 @@ char* vasdk_models_list(const vasdk_models* models) {
             list.push_back({{"id", model.id},
                             {"description", model.description},
                             {"providers", model.providers},
+                            {"languages", model.languages},
                             {"license", model.license},
                             {"license_url", model.licenseUrl},
                             {"revision", model.revision},

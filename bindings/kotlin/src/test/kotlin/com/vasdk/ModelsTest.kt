@@ -76,6 +76,7 @@ class ModelsTest {
         Models(directory = System.getProperty("java.io.tmpdir")).use { builtIn ->
             val ids = builtIn.list().map { it.id }
             assertTrue("silero_vad" in ids && "pocket_tts" in ids, ids.toString())
+            assertEquals(listOf("fr", "de"), builtIn.list().single { it.id == "tinyasr_fr_de" }.languages)
         }
     }
 }

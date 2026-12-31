@@ -154,7 +154,7 @@ vasdk_models_pull(models, "silero_vad", 0, on_progress, NULL, &error);    /* 0: 
 | `vasdk_models_create`, `vasdk_models_free` | A store; options as JSON, NULL for the defaults |
 | `vasdk_models_default_directory`, `vasdk_models_directory` | `VASDK_MODELS_DIR`, else the user cache; the store's own |
 | `vasdk_models_list` | Every model of this machine as JSON, with its `status` |
-| `vasdk_models_for_config` | The ids an engine config's providers load |
+| `vasdk_models_for_config` | The ids an engine config's providers load, for the `language` in their options |
 | `vasdk_models_status` | `VASDK_MODEL_PRESENT`, `_PARTIAL`, `_MISSING` or `_UNKNOWN` |
 | `vasdk_models_pull` | Downloads what is missing; `accept_license` for a model that `requires_acceptance`; the progress callback returning 0 stops it |
 | `vasdk_models_verify`, `vasdk_models_remove` | Hashes the files again; deletes them |

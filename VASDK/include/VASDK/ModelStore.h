@@ -42,6 +42,8 @@ struct ModelInfo {
     std::string id;                          // "silero_vad"
     std::string description;
     std::vector<std::string> providers;      // "<stage>/<provider id>" that load it: "vad/silero"
+    std::vector<std::string> languages;      // the only ones it serves, as codes ("fr"); empty: not chosen by language
+    std::string languageVariable;            // the environment variable its provider reads when its options set no language
     std::string license;                     // SPDX-style: "MIT", "CC-BY-NC-4.0"
     std::string licenseUrl;
     std::string revision;                    // the upstream commit or tag it is pinned to
@@ -95,10 +97,13 @@ public:
 
     const std::vector<ModelInfo>& models() const { return _models; }
     const ModelInfo* find(const std::string& id) const;
-    /// The models of "<stage>/<provider id>" ("tts/pocket"), in manifest order
-    std::vector<std::string> modelsForProvider(const std::string& provider) const;
-    /// The models an engine config's providers load: each stage's provider and its fallbacks. A
-    /// stage that names no provider (the first one built in) adds none: name it to have its model
+    /// The model "<stage>/<provider id>" ("tts/pocket") loads: the first of its models in the manifest
+    /// that serves `language` ("fr"; "fr-CA" is also "fr"). Empty language: its first model. None when
+    /// no model does.
+    std::vector<std::string> modelsForProvider(const std::string& provider, const std::string& language = {}) const;
+    /// The models an engine config's providers load: each stage's provider and its fallbacks, for the
+    /// `language` in their options, else in the environment variable the provider reads (languageVariable).
+    /// A stage that names no provider (the first one built in) adds none: name it to have its model.
     std::vector<std::string> modelsFor(const vasdk::engine::EngineConfig& config) const;
 
     ModelStatus status(const std::string& id) const;

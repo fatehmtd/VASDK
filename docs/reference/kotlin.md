@@ -91,8 +91,8 @@ With `providers { audio_input { id: "miniaudio" } audio_output { id: "miniaudio"
 | Call | What |
 | --- | --- |
 | `Models(directory, manifestPath, token, offline)` | A store; every argument optional |
-| `list()` | `Models.Model`s: `id`, `license`, `size`, `status` (`present`, `partial`, `missing`), `requiresAcceptance`... |
-| `forConfig(path)` | The ids an engine config's providers load |
+| `list()` | `Models.Model`s: `id`, `license`, `size`, `status` (`present`, `partial`, `missing`), `requiresAcceptance`, `languages`... |
+| `forConfig(path)` | The ids an engine config's providers load, for the `language` in their options |
 | `pull(id, acceptLicense, progress)` | Downloads what is missing, resuming; `progress` returning false stops it |
 | `verify`, `remove`, `status`, `Models.defaultDirectory()` | |
 

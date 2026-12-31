@@ -2,6 +2,10 @@
 
 #ifdef VASDK_HAS_ENGINE_CONFIG
 #include "vasdk/engine/engine_config.pb.h"
+
+#include <google/protobuf/any.pb.h>
+#include <google/protobuf/descriptor.h>
+#include <google/protobuf/message.h>
 #endif
 
 #include <nlohmann/json.hpp>
@@ -18,7 +22,9 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <system_error>
+#include <utility>
 
 namespace va {
 namespace {
@@ -338,6 +344,8 @@ ModelInfo parseModel(const nlohmann::json& entry, const std::string& architectur
     model.id = entry.at("id").get<std::string>();
     model.description = entry.value("description", "");
     model.providers = entry.value("providers", std::vector<std::string>());
+    model.languages = entry.value("languages", std::vector<std::string>());
+    model.languageVariable = entry.value("language_variable", "");
     model.license = entry.value("license", "");
     model.licenseUrl = entry.value("license_url", "");
     model.revision = entry.value("revision", "");
@@ -356,6 +364,27 @@ ModelInfo parseModel(const nlohmann::json& entry, const std::string& architectur
     }
     return model;
 }
+
+bool servesLanguage(const ModelInfo& model, const std::string& language) {
+    if (language.empty() || model.languages.empty()) return true;
+    const std::string base = language.substr(0, language.find_first_of("-_"));
+    return std::any_of(model.languages.begin(), model.languages.end(),
+                       [&](const std::string& code) { return code == language || code == base; });
+}
+
+#ifdef VASDK_HAS_ENGINE_CONFIG
+/** The `language` field of a provider's options, whichever message they are; empty when it has none. */
+std::string languageOf(const google::protobuf::Any& options) {
+    std::string name;
+    if (!google::protobuf::Any::ParseAnyTypeUrl(options.type_url(), &name)) return {};
+    const auto* type = google::protobuf::DescriptorPool::generated_pool()->FindMessageTypeByName(name);
+    const auto* field = type ? type->FindFieldByName("language") : nullptr;
+    if (!field || field->is_repeated() || field->cpp_type() != google::protobuf::FieldDescriptor::CPPTYPE_STRING) return {};
+    const std::unique_ptr<google::protobuf::Message> message(
+        google::protobuf::MessageFactory::generated_factory()->GetPrototype(type)->New());
+    return message->ParseFromString(options.value()) ? message->GetReflection()->GetString(*message, field) : std::string();
+}
+#endif
 
 } // namespace
 
@@ -399,10 +428,11 @@ const ModelInfo* ModelStore::find(const std::string& id) const {
     return found == _models.end() ? nullptr : &*found;
 }
 
-std::vector<std::string> ModelStore::modelsForProvider(const std::string& provider) const {
+std::vector<std::string> ModelStore::modelsForProvider(const std::string& provider, const std::string& language) const {
     std::vector<std::string> ids;
     for (const auto& model : _models)
-        if (std::find(model.providers.begin(), model.providers.end(), provider) != model.providers.end()) {
+        if (std::find(model.providers.begin(), model.providers.end(), provider) != model.providers.end() &&
+            servesLanguage(model, language)) {
             ids.push_back(model.id);
             break;   // a provider's first model is its default; later ones are alternatives (gliner_multi)
         }
@@ -428,12 +458,24 @@ std::vector<std::string> ModelStore::modelsFor(const vasdk::engine::EngineConfig
         {"lip_sync", &providers.lip_sync()},
     };
     for (const auto& [stage, spec] : stages) {
-        std::vector<std::string> names;
-        if (!spec->id().empty()) names.push_back(spec->id());
-        names.insert(names.end(), spec->fallback().begin(), spec->fallback().end());
-        for (const auto& name : names)
-            for (const auto& id : modelsForProvider(std::string(stage) + "/" + name))
+        std::vector<std::pair<std::string, std::string>> wanted;   // a provider and its language
+        if (!spec->id().empty()) wanted.emplace_back(spec->id(), languageOf(spec->options()));
+        for (const auto& name : spec->fallback()) {
+            const auto options = spec->fallback_options().find(name);
+            wanted.emplace_back(name, options == spec->fallback_options().end() ? std::string() : languageOf(options->second));
+        }
+        for (auto& [name, language] : wanted) {
+            const std::string provider = std::string(stage) + "/" + name;
+            const auto byDefault = modelsForProvider(provider);
+            if (language.empty() && !byDefault.empty())
+                if (const auto& variable = find(byDefault.front())->languageVariable; !variable.empty())
+                    language = environment(variable.c_str());
+            const auto found = modelsForProvider(provider, language);
+            if (found.empty() && !byDefault.empty())
+                spdlog::warn("[ModelStore] no model of {} serves the language '{}'", provider, language);
+            for (const auto& id : found)
                 if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+        }
     }
 #else
     (void)config;

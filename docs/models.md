@@ -83,12 +83,12 @@ Models(directory = context.filesDir.resolve("models").path).use { models ->
 | Call | What it does |
 | --- | --- |
 | `list` | Every model for this machine, with `status`: `present`, `partial` (a stopped download, or some files) or `missing` |
-| `for_config` | The models an engine config's providers load: each stage's `id` and its `fallback` ids. A stage that names no provider (the first one built in) adds none |
+| `for_config` | The models an engine config's providers load: each stage's `id` and its `fallback` ids, for the `language` in their options. A stage that names no provider (the first one built in) adds none |
 | `pull` | Downloads what is missing, resuming `.part` files. The progress callback returning false stops it; the next pull resumes |
 | `verify` | Hashes every file again |
 | `remove` | Deletes the model's files |
 
-**tinyasr's languages** come in 38 packs, one model each: `tinyasr` (English, Spanish, Italian, Portuguese) and `tinyasr_<pack>`, such as `tinyasr_fr_de` or `tinyasr_ja` ([the list](providers/tinyasr.md#languages-and-packs)). Their files have different names and sit side by side in `tinyasr/`. `for_config` gives `tinyasr` whatever the config's `language`, so pull another language's pack by id.
+**tinyasr's languages** come in 38 packs, one model each: `tinyasr` (English, Spanish, Italian, Portuguese) and `tinyasr_<pack>`, such as `tinyasr_fr_de` or `tinyasr_ja` ([the list](providers/tinyasr.md#languages-and-packs)). Their files have different names and sit side by side in `tinyasr/`. `for_config` gives the first one that has the config's `language` (`fr-CA` is also `fr`), `tinyasr` when the config sets none, and nothing, with a warning in the log, when no pack has it. With no `language` in the config, it reads `TINYASR_LANGUAGE` as the provider does, from the environment: the command doesn't load a `.env` file.
 
 ## Licenses and gated models
 
@@ -132,6 +132,7 @@ The clips the provider evaluation runs on download the same way, from a manifest
 ```
 
 - **`providers`:** `<stage>/<provider id>`, the stage as named in the engine config (`vad`, `stt`, `tts`, `turn`, `sentence_encoder`, `entity_model`, `speaker_embedding`, `echo_cancellation`, `lip_sync`, `llm`). A provider's first model is its default (`gliner`, not `gliner_multi`).
+- **`languages`:** for a provider with a model per language, the codes this one serves (`["fr", "de"]`). `for_config` takes the provider's first model with the `language` of its options. Without the field, a model is not chosen by language. `language_variable` names the environment variable the provider reads when its options set no `language`.
 - **`arch`:** a file with this field is for one CPU only (`x86_64`, `arm64`); MiniLM has one per architecture.
 - **`gated`, `requires_acceptance`:** as above.
 - **Variants:** a model that replaces another one writes the same paths (`gliner_multi`, `moonshine_tiny`, `whispercpp_base.en`, `phonon_tts_en`). It is never a provider's default, so `for_config` doesn't pick it; `vasdk models pull <id>` takes it by id.
