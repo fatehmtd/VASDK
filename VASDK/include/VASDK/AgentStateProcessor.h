@@ -59,7 +59,8 @@ namespace va {
             /// A final of 1-2 words below this STT confidence, with no interrupt word, is treated as a
             /// back-channel: short words heard over the agent's own voice are often misrecognised
             /// ("Hey, hey." for "yeah, yeah"), and a garbled word shouldn't cut the agent off.
-            float minInterruptConfidence = 0.6f;
+            /// Unset: the recognizer's own (GenericTranscriptionProvider::minInterruptConfidence, 0.6 for most).
+            std::optional<float> minInterruptConfidence;
             uint32_t lowConfidenceMaxWords = 2;
             /// What may be said over the agent without interrupting it ("yeah", "mm-hmm"). Empty: the
             /// languages' back-channels (nlu::Language's turn_taking; useLanguageWords).
@@ -216,6 +217,15 @@ namespace va {
             }
 
             /**
+             * @brief The threshold of the recognizer transcribing now (GenericTranscriptionProvider::
+             *        minInterruptConfidence), asked at each decision, so it follows a switch to a fallback.
+             *        Used when BackchannelConfig::minInterruptConfidence is unset. Before start().
+             */
+            void setMinInterruptConfidenceProvider(std::function<float()> minInterruptConfidenceProvider) {
+                _minInterruptConfidenceProvider = std::move(minInterruptConfidenceProvider);
+            }
+
+            /**
              * @brief What decides on speech over the agent when BackchannelConfig::decisionMode (or the
              *        playing part's mode) asks a model: called on a worker thread of this processor's own,
              *        one call at a time. nullptr: the word rules decide. Before start(), or any time.
@@ -357,6 +367,7 @@ namespace va {
             std::function<std::string()> _spokenTextProvider;
             bool echoes(const std::string& heard) const;
             std::function<int()> _protectedPlaybackMsProvider;
+            std::function<float()> _minInterruptConfidenceProvider;
             std::function<std::optional<transport::BargeInDecisionMode>()> _playingPartDecisionProvider;
             std::function<std::string()> _maskedReplyTextProvider;
             std::atomic<bool> _privateAnswer{ false };   // a private answer is expected: never sent to a model

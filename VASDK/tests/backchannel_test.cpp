@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -114,11 +115,11 @@ struct Rig {
         send(frame);
     }
     void replyEnds() { systemTurn(transport::TurnStateFrame::TurnState::END); }  // also INTERRUPTED -> END
-    void transcript(const std::string& text, bool isFinal) {
+    void transcript(const std::string& text, bool isFinal, float confidence = 0.9f) {
         auto frame = std::make_shared<transport::TranscriptionFrame>();
         frame->isFinal = isFinal;
         frame->transcriptionResult.text = text;
-        frame->transcriptionResult.confidence = 0.9f;
+        frame->transcriptionResult.confidence = confidence;
         send(frame);
     }
     void audio(uint32_t durationMs) {
@@ -179,6 +180,10 @@ void classifierTable() {
           "classifier", "an interrupt word interrupts at any confidence");
     check(pipeline::classifyBackchannel("What about Tuesday?", true, config, 0.4f) == pipeline::BackchannelVerdict::Interrupt,
           "classifier", "three words interrupt at any confidence");
+    auto lower = config;
+    lower.minInterruptConfidence = 0.2f;
+    check(pipeline::classifyBackchannel("Tuesday.", true, lower, 0.48f) == pipeline::BackchannelVerdict::Interrupt,
+          "classifier", "a lower threshold lets a low score interrupt");
     for (const auto& testCase : cases) {
         const auto verdict = pipeline::classifyBackchannel(testCase.text, testCase.isFinal, config);
         if (verdict != testCase.expected) {
@@ -188,6 +193,25 @@ void classifierTable() {
                          static_cast<int>(testCase.expected));
         }
     }
+}
+
+/** A short answer scored 0.48: the recognizer's threshold decides, asked each time, unless the policy sets one. */
+void recognizerThreshold() {
+    const char* scenario = "recognizer's threshold";
+    const auto interrupts = [](std::optional<float> configured, float recognizers) {
+        pipeline::BackchannelConfig config;
+        config.minInterruptConfidence = configured;
+        Rig rig(config);
+        rig.agentState->setMinInterruptConfidenceProvider([&recognizers] { return recognizers; });
+        rig.userStarts();
+        rig.audio(100);
+        rig.userStops();
+        rig.transcript("Tuesday.", true, 0.48f);
+        return rig.agentState->getState() != transport::AgentState::SPEAKING;
+    };
+    check(!interrupts(std::nullopt, 0.6f), scenario, "below the recognizer's: dismissed");
+    check(interrupts(std::nullopt, 0.2f), scenario, "above the recognizer's: interrupts");
+    check(!interrupts(0.6f, 0.2f), scenario, "the policy's own value wins");
 }
 
 void backchannelDismissed() {
@@ -578,6 +602,7 @@ void echoIsNotAnInterruption() {
 int main() {
     classifierTable();
     echoIsNotAnInterruption();
+    recognizerThreshold();
     backchannelDismissed();
     backchannelAppendedToHistory();
     interruptWordCommits();

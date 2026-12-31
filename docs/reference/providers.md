@@ -130,6 +130,7 @@ Return one `VADResult` per detected speech region (empty vector = silence). All 
 | --- | --- |
 | `commitEndOfSpeech()` | VAD says the utterance ended - finalize buffered audio now instead of waiting for an idle timeout. |
 | `clearAudioBuffer()` | Barge-in: discard in-progress audio (it may contain the assistant's own voice as echo). Keep prior-turn context at your discretion. |
+| `minInterruptConfidence()` | The confidence below which a word or two said over the assistant doesn't interrupt it (default 0.6). Return a lower one if your correct short answers score low, as tinyasr does (0.2). |
 | `setTimingObserver(observer)` | Report per-stage inference latency (e.g. `"encoder"`, `"decoder"`) into the metrics system. |
 
 Plus lifecycle (`initializeTranscriptionProvider`, `start/stopTranscriptionProvider`, `isTranscriptionProviderRunning`, `releaseTranscriptionProvider`) and audio config get/set.

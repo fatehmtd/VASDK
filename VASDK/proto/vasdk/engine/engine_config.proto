@@ -203,7 +203,7 @@ message Backchannel {
   optional int32 final_transcription_wait_ms = 8;  // wait for the final transcript after the user stops; default 300
   optional int32 tail_overlap_ms = 9;           // default 700
   optional int32 max_backchannel_words = 10;    // default 4
-  optional float min_interrupt_confidence = 11; // 1-2 word finals below this STT confidence are back-channels; default 0.6
+  optional float min_interrupt_confidence = 11; // 1-2 word finals below this STT confidence are back-channels; unset: the recognizer's own (tinyasr 0.2, the others 0.6)
   optional int32 low_confidence_max_words = 12; // default 2
   repeated string phrases = 13;                 // replace the built-in back-channel phrases when set
   repeated string interrupt_words = 14;         // replace the built-in words that always interrupt ("stop", "wait", ...)

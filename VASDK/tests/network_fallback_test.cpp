@@ -1,7 +1,7 @@
 // Network fallback: when the network drops mid-conversation, STT and TTS switch to the config's
 // local fallbacks between turns and the LLM isn't asked, so the agent keeps answering; when it
 // comes back, the cloud providers and the LLM return. A failing cloud provider switches too.
-// Each change is a provider_switched event.
+// Each change is a provider_switched event. The recognizer's interrupt threshold follows the switch.
 
 #include "engine_test_fakes.h"
 
@@ -137,6 +137,15 @@ bool spoke(fakes::FakeTts& tts, const std::string& text) {
     return false;
 }
 
+void sendSilence(fakes::FakeTransport& transport) {
+    std::vector<char> pcm(3200, 0);
+    auto frame = std::make_shared<transport::AudioFrame>();
+    frame->numSamples = 1600;
+    frame->sampleSizeInBytes = 2;
+    frame->postWriteOffset = transport.ringBuffer->write(pcm.data(), 0, 1600);
+    transport.onFrameReceived(frame);
+}
+
 const char* agentDefinition = R"(
   start_flow: "main"
   intents { name: "hours" examples: ["hours", "when are you open"] }
@@ -194,14 +203,7 @@ int main() {
         return event.has_agent_state() && event.agent_state().transition() == "SYNTHESIS_COMPLETED";
     }), "the greeting played to its end");   // a reply playing finishes with its voice
     // Audio reaching the recognizer: a provider is swapped only between turns, as frames pass.
-    auto audio = [&] {
-        std::vector<char> pcm(3200, 0);
-        auto frame = std::make_shared<transport::AudioFrame>();
-        frame->numSamples = 1600;
-        frame->sampleSizeInBytes = 2;
-        frame->postWriteOffset = transport->ringBuffer->write(pcm.data(), 0, 1600);
-        transport->onFrameReceived(frame);
-    };
+    auto audio = [&] { sendSilence(*transport); };
 
     // The network drops: local STT and TTS, no LLM.
     session->setNetworkAvailable(false);
@@ -254,6 +256,38 @@ int main() {
     check(localLoads == 1, "the fallbacks loaded before are reused");
 
     session->stop();
+
+    // Speech over a reply is judged by the threshold of the recognizer listening now, so it follows the switch.
+    {
+        auto unsureStt = std::make_shared<fakes::UnsureStt>();
+        engine::ProviderRegistry unsureRegistry;
+        unsureRegistry.add<audio::VADProvider>("vad", [](const engine::ProviderContext&) { return std::make_shared<fakes::FakeVad>(); });
+        unsureRegistry.add<audio::GenericTranscriptionProvider>("cloud-stt", [](const engine::ProviderContext&) {
+            return std::make_shared<fakes::FakeStt>();
+        });
+        unsureRegistry.add<audio::GenericTranscriptionProvider>("local-stt", [&](const engine::ProviderContext&) { return unsureStt; });
+        unsureRegistry.add<audio::GenericVoiceSynthesisProvider>("tts", [](const engine::ProviderContext&) {
+            return std::make_shared<fakes::FakeTts>();
+        });
+        vasdk::engine::EngineConfig unsureConfig;
+        engine::parseProto(R"(providers { stt { id: "cloud-stt" fallback: ["local-stt"] } tts { id: "tts" } })",
+                           engine::ProtoFormat::Text, unsureConfig, &error);
+        auto unsureTransport = std::make_shared<fakes::FakeTransport>();
+        VAEngine::Options unsureOptions;
+        unsureOptions.transport = unsureTransport;
+        auto unsureSession = VAEngine::create(unsureConfig, unsureRegistry, unsureOptions, &error);
+        if (!unsureSession) { std::fprintf(stderr, "  %s\n", error.c_str()); return 1; }
+        check(unsureSession->start(&error), "starts: " + error);
+        check(!fakes::wordInterruptsReply(*unsureSession, 0.48f), "0.48 is under the cloud recognizer's threshold");
+        unsureSession->setNetworkAvailable(false);
+        for (int i = 0; i < 100 && !unsureStt->isTranscriptionProviderRunning(); ++i) {
+            sendSilence(*unsureTransport);
+            std::this_thread::sleep_for(20ms);
+        }
+        check(unsureStt->isTranscriptionProviderRunning(), "the local recognizer listens");
+        check(fakes::wordInterruptsReply(*unsureSession, 0.48f), "and is over the local one's");
+        unsureSession->stop();
+    }
 
     // The cloud voice drops while it speaks the greeting: the local voice takes over and says it again.
     {

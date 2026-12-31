@@ -51,6 +51,7 @@ A recognizer's `language` must match the agent's `locale` ([languages](../../doc
 - **`commitEndOfSpeech()`**: finalize now when the VAD says the utterance ended; don't wait for an idle timeout.
 - **`clearAudioBuffer()`** on barge-in: drop audio in progress, which may hold the assistant's own voice.
 - **`setContextHints(phrases)`**: the words the agent expects next. Use them if the engine can bias towards them, as Whistle and tinyasr do.
+- **`minInterruptConfidence()`**: measure what your correct short answers ("yes", "Tuesday") score. If many are under 0.6, return a lower threshold, or a one-word interruption is ignored. tinyasr returns 0.2.
 - `languageTags` in the result, ordered by first appearance; several tags mean code-switching.
 - Listener calls come from your thread; never block inside them. Never log transcripts at `info` (`VASDK/include/VASDK/Masking.h`).
 - Cloud: honour `ca_bundle_path` (Android can't read the system store); report a dropped connection as an error, so the fallback takes over.

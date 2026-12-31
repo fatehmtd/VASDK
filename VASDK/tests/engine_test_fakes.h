@@ -1,16 +1,21 @@
 // Fake transport and providers for VAEngine tests: no audio devices, no models.
 #pragma once
 
+#include <VASDK/AgentStateProcessor.h>
 #include <VASDK/FrameProcessor.h>
 #include <VASDK/GenericTranscriptionProvider.h>
 #include <VASDK/GenericVoiceSynthesisProvider.h>
+#include <VASDK/Pipeline.h>
 #include <VASDK/Transport.h>
+#include <VASDK/VAEngine.h>
 #include <VASDK/VADProvider.h>
 #include <VASDK/engine/ProviderRegistry.h>
 
 #include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -61,6 +66,12 @@ private:
     audio::AudioConfig _config{};
     audio::TranscriptionResultListener* _listener = nullptr;
     bool _running = false;
+};
+
+// Scores a correct short answer low, and says so.
+class UnsureStt : public FakeStt {
+public:
+    float minInterruptConfidence() const override { return 0.2f; }
 };
 
 // Records what it is asked to say; a worker plays 100 ms of audio per call, like a local TTS.
@@ -139,6 +150,36 @@ inline engine::ProviderRegistry makeRegistry(std::shared_ptr<FakeTts> tts) {
         return std::make_shared<FakeStt>(); });
     registry.add<audio::GenericVoiceSynthesisProvider>("fake", [tts](const engine::ProviderContext&) { return tts; });
     return registry;
+}
+
+/** Whether "Tuesday.", heard with that confidence over a reply, interrupts it: the frames of a turn, a
+ *  reply and the user over it, given to a running session's agent state. */
+inline bool wordInterruptsReply(VAEngine& engine, float confidence) {
+    using Turn = transport::TurnStateFrame;
+    std::shared_ptr<pipeline::AgentStateProcessor> agentState;
+    for (const auto& processor : engine.pipeline()->getProcessors())
+        if (!agentState) agentState = std::dynamic_pointer_cast<pipeline::AgentStateProcessor>(processor);
+    const auto turn = [&](Turn::TurnActor actor, Turn::TurnState state, Turn::TurnType type = Turn::TurnType::NORMAL) {
+        auto frame = std::make_shared<Turn>();
+        frame->actor = actor;
+        frame->state = state;
+        frame->type = type;
+        agentState->processFrame(frame, pipeline::FlowDirection::DOWNSTREAM);
+    };
+    turn(Turn::TurnActor::USER, Turn::TurnState::START);
+    turn(Turn::TurnActor::USER, Turn::TurnState::END);
+    turn(Turn::TurnActor::SYSTEM, Turn::TurnState::START);
+    if (agentState->getState() != transport::AgentState::SPEAKING) throw std::logic_error("no reply to interrupt");
+    turn(Turn::TurnActor::USER, Turn::TurnState::START, Turn::TurnType::INTERRUPT);
+    turn(Turn::TurnActor::USER, Turn::TurnState::END);
+    auto said = std::make_shared<transport::TranscriptionFrame>();
+    said->isFinal = true;
+    said->transcriptionResult.text = "Tuesday.";
+    said->transcriptionResult.confidence = confidence;
+    agentState->processFrame(said, pipeline::FlowDirection::DOWNSTREAM);
+    const bool interrupted = agentState->getState() != transport::AgentState::SPEAKING;
+    turn(Turn::TurnActor::SYSTEM, Turn::TurnState::END);
+    return interrupted;
 }
 
 } // namespace fakes

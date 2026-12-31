@@ -406,6 +406,12 @@ void Session::State::Builder::createAgentState() {
     // Back-channels and interruptions in the agent's languages, unless the config lists its own.
     if (_options.agent) _state->agentState->setLanguages(_options.agent->languages());
     _state->agentState->setBackchannelConfig(_options.backchannel);
+    _state->agentState->setMinInterruptConfidenceProvider(readWhileAlive(
+        _state->transcription, audio::GenericTranscriptionProvider::defaultMinInterruptConfidence,
+        [](pipeline::TranscriptionFrameProcessor& transcription) {
+            const auto provider = transcription.provider();
+            return provider ? provider->minInterruptConfidence() : audio::GenericTranscriptionProvider::defaultMinInterruptConfidence;
+        }));
     if (turnTaking.has_interrupt_timeout_ms())
         _state->agentState->setInterruptTimeoutMs(static_cast<uint32_t>(std::max(0, turnTaking.interrupt_timeout_ms())));
     _state->voiceActivity->setAgentSpeaking(agentIsIn(transport::AgentState::SPEAKING, _state->agentState));

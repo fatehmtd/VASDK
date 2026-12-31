@@ -96,7 +96,9 @@ namespace va {
             if (scan.interruptWord) return BackchannelVerdict::Interrupt;
             if (scan.unitCount > backchannelConfig.maxBackchannelWords) return BackchannelVerdict::Interrupt;
             // Interrupt words returned above, so a short garble is only ever unknown words.
-            if (isFinal && scan.unknownCount > 0 && confidence < backchannelConfig.minInterruptConfidence &&
+            const float minInterruptConfidence = backchannelConfig.minInterruptConfidence.value_or(
+                audio::GenericTranscriptionProvider::defaultMinInterruptConfidence);
+            if (isFinal && scan.unknownCount > 0 && confidence < minInterruptConfidence &&
                 scan.unitCount <= backchannelConfig.lowConfidenceMaxWords)
                 return BackchannelVerdict::Backchannel;
             if (scan.unknownCount >= 2) return BackchannelVerdict::Interrupt;
@@ -980,6 +982,8 @@ namespace va {
                 backchannelConfig = _backchannelConfig;
                 onlyGeneration = _overlapGeneration;
             }
+            if (!backchannelConfig.minInterruptConfidence && _minInterruptConfidenceProvider)
+                backchannelConfig.minInterruptConfidence = _minInterruptConfidenceProvider();
             if (classifyBackchannel(overlapText, true, backchannelConfig, confidence) == BackchannelVerdict::Backchannel ||
                 overlapEchoes(overlapText, overlapKind, backchannelConfig))
                 dismissBackchannel(onlyGeneration);
