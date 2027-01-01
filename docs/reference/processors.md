@@ -231,7 +231,7 @@ People say "mm-hmm", "yeah" and "right" while someone talks, and expect them to 
   - two words that aren't back-channel phrases are heard, or a final has one;
   - more than `maxBackchannelWords` (4) are heard;
   - the speech runs past `commitAfterPendingMs` (600 ms after the pending start, about 850 ms of speech).
-- **Dismiss** (`BACKCHANNEL`, the agent carries on at full volume): the user stops and the final transcript holds only `backchannelPhrases`, or nothing. A final of up to `lowConfidenceMaxWords` (2) words below `minInterruptConfidence` (0.6) with no interrupt word is dismissed too: short words heard over the agent's own voice are often misrecognised, and a garble ("Hey, hey." at 0.48) shouldn't cut it off. If no final arrives within `finalTranscriptionWaitMs` (300 ms of audio), the latest partial decides.
+- **Dismiss** (`BACKCHANNEL`, the agent carries on at full volume): the user stops and the final transcript holds only `backchannelPhrases`, or nothing. A final of up to `lowConfidenceMaxWords` (2) words below `minInterruptConfidence` (unset: the recognizer's own, 0.6 for most and 0.2 for tinyasr) with no interrupt word is dismissed too: short words heard over the agent's own voice are often misrecognised, and a garble ("Hey, hey." at 0.48) shouldn't cut it off. If no final arrives within `finalTranscriptionWaitMs` (300 ms of audio), the latest partial decides.
 
 Time is counted from the `AUDIO` frames passing through, so decisions follow the audio clock, not the wall clock.
 

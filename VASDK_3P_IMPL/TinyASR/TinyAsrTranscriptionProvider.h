@@ -81,6 +81,8 @@ public:
     void clearAudioBuffer() override;
     /// From the next utterance on.
     void setContextHints(const std::vector<std::string>& phrases) override;
+    /// Its correct short answers score about 0.5, where other recognizers give 0.9 (docs/providers/tinyasr.md).
+    float minInterruptConfidence() const override { return 0.2f; }
 
     void setTranscriptionResultListener(va::audio::TranscriptionResultListener* listener) override;
     va::audio::TranscriptionResultListener* getTranscriptionResultListener() const override;

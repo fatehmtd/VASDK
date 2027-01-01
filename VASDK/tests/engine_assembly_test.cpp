@@ -1,7 +1,8 @@
 // VAEngine assembly: providers come from the registry by id, the standard chain is built in
 // order with app processors at their slots, the LLM stages appear only with an `llm` endpoint,
 // a missing provider fails create() with its kind, say() text reaches the TTS provider, and the
-// config's audio formats, voice activity timings and back-channel values reach the pipeline.
+// config's audio formats, voice activity timings and back-channel values reach the pipeline, and
+// the recognizer's own interrupt threshold holds unless the config sets one.
 
 #include "engine_test_fakes.h"
 
@@ -41,6 +42,21 @@ public:
     bool sendAudio(const int16_t*, size_t) override { return false; }
     std::atomic<bool> opened{false};
 };
+
+/** Whether a word scored 0.48 over the reply interrupts it, in a session with that recognizer. */
+bool unsureWordInterrupts(const engine::ProviderRegistry& registry, const std::string& recognizer, bool configured) {
+    vasdk::engine::EngineConfig config;
+    config.mutable_providers()->mutable_stt()->set_id(recognizer);
+    if (configured) config.mutable_turn_taking()->mutable_backchannel()->set_min_interrupt_confidence(0.6f);
+    VAEngine::Options options;
+    options.transport = std::make_shared<FakeTransport>();
+    std::string error;
+    auto engine = VAEngine::create(config, registry, options, &error);
+    if (!engine || !engine->start(&error)) { check(false, "the session with that recognizer starts"); return false; }
+    const bool interrupted = wordInterruptsReply(*engine, 0.48f);
+    engine->stop();
+    return interrupted;
+}
 
 } // namespace
 
@@ -153,6 +169,15 @@ int main() {
         }
         tunedEngine->stop();
     }
+
+    // A short answer over the reply is judged on the recognizer's own scale, unless the config sets the threshold.
+    auto recognizers = makeRegistry(tts);
+    recognizers.add<audio::GenericTranscriptionProvider>("unsure", [](const engine::ProviderContext&) {
+        return std::make_shared<UnsureStt>(); });
+    check(!unsureWordInterrupts(recognizers, "fake", false), "0.48 is under the default threshold: the reply goes on");
+    check(unsureWordInterrupts(recognizers, "unsure", false), "0.48 is over this recognizer's own: it interrupts");
+    check(!unsureWordInterrupts(recognizers, "unsure", true), "the config's threshold wins over the recognizer's");
+
     vasdk::engine::EngineConfig badAudio;
     badAudio.mutable_audio()->mutable_input()->set_sample_rate(0);
     check(!VAEngine::create(badAudio, registry, options, &error) && contains(error, "audio.input.sample_rate"),

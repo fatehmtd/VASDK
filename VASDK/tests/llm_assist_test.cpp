@@ -220,6 +220,11 @@ int main() {
         nlu::LlmNluProvider patient(llm, agent->definition().intents(), 0);
         patient.understand(request);
         check(llm->lastTimeLimitMs == 0, "or with no limit of its own");
+        llm->answer = [](const auto&) { return std::string(R"({"intent": "book", "confidence": "0.95"})"); };
+        understood = provider.understand(request);
+        check(understood.intents.size() == 1 && understood.intents[0].confidence > 0.9f, "a quoted confidence is read");
+        llm->answer = [](const auto&) { return std::string(R"({"intent": "book", "confidence": "high"})"); };
+        check(provider.understand(request).intents.empty(), "a confidence that is no number: none");
         llm->answer = [](const auto&) { return std::string(R"({"intent": "fly_to_mars", "confidence": 0.99})"); };
         check(provider.understand(request).intents.empty(), "an intent the agent doesn't have: none");
         llm->answer = [](const auto&) { return std::string("I think they want to book"); };

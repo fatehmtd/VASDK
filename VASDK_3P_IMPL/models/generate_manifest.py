@@ -268,9 +268,11 @@ def main():
                         ("cohere-transcribe-2.0-nano-Q8_0.gguf", "mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf")]),
               revision=cohere_transcribe),
         *[model("tinyasr" if pack == "en-es-it-pt" else "tinyasr_" + pack.replace("-", "_"),
-                f"tinyasr {pack}, speech-to-text: {languages}", ["stt/tinyasr"] if pack == "en-es-it-pt" else [],
+                f"tinyasr {pack}, speech-to-text: {languages}", ["stt/tinyasr"],
                 "Apache-2.0", f"{HF}/TelegramMessenger/TinyASR",
-                hf_files("TelegramMessenger/TinyASR", tinyasr, [(f"models/{pack}.tzf.gz", f"tinyasr/{pack}.tzf.gz")]), revision=tinyasr)
+                hf_files("TelegramMessenger/TinyASR", tinyasr, [(f"models/{pack}.tzf.gz", f"tinyasr/{pack}.tzf.gz")]), revision=tinyasr,
+                languages=pack.split("-"),   # as TinyAsrTranscriptionProvider::packFor reads the file name
+                language_variable="TINYASR_LANGUAGE")
           for pack, languages in tinyasr_packs.items()],
         model("whispercpp", "Whisper medium (GGML), speech-to-text for whisper.cpp", [], "MIT", f"{HF}/ggerganov/whisper.cpp",
               hf_files("ggerganov/whisper.cpp", whisper, [("ggml-medium.bin", "whispercpp/ggml-medium.bin")]), revision=whisper),

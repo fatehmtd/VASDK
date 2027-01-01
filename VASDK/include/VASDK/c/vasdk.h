@@ -577,12 +577,12 @@ VASDK_C_API void vasdk_models_free(vasdk_models* models);
 /* Where sessions look when models_dir is unset, and where the store downloads by default (free it) */
 VASDK_C_API char* vasdk_models_default_directory(void);
 VASDK_C_API const char* vasdk_models_directory(const vasdk_models* models);
-/* Every model of this machine, as JSON: [{"id", "description", "providers": ["vad/silero"], "license",
- * "license_url", "revision", "gated", "requires_acceptance", "size", "status": "present"|"partial"|"missing",
- * "files": [{"path", "url", "sha256", "size"}]}] */
+/* Every model of this machine, as JSON: [{"id", "description", "providers": ["vad/silero"], "languages": ["fr"]
+ * (empty: not chosen by language), "license", "license_url", "revision", "gated", "requires_acceptance",
+ * "size", "status": "present"|"partial"|"missing", "files": [{"path", "url", "sha256", "size"}]}] */
 VASDK_C_API char* vasdk_models_list(const vasdk_models* models);
-/* The ids of the models an engine config's providers load, as a JSON array. NULL, with `error` set,
- * when the config doesn't load. */
+/* The ids of the models an engine config's providers load, for the `language` in their options, as a
+ * JSON array. NULL, with `error` set, when the config doesn't load. */
 VASDK_C_API char* vasdk_models_for_config(const vasdk_models* models, const char* config_path, char** error);
 VASDK_C_API vasdk_model_status vasdk_models_status(const vasdk_models* models, const char* id);
 /* Downloads what is missing of the model, checking each file's SHA-256. accept_license: the caller

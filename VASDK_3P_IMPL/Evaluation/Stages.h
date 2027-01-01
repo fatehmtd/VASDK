@@ -25,6 +25,7 @@ struct StageContext {
     va::engine::ProviderContext context;   // 16 kHz 16-bit mono, 100 ms frames, the models folder
     const EvalData* data = nullptr;
     vasdk::eval::Tier tier = vasdk::eval::FULL;
+    std::string language;                  // STT: only this language's clips ("fr-FR"); empty: every one the provider knows
     std::string outputFolder;              // where synthesized speech is written; empty: nowhere
     std::string judge;                     // the STT that transcribes synthesized, denoised and echo-cancelled speech
     bool realtime = false;                 // streaming STT fed at the pace of speech (latencies mean something)

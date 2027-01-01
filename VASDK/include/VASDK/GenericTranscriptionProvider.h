@@ -184,6 +184,15 @@ namespace va
             virtual void setContextHints(const std::vector<std::string>& phrases) { (void)phrases; }
 
             /**
+             * The confidence (0.0 to 1.0) below which a final of a word or two, said over the assistant, is
+             * more likely misheard than meant, and doesn't interrupt it. Recognizers score on different
+             * scales: one whose correct short answers often score under the default returns a lower value.
+             * Used when BackchannelConfig::minInterruptConfidence is unset. Called from any thread.
+             */
+            virtual float minInterruptConfidence() const { return defaultMinInterruptConfidence; }
+            static constexpr float defaultMinInterruptConfidence = 0.6f;
+
+            /**
              * @brief clearAudioBuffer
              * Discards all in-progress audio accumulated so far for the current segment.
              * Call this on barge-in to discard audio captured while TTS was playing

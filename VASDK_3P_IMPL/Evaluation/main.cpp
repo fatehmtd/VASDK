@@ -3,6 +3,7 @@
 //   vasdk_provider_eval <stt|tts|vad|turn|speaker|denoise|echo|lipsync|all> [options]
 //     --provider <id>            one provider of the stage (default: every local one built)
 //     --mode <oneshot|streaming|both>   STT (default: both)
+//     --language <code>          STT: only this language's clips, "en-US" or "fr-FR" (default: all it knows)
 //     --tier <smoke|full>        the clips (default: full)
 //     --models <dir>             the models folder (default: VASDK_MODELS_DIR, else the model store's)
 //     --data <dir>               the evaluation set, the folder of references.txtpb
@@ -48,7 +49,7 @@ constexpr int skippedExitCode = 77;
 constexpr const char* stages[] = {"stt", "tts", "vad", "turn", "speaker", "denoise", "echo", "lipsync"};
 
 struct Arguments {
-    std::string stage, provider, mode = "both", tier = "full", models, data, store, manifest = VASDK_EVAL_MANIFEST, judge, report, check,
+    std::string stage, provider, mode = "both", tier = "full", language, models, data, store, manifest = VASDK_EVAL_MANIFEST, judge, report, check,
                                                  writeBaselines, logLevel = "warn";
     bool realtime = false, verbose = false;
 };
@@ -56,7 +57,7 @@ struct Arguments {
 int usage() {
     std::fprintf(stderr,
                  "usage: vasdk_provider_eval <stt|tts|vad|turn|speaker|denoise|echo|lipsync|all> [--provider id] [--mode oneshot|streaming|both]\n"
-                 "       [--tier smoke|full] [--models dir] [--data dir | --store dir [--manifest file]] [--judge stt-id]\n"
+                 "       [--language code] [--tier smoke|full] [--models dir] [--data dir | --store dir [--manifest file]] [--judge stt-id]\n"
                  "       [--report dir] [--check baselines.txtpb] [--write-baselines file] [--realtime] [--verbose]\n");
     return 2;
 }
@@ -73,6 +74,7 @@ bool parse(int argc, char** argv, Arguments& arguments) {
         };
         if (flag == "--provider" ? !value(arguments.provider)
             : flag == "--mode" ? !value(arguments.mode)
+            : flag == "--language" ? !value(arguments.language)
             : flag == "--tier" ? !value(arguments.tier)
             : flag == "--models" ? !value(arguments.models)
             : flag == "--data" ? !value(arguments.data)
@@ -129,6 +131,7 @@ int main(int argc, char** argv) {
     stage.context.frameSize = clipSampleRate / 10;
     stage.data = &data;
     stage.tier = arguments.tier == "smoke" ? vasdk::eval::SMOKE : vasdk::eval::FULL;
+    stage.language = arguments.language;
     stage.outputFolder = arguments.report;
     stage.realtime = arguments.realtime;
     stage.verbose = arguments.verbose;

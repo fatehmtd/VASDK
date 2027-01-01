@@ -6,6 +6,7 @@ the models an engine config's providers load. And the C API version the binding 
 """
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -91,6 +92,30 @@ def main():
     ids = [model["id"] for model in builtin.list()]
     assert "silero_vad" in ids and "pocket_tts" in ids, ids
     assert isinstance(vasdk.Models.default_directory(), str)
+
+    # A provider with a model per language: the one for the config's language, a fallback's too
+    languages = {model["id"]: model["languages"] for model in builtin.list()}
+    assert languages["tinyasr_fr_de"] == ["fr", "de"] and languages["silero_vad"] == [], languages
+    options = "[type.googleapis.com/vasdk.providers.%s] { %s }"
+    with tempfile.TemporaryDirectory() as folder:
+        config = Path(folder) / "engine.txtpb"
+
+        def needed(stt):
+            config.write_text("providers { stt { %s } }\n" % stt)
+            return builtin.for_config(config)
+
+        os.environ.pop("TINYASR_LANGUAGE", None)
+        assert needed('id: "tinyasr"') == ["tinyasr"]
+        os.environ["TINYASR_LANGUAGE"] = "de"   # read when the config sets none, as the provider does
+        assert needed('id: "tinyasr"') == ["tinyasr_fr_de"]
+        assert needed('id: "tinyasr" options { %s }' % (options % ("TinyAsrOptions", 'language: "ja"'))) == ["tinyasr_ja"]
+        del os.environ["TINYASR_LANGUAGE"]
+        for message in ("TinyAsrOptions", "LocalSttOptions"):
+            assert needed('id: "tinyasr" options { %s }' % (options % (message, 'language: "fr-CA"'))) == ["tinyasr_fr_de"]
+        assert needed('id: "tinyasr" options { %s }' % (options % ("TinyAsrOptions", 'language: "tlh"'))) == []
+        assert needed('id: "whistle" options { %s } fallback: "tinyasr" fallback_options { key: "tinyasr" value { %s } }' % (
+            options % ("WhistleOptions", 'language: "fr"'),
+            options % ("TinyAsrOptions", 'language: "ja"'))) == ["whistle", "tinyasr_ja"]
     print("test_models: all passed")
     return 0
 

@@ -458,6 +458,13 @@
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "en",
+        "es",
+        "it",
+        "pt"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/en-es-it-pt.tzf.gz",
@@ -470,10 +477,16 @@
     {
       "id": "tinyasr_am",
       "description": "tinyasr am, speech-to-text: Amharic",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "am"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/am.tzf.gz",
@@ -486,10 +499,16 @@
     {
       "id": "tinyasr_ar",
       "description": "tinyasr ar, speech-to-text: Arabic and its regional variants",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "ar"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/ar.tzf.gz",
@@ -502,10 +521,16 @@
     {
       "id": "tinyasr_be",
       "description": "tinyasr be, speech-to-text: Belarusian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "be"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/be.tzf.gz",
@@ -518,10 +543,21 @@
     {
       "id": "tinyasr_bg_sr_hr_bs_sl_mk",
       "description": "tinyasr bg-sr-hr-bs-sl-mk, speech-to-text: Bulgarian, Serbian, Croatian, Bosnian, Slovenian, Macedonian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "bg",
+        "sr",
+        "hr",
+        "bs",
+        "sl",
+        "mk"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/bg-sr-hr-bs-sl-mk.tzf.gz",
@@ -534,10 +570,16 @@
     {
       "id": "tinyasr_bn",
       "description": "tinyasr bn, speech-to-text: Bengali",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "bn"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/bn.tzf.gz",
@@ -550,10 +592,16 @@
     {
       "id": "tinyasr_el",
       "description": "tinyasr el, speech-to-text: Greek",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "el"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/el.tzf.gz",
@@ -566,10 +614,17 @@
     {
       "id": "tinyasr_en_fa",
       "description": "tinyasr en-fa, speech-to-text: English, Persian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "en",
+        "fa"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/en-fa.tzf.gz",
@@ -582,10 +637,17 @@
     {
       "id": "tinyasr_en_km",
       "description": "tinyasr en-km, speech-to-text: English, Khmer",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "en",
+        "km"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/en-km.tzf.gz",
@@ -598,10 +660,18 @@
     {
       "id": "tinyasr_en_ru_uk",
       "description": "tinyasr en-ru-uk, speech-to-text: English, Russian, Ukrainian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "en",
+        "ru",
+        "uk"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/en-ru-uk.tzf.gz",
@@ -614,10 +684,16 @@
     {
       "id": "tinyasr_fa",
       "description": "tinyasr fa, speech-to-text: Persian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "fa"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/fa.tzf.gz",
@@ -630,10 +706,17 @@
     {
       "id": "tinyasr_fr_de",
       "description": "tinyasr fr-de, speech-to-text: French, German",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "fr",
+        "de"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/fr-de.tzf.gz",
@@ -646,10 +729,21 @@
     {
       "id": "tinyasr_gu_bn_pa_si_or_as",
       "description": "tinyasr gu-bn-pa-si-or-as, speech-to-text: Gujarati, Bengali, Punjabi, Sinhala, Odia, Assamese",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "gu",
+        "bn",
+        "pa",
+        "si",
+        "or",
+        "as"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/gu-bn-pa-si-or-as.tzf.gz",
@@ -662,10 +756,16 @@
     {
       "id": "tinyasr_he",
       "description": "tinyasr he, speech-to-text: Hebrew",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "he"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/he.tzf.gz",
@@ -678,10 +778,18 @@
     {
       "id": "tinyasr_hi_mr_ur",
       "description": "tinyasr hi-mr-ur, speech-to-text: Hindi, Marathi, Urdu",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "hi",
+        "mr",
+        "ur"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/hi-mr-ur.tzf.gz",
@@ -694,10 +802,18 @@
     {
       "id": "tinyasr_hu_fi_et",
       "description": "tinyasr hu-fi-et, speech-to-text: Hungarian, Finnish, Estonian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "hu",
+        "fi",
+        "et"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/hu-fi-et.tzf.gz",
@@ -710,10 +826,17 @@
     {
       "id": "tinyasr_id_ms",
       "description": "tinyasr id-ms, speech-to-text: Indonesian, Malay",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "id",
+        "ms"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/id-ms.tzf.gz",
@@ -726,10 +849,16 @@
     {
       "id": "tinyasr_ja",
       "description": "tinyasr ja, speech-to-text: Japanese",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "ja"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/ja.tzf.gz",
@@ -742,10 +871,17 @@
     {
       "id": "tinyasr_ka_hy",
       "description": "tinyasr ka-hy, speech-to-text: Georgian, Armenian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "ka",
+        "hy"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/ka-hy.tzf.gz",
@@ -758,10 +894,17 @@
     {
       "id": "tinyasr_kk_ky",
       "description": "tinyasr kk-ky, speech-to-text: Kazakh, Kyrgyz",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "kk",
+        "ky"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/kk-ky.tzf.gz",
@@ -774,10 +917,16 @@
     {
       "id": "tinyasr_ko",
       "description": "tinyasr ko, speech-to-text: Korean",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "ko"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/ko.tzf.gz",
@@ -790,10 +939,16 @@
     {
       "id": "tinyasr_ku",
       "description": "tinyasr ku, speech-to-text: Kurdish (Kurmanji, Sorani)",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "ku"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/ku.tzf.gz",
@@ -806,10 +961,17 @@
     {
       "id": "tinyasr_lt_lv",
       "description": "tinyasr lt-lv, speech-to-text: Lithuanian, Latvian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "lt",
+        "lv"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/lt-lv.tzf.gz",
@@ -822,10 +984,16 @@
     {
       "id": "tinyasr_mn",
       "description": "tinyasr mn, speech-to-text: Mongolian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "mn"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/mn.tzf.gz",
@@ -838,10 +1006,16 @@
     {
       "id": "tinyasr_my",
       "description": "tinyasr my, speech-to-text: Burmese",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "my"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/my.tzf.gz",
@@ -854,10 +1028,21 @@
     {
       "id": "tinyasr_nl_sv_no_da_is_af",
       "description": "tinyasr nl-sv-no-da-is-af, speech-to-text: Dutch, Swedish, Norwegian, Danish, Icelandic, Afrikaans",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "nl",
+        "sv",
+        "no",
+        "da",
+        "is",
+        "af"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/nl-sv-no-da-is-af.tzf.gz",
@@ -870,10 +1055,18 @@
     {
       "id": "tinyasr_pl_cs_sk",
       "description": "tinyasr pl-cs-sk, speech-to-text: Polish, Czech, Slovak",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "pl",
+        "cs",
+        "sk"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/pl-cs-sk.tzf.gz",
@@ -886,10 +1079,17 @@
     {
       "id": "tinyasr_ro_sq",
       "description": "tinyasr ro-sq, speech-to-text: Romanian, Albanian",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "ro",
+        "sq"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/ro-sq.tzf.gz",
@@ -902,10 +1102,19 @@
     {
       "id": "tinyasr_ta_te_kn_ml",
       "description": "tinyasr ta-te-kn-ml, speech-to-text: Tamil, Telugu, Kannada, Malayalam",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "ta",
+        "te",
+        "kn",
+        "ml"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/ta-te-kn-ml.tzf.gz",
@@ -918,10 +1127,16 @@
     {
       "id": "tinyasr_tg",
       "description": "tinyasr tg, speech-to-text: Tajik",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "tg"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/tg.tzf.gz",
@@ -934,10 +1149,17 @@
     {
       "id": "tinyasr_th_lo",
       "description": "tinyasr th-lo, speech-to-text: Thai, Lao",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "th",
+        "lo"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/th-lo.tzf.gz",
@@ -950,10 +1172,16 @@
     {
       "id": "tinyasr_tk",
       "description": "tinyasr tk, speech-to-text: Turkmen",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "tk"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/tk.tzf.gz",
@@ -966,10 +1194,17 @@
     {
       "id": "tinyasr_tr_az",
       "description": "tinyasr tr-az, speech-to-text: Turkish, Azerbaijani",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "tr",
+        "az"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/tr-az.tzf.gz",
@@ -982,10 +1217,17 @@
     {
       "id": "tinyasr_tt_ba",
       "description": "tinyasr tt-ba, speech-to-text: Tatar, Bashkir",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "tt",
+        "ba"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/tt-ba.tzf.gz",
@@ -998,10 +1240,16 @@
     {
       "id": "tinyasr_uz",
       "description": "tinyasr uz, speech-to-text: Uzbek, English",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "uz"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/uz.tzf.gz",
@@ -1014,10 +1262,16 @@
     {
       "id": "tinyasr_vi",
       "description": "tinyasr vi, speech-to-text: Vietnamese",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "vi"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/vi.tzf.gz",
@@ -1030,10 +1284,16 @@
     {
       "id": "tinyasr_yue",
       "description": "tinyasr yue, speech-to-text: Cantonese",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "yue"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/yue.tzf.gz",
@@ -1046,10 +1306,16 @@
     {
       "id": "tinyasr_zh",
       "description": "tinyasr zh, speech-to-text: Chinese (simplified, traditional)",
-      "providers": [],
+      "providers": [
+        "stt/tinyasr"
+      ],
       "license": "Apache-2.0",
       "license_url": "https://huggingface.co/TelegramMessenger/TinyASR",
       "revision": "0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239",
+      "languages": [
+        "zh"
+      ],
+      "language_variable": "TINYASR_LANGUAGE",
       "files": [
         {
           "path": "tinyasr/zh.tzf.gz",

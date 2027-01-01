@@ -42,6 +42,7 @@ class Models(
         val requiresAcceptance: Boolean,
         val size: Long,
         val status: String,   // "present", "partial", "missing"
+        val languages: List<String>,   // those it serves, as codes; empty: not chosen by language
     )
 
     /** Bytes of `model` in the store so far, of `total`; `file` downloading. Return false to stop. */
@@ -70,10 +71,11 @@ class Models(
     fun list(): List<Model> = Json.parseToJsonElement(taken(Lib.vasdk.vasdk_models_list(live))).jsonArray.map { element ->
         val model = element as JsonObject
         fun text(key: String) = model[key]?.jsonPrimitive?.content ?: ""
+        fun texts(key: String) = (model[key] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList()
         Model(
             id = text("id"),
             description = text("description"),
-            providers = (model["providers"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
+            providers = texts("providers"),
             license = text("license"),
             licenseUrl = text("license_url"),
             revision = text("revision"),
@@ -81,10 +83,11 @@ class Models(
             requiresAcceptance = text("requires_acceptance") == "true",
             size = text("size").toLongOrNull() ?: 0,
             status = text("status"),
+            languages = texts("languages"),
         )
     }
 
-    /** The ids of the models an engine config's providers load. */
+    /** The ids of the models an engine config's providers load, for the language in their options. */
     fun forConfig(configPath: String): List<String> {
         val error = PointerByReference()
         val ids = Lib.vasdk.vasdk_models_for_config(live, configPath, error) ?: throw VasdkException(taken(error.value))

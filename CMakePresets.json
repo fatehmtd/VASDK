@@ -44,7 +44,8 @@
         "VASDK_BUILD_APPS": "ON",
         "VASDK_BUILD_PYTHON_BINDING": "ON",
         "VASDK_FLAVOR": "full",
-        "VASDK_DOWNLOAD_MODELS_MAX_MB": "200"
+        "VASDK_DOWNLOAD_MODELS_MAX_MB": "200",
+        "TINYASR_MODELS": "en-es-it-pt;fr-de"
       }
     },
     {

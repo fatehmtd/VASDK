@@ -190,6 +190,42 @@ int main(int argc, char** argv) {
     const auto needed = models.modelsFor(config);
     check(needed == std::vector<std::string>({"small", "big"}), "modelsFor: vad and the tts fallback");
 
+    // A provider with a model per language: the one its options ask for.
+    nlohmann::json byLanguage = {{"schema", 1}, {"models", nlohmann::json::array()}};
+    const auto addModel = [&](const char* id, const char* provider, std::vector<std::string> languages) {
+        byLanguage["models"].push_back({{"id", id}, {"providers", {provider}}, {"languages", languages}, {"license", "MIT"},
+                                        {"files", {fileEntry(id, sources / "abc.txt", abcSha, 3)}}});
+    };
+    addModel("latin", "stt/packs", {"en", "es"});
+    addModel("french", "stt/packs", {"fr", "de"});
+    addModel("persian", "stt/packs", {"en", "fa"});
+    addModel("any", "stt/multilingual", {});
+    va::ModelStoreOptions languageOptions;
+    languageOptions.directory = store.u8string();
+    languageOptions.manifest = byLanguage.dump();
+    const va::ModelStore packs(languageOptions);
+    using Ids = std::vector<std::string>;
+    check(packs.modelsForProvider("stt/packs") == Ids({"latin"}), "no language: the first model");
+    check(packs.modelsForProvider("stt/packs", "de") == Ids({"french"}), "the model with the language");
+    check(packs.modelsForProvider("stt/packs", "fr-CA") == Ids({"french"}), "a region falls back to its language");
+    check(packs.modelsForProvider("stt/packs", "en") == Ids({"latin"}), "several have it: the first");
+    check(packs.modelsForProvider("stt/packs", "ja").empty(), "none has it: none");
+    check(packs.modelsForProvider("stt/multilingual", "ja") == Ids({"any"}), "a model that lists no language serves any");
+
+    // A language the config doesn't set is the provider's environment variable's
+    byLanguage["models"][0]["language_variable"] = "VASDK_TEST_PACKS_LANGUAGE";
+    languageOptions.manifest = byLanguage.dump();
+    const va::ModelStore variablePacks(languageOptions);
+    vasdk::engine::EngineConfig packsConfig;
+    packsConfig.mutable_providers()->mutable_stt()->set_id("packs");
+    check(variablePacks.modelsFor(packsConfig) == Ids({"latin"}), "no language anywhere: the first model");
+#ifdef _WIN32
+    _putenv_s("VASDK_TEST_PACKS_LANGUAGE", "de");
+#else
+    setenv("VASDK_TEST_PACKS_LANGUAGE", "de", 1);
+#endif
+    check(variablePacks.modelsFor(packsConfig) == Ids({"french"}), "the environment variable's language");
+
     // The built-in manifest: every file pinned
     const va::ModelStore builtin(va::ModelStoreOptions{store.u8string()});
     check(builtin.valid(), "built-in manifest parses: " + builtin.error());
@@ -200,6 +236,8 @@ int main(int argc, char** argv) {
             check(file.sha256.size() == 64 && file.size > 0 && file.url.rfind("https://", 0) == 0, model.id + "/" + file.path + " pinned");
     }
     check(builtin.modelsForProvider("vad/silero") == std::vector<std::string>({"silero_vad"}), "silero's model");
+    check(builtin.modelsForProvider("stt/tinyasr") == Ids({"tinyasr"}), "tinyasr's default pack");
+    check(builtin.modelsForProvider("stt/tinyasr", "fr") == Ids({"tinyasr_fr_de"}), "tinyasr's French pack");
     check(builtin.modelsForProvider("entity_model/gliner") == std::vector<std::string>({"gliner"}), "a provider's first model is its default");
 
     // The C API over it

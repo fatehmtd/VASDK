@@ -1276,12 +1276,13 @@ class Models:
         return _models_directory(self._handle).decode("utf-8")
 
     def list(self):
-        """Every model of this machine: dicts with id, description, providers, license, license_url,
-        revision, gated, requires_acceptance, size, status ("present", "partial", "missing") and files."""
+        """Every model of this machine: dicts with id, description, providers, languages (those it
+        serves; empty: not chosen by language), license, license_url, revision, gated,
+        requires_acceptance, size, status ("present", "partial", "missing") and files."""
         return json.loads(_take(_models_list(self._handle)))
 
     def for_config(self, config_path):
-        """The ids of the models an engine config's providers load."""
+        """The ids of the models an engine config's providers load, for the language in their options."""
         error = ctypes.c_void_p()
         ids = _models_for_config(self._handle, _encode(str(config_path)), ctypes.byref(error))
         if not ids:
